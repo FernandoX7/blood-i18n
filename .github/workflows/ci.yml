@@ -6,20 +6,53 @@ on:
     tags: ["v*"]
   pull_request:
 
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.23"
+  BLOOD_LINUX_X86_64_SHA256: "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
+  BLOOD_TOOLCHAIN_AUTO: "0"
+  BLOOD_CACHE_DIR: "${{ runner.temp }}/blood-cache"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-    env:
-      BLOOD_TOOLCHAIN_AUTO: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blood 0.0.23
+      - name: Install Clang and LLD
         run: |
-          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/main/install.sh | sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          "$HOME/.blood/bin/blood" --version
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+          echo "CC=$(command -v clang)" >> "$GITHUB_ENV"
+          clang --version
+
+      - name: Install verified Blood ${{ env.BLOOD_VERSION }} toolchain
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          echo "${BLOOD_LINUX_X86_64_SHA256}  /tmp/blood.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/blood-unpack "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood-unpack
+          blood_bin="$(find /tmp/blood-unpack -maxdepth 3 -type f -name blood | head -n 1)"
+          test -n "$blood_bin"
+          cp -a "$(dirname "$blood_bin")/." "$HOME/.local/blood/"
+          rm -rf /tmp/blood.tar.gz /tmp/blood-unpack
+          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          "$HOME/.local/blood/blood" --version
+
+      - name: Cache Blood workspace and package store
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BLOOD_CACHE_DIR }}
+          key: blood-cache-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('package.lock') }}
+
+      - name: Fetch locked Blood packages
+        run: |
+          blood pkg fetch
+          blood pkg fetch --frozen
+          git diff --exit-code package.lock
 
       - name: Run verification gate
         run: ./scripts/gate.sh
