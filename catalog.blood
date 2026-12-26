@@ -1,0 +1,361 @@
+/// Translation catalog with BCP 47 fallback resolution and `CatalogAudit` verification.
+namespace i18n
+
+/// Multi-locale message catalog with automatic fallback chain resolution.
+pub struct Catalog {
+    priv base_locale: Locale
+    priv bundles: Map<str, Map<str, str>>
+    priv locale_order: Vec<Locale>
+}
+
+/// Classification of a catalog localization audit defect.
+@derive(Copy, Eq, Show)
+pub enum AuditIssueKind {
+    MissingKey
+    ExtraKey
+    EmptyValue
+    InvalidTemplate
+    PlaceholderMismatch
+    UntranslatedValue
+}
+
+/// A single defect reported by `CatalogAudit.verify`.
+@derive(Eq, Show)
+pub struct AuditIssue {
+    pub locale: str
+    pub key: str
+    pub kind: AuditIssueKind
+    pub detail: str
+}
+
+/// Controls optional strictness checks in `CatalogAudit.verify`.
+pub struct AuditOptions {
+    pub check_extra_keys: bool = true
+    pub check_untranslated: bool = false
+    pub allow_identical_keys: Vec<str> = []
+}
+
+/// Default audit options (checks missing keys, extra keys, empty strings, template syntax,
+/// and placeholder parity across locales).
+pub fn AuditOptions.default() -> AuditOptions {
+    AuditOptions {}
+}
+
+/// Aggregated result of auditing a `Catalog`.
+@derive(Eq, Show)
+pub struct AuditReport {
+    pub checked_locales: u64
+    pub base_keys: u64
+    pub issues: Vec<AuditIssue>
+}
+
+/// Returns `true` when zero issues were found.
+pub fn AuditReport.is_clean(r: AuditReport) -> bool {
+    r.issues.is_empty()
+}
+
+/// Formats a concise multi-line human-readable summary of all audit issues.
+pub fn AuditReport.summary(r: AuditReport) -> str {
+    let b = std.text.Builder.with_capacity(128u64)
+    b.push_str("CatalogAudit: ")
+    b.push_u64(r.checked_locales)
+    b.push_str(" locale(s), ")
+    b.push_u64(r.base_keys)
+    b.push_str(" base key(s), ")
+    b.push_u64(r.issues.len())
+    b.push_str(" issue(s)")
+    for iss in r.issues {
+        b.push_str("\n  [")
+        b.push_str(iss.locale)
+        b.push_str("] ")
+        b.push_str(iss.key)
+        b.push_str(": ")
+        b.push_show(iss.kind)
+        b.push_str(" (")
+        b.push_str(iss.detail)
+        b.push_str(")")
+    }
+    b.finish()
+}
+
+/// Creates a new empty `Catalog` with `base_locale` as the authoritative source locale.
+pub fn Catalog.new(base_locale: Locale) -> Catalog {
+    let c = Catalog {
+        base_locale: base_locale.clone()
+        bundles: Map.new<str, Map<str, str>>()
+        locale_order: []
+    }
+    ensure_locale_bucket(mut c, base_locale)
+    c
+}
+
+/// Returns the catalog's authoritative base locale.
+pub fn Catalog.base(c: Catalog) -> Locale {
+    c.base_locale.clone()
+}
+
+/// Inserts or updates a single `(key, template)` translation for `locale`.
+pub fn Catalog.insert(mut c: Catalog, locale: Locale, key: str, template: str) {
+    ensure_locale_bucket(mut c, locale)
+    let tag = locale.to_bcp47()
+    let existing = c.bundles.remove(tag) ?? Map.new<str, str>()
+    existing.insert(key.clone(), template.clone())
+    c.bundles.insert(move tag, move existing)
+}
+
+/// Bulk-inserts `(key, template)` pairs for `locale`.
+pub fn Catalog.add_locale(mut c: Catalog, locale: Locale, entries: [(str, str)]) {
+    ensure_locale_bucket(mut c, locale)
+    let tag = locale.to_bcp47()
+    let existing = c.bundles.remove(tag) ?? Map.new<str, str>()
+    let i = 0u64
+    while i < entries.len() {
+        let pair = entries[i]
+        existing.insert(pair.0.clone(), pair.1.clone())
+        i = i + 1u64
+    }
+    c.bundles.insert(move tag, move existing)
+}
+
+/// Returns all registered locales in registration order.
+pub fn Catalog.locales(c: Catalog) -> Vec<Locale> {
+    c.locale_order.clone()
+}
+
+/// Looks up the template for `key` by walking `locale.fallback_chain()` and then
+/// `base_locale.fallback_chain()`.
+pub fn Catalog.lookup(c: Catalog, locale: Locale, key: str) -> Option<view str> {
+    let chain = locale.fallback_chain()
+    let i = 0u64
+    while i < chain.len() {
+        let tag = chain[i].to_bcp47()
+        if c.bundles.get_view(tag) is .Some(bundle) {
+            if bundle.get_view(key) is .Some(val) {
+                return .Some(val)
+            }
+        }
+        i = i + 1u64
+    }
+    let base_chain = c.base_locale.fallback_chain()
+    let bi = 0u64
+    while bi < base_chain.len() {
+        let tag = base_chain[bi].to_bcp47()
+        if c.bundles.get_view(tag) is .Some(bundle) {
+            if bundle.get_view(key) is .Some(val) {
+                return .Some(val)
+            }
+        }
+        bi = bi + 1u64
+    }
+    .None
+}
+
+/// Looks up and formats `key` for `locale` with `args`. Fails with `Error.MissingKey`
+/// if absent or `Error.InvalidTemplate` if malformed.
+pub fn Catalog.format(
+    c: Catalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> str fails { Error } {
+    let .Some(tpl) = c.lookup(locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    format_message(locale, tpl.to_owned(), args)?
+}
+
+/// Looks up and formats `key` into XSS-safe sealed `html.Html`.
+pub fn Catalog.format_html(
+    c: Catalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> html.Html fails { Error } {
+    let .Some(tpl) = c.lookup(locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    format_message_html(locale, tpl.to_owned(), args)?
+}
+
+/// Fail-soft formatter for UI rendering: returns `key` if missing or malformed.
+pub fn Catalog.format_or_key(c: Catalog, locale: Locale, key: str, args: [ArgEntry]) -> str {
+    (try c.format(locale, key, args)).ok() ?? key.clone()
+}
+
+/// Catalog integrity verifier for CI and test suites.
+pub struct CatalogAudit {
+    pub options: AuditOptions
+}
+
+/// Creates a `CatalogAudit` using `AuditOptions.default()`.
+pub fn CatalogAudit.default() -> CatalogAudit {
+    CatalogAudit { options: AuditOptions.default() }
+}
+
+/// Creates a `CatalogAudit` with explicit `AuditOptions`.
+pub fn CatalogAudit.new(options: AuditOptions) -> CatalogAudit {
+    CatalogAudit { options: options.clone() }
+}
+
+/// Audits every locale in `catalog` against its authoritative `base_locale` for:
+/// 100% key completeness, extra keys, empty/whitespace values, MF2 template syntax,
+/// placeholder parity across locales, and optional untranslated-string detection.
+pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport {
+    let options = audit.options
+    let issues: Vec<AuditIssue> = []
+    let base_tag = catalog.base_locale.to_bcp47()
+    let base_bundle = match catalog.bundles.get_view(base_tag) {
+        .Some(b) => b
+        .None => return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
+    }
+
+    // Collect and validate base locale keys & placeholder sets first.
+    let base_keys_raw = base_bundle.keys_view()
+    let base_keys: Vec<str> = []
+    let base_placeholders: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
+
+    let ki = 0u64
+    while ki < base_keys_raw.len() {
+        let k = base_keys_raw[ki]
+        base_keys.push(k.clone())
+        if base_bundle.get_view(k) is .Some(v) {
+            let v_owned = v.to_owned()
+            if v_owned.trim().is_empty() {
+                issues.push(AuditIssue {
+                    locale: base_tag.clone()
+                    key: k.clone()
+                    kind: .EmptyValue
+                    detail: "base translation is empty"
+                })
+            }
+            match (try extract_placeholders(v_owned)) {
+                .Ok(ph) => base_placeholders.insert(k.clone(), move ph)
+                .Err(e) => issues.push(AuditIssue {
+                    locale: base_tag.clone()
+                    key: k.clone()
+                    kind: .InvalidTemplate
+                    detail: "$e"
+                })
+            }
+        }
+        ki = ki + 1u64
+    }
+
+    // Audit every registered target locale against base_keys.
+    let li = 0u64
+    while li < catalog.locale_order.len() {
+        let loc = catalog.locale_order[li]
+        let tag = loc.to_bcp47()
+        if tag == base_tag {
+            li = li + 1u64
+            continue
+        }
+        if catalog.bundles.get_view(tag) is .Some(target) {
+            // Check every base key exists, is non-empty, valid syntax, and matches placeholders.
+            let bi = 0u64
+            while bi < base_keys.len() {
+                let k = base_keys[bi]
+                match target.get_view(k) {
+                    .None => issues.push(AuditIssue {
+                        locale: tag.clone()
+                        key: k.clone()
+                        kind: .MissingKey
+                        detail: "key present in base locale '$base_tag' is missing"
+                    })
+                    .Some(tv) => {
+                        let tv_owned = tv.to_owned()
+                        if tv_owned.trim().is_empty() {
+                            issues.push(AuditIssue {
+                                locale: tag.clone()
+                                key: k.clone()
+                                kind: .EmptyValue
+                                detail: "translation value is empty or whitespace"
+                            })
+                        }
+                        if options.check_untranslated && !options.allow_identical_keys.contains(k) {
+                            if base_bundle.get_view(k) is .Some(bv) {
+                                let bv_owned = bv.to_owned()
+                                if tv_owned == bv_owned && bv_owned.len() >= 4u64 {
+                                    issues.push(AuditIssue {
+                                        locale: tag.clone()
+                                        key: k.clone()
+                                        kind: .UntranslatedValue
+                                        detail: "value is identical to base locale '$base_tag'"
+                                    })
+                                }
+                            }
+                        }
+                        match (try extract_placeholders(tv_owned)) {
+                            .Err(e) => issues.push(AuditIssue {
+                                locale: tag.clone()
+                                key: k.clone()
+                                kind: .InvalidTemplate
+                                detail: "$e"
+                            })
+                            .Ok(t_ph) => {
+                                if base_placeholders.get_view(k) is .Some(b_ph) {
+                                    if t_ph.view_of() != b_ph.view_of() {
+                                        let want = std.text.join(b_ph.clone(), ", ")
+                                        let got = std.text.join(t_ph, ", ")
+                                        issues.push(AuditIssue {
+                                            locale: tag.clone()
+                                            key: k.clone()
+                                            kind: .PlaceholderMismatch
+                                            detail: "expected placeholders [$want], found [$got]"
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                bi = bi + 1u64
+            }
+
+            // Check for extra keys absent from base locale.
+            if options.check_extra_keys {
+                let t_keys = target.keys_view()
+                let ti = 0u64
+                while ti < t_keys.len() {
+                    let tk = t_keys[ti]
+                    if !base_bundle.contains(tk) {
+                        issues.push(AuditIssue {
+                            locale: tag.clone()
+                            key: tk.clone()
+                            kind: .ExtraKey
+                            detail: "key absent from base locale '$base_tag'"
+                        })
+                    }
+                    ti = ti + 1u64
+                }
+            }
+        }
+        li = li + 1u64
+    }
+
+    AuditReport {
+        checked_locales: catalog.locale_order.len()
+        base_keys: base_keys.len()
+        issues: move issues
+    }
+}
+
+/// Asserts that `audit.verify(catalog)` finds zero issues, failing
+/// with the formatted summary report otherwise.
+pub fn CatalogAudit.assert_clean(
+    audit: CatalogAudit,
+    catalog: Catalog,
+) needs { std.test.Asserts } {
+    let report = audit.verify(catalog)
+    if !report.is_clean() {
+        std.test.fail_msg(report.summary())
+    }
+}
+
+priv fn ensure_locale_bucket(mut c: Catalog, locale: Locale) {
+    let tag = locale.to_bcp47()
+    if !c.bundles.contains(tag) {
+        c.bundles.insert(move tag, Map.new<str, str>())
+        c.locale_order.push(locale.clone())
+    }
+}

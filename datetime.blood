@@ -1,0 +1,447 @@
+/// Proleptic Gregorian civil date, time, and relative-time formatting built on `std.time`.
+namespace i18n
+
+/// Verbosity style for localized civil dates.
+@derive(Copy, Eq, Show)
+pub enum DateStyle {
+    Short
+    Medium
+    Long
+    Full
+}
+
+/// Verbosity style for localized clock times.
+@derive(Copy, Eq, Show)
+pub enum TimeStyle {
+    Short
+    Medium
+}
+
+/// Clock cycle preference (`Auto` selects the locale's CLDR 12-hour or 24-hour default).
+@derive(Copy, Eq, Show)
+pub enum ClockCycle {
+    Auto
+    Hour12
+    Hour24
+}
+
+/// Time unit for localized relative-time expressions (`"2 days ago"`, `"in 5 minutes"`).
+@derive(Copy, Eq, Show)
+pub enum RelativeUnit {
+    Second
+    Minute
+    Hour
+    Day
+}
+
+/// Returns the localized month name (`1..=12`, short or long).
+pub fn month_name(locale: Locale, month: std.time.Month, short: bool) -> str {
+    let idx = (month - 1u8).to_u64()
+    if short {
+        localized_months_short(locale.language)[idx].clone()
+    } else {
+        localized_months_long(locale.language)[idx].clone()
+    }
+}
+
+/// Returns the localized weekday name (short or long).
+pub fn weekday_name(locale: Locale, wd: std.time.Weekday, short: bool) -> str {
+    let idx = weekday_index(wd)
+    if short {
+        localized_weekdays_short(locale.language)[idx].clone()
+    } else {
+        localized_weekdays_long(locale.language)[idx].clone()
+    }
+}
+
+/// Formats a `std.time.Date` according to `locale` and `style`.
+pub fn format_date(locale: Locale, date: std.time.Date, style: DateStyle) -> str {
+    let pat = date_pattern_for(locale)
+    let b = std.text.Builder.with_capacity(32u64)
+    match style {
+        .Short => format_date_short(date, pat, mut b)
+        .Medium => format_date_named(locale, date, pat, true, false, mut b)
+        .Long => format_date_named(locale, date, pat, false, false, mut b)
+        .Full => format_date_named(locale, date, pat, false, true, mut b)
+    }
+    b.finish()
+}
+
+/// Formats a `std.time.TimeOfDay` according to `locale`, `style`, and `cycle`.
+pub fn format_time(
+    locale: Locale,
+    time: std.time.TimeOfDay,
+    style: TimeStyle,
+    cycle: ClockCycle,
+) -> str {
+    let pat = date_pattern_for(locale)
+    let use_12h = match cycle {
+        .Auto => pat.hour12_default
+        .Hour12 => true
+        .Hour24 => false
+    }
+    let b = std.text.Builder.with_capacity(24u64)
+    let hour24 = time.hour
+    if use_12h {
+        let is_pm = hour24 >= 12u8
+        let h12 = hour24 % 12u8
+        let display_h = if h12 == 0u8 { 12u8 } else { h12 }
+        let marker = if is_pm { pat.pm_label } else { pat.am_label }
+        if pat.pm_prefix {
+            b.push_str(marker)
+            b.push_str(NBSP)
+        }
+        b.push_u64(display_h.to_u64())
+        b.push_byte(58u8) // ':'
+        push_2digits(mut b, time.minute)
+        if style == .Medium {
+            b.push_byte(58u8)
+            push_2digits(mut b, time.second)
+        }
+        if !pat.pm_prefix {
+            b.push_str(NBSP)
+            b.push_str(marker)
+        }
+    } else {
+        push_2digits(mut b, hour24)
+        b.push_byte(58u8)
+        push_2digits(mut b, time.minute)
+        if style == .Medium {
+            b.push_byte(58u8)
+            push_2digits(mut b, time.second)
+        }
+    }
+    b.finish()
+}
+
+/// Formats a civil `std.time.DateTime` by joining localized date and time.
+pub fn format_datetime(
+    locale: Locale,
+    dt: std.time.DateTime,
+    date_style: DateStyle,
+    time_style: TimeStyle,
+) -> str {
+    let d_str = format_date(locale, dt.date, date_style)
+    let t_str = format_time(locale, dt.time, time_style, .Auto)
+    let glue = match locale.language {
+        "zh" | "ja" | "ko" => " "
+        _ => ", "
+    }
+    let b = std.text.Builder.with_capacity(d_str.len() + glue.len() + t_str.len())
+    b.push_str(d_str)
+    b.push_str(glue)
+    b.push_str(t_str)
+    b.finish()
+}
+
+/// Formats a relative offset in `unit` (`value < 0` = past such as `"2 days ago"`,
+/// `value >= 0` = future such as `"in 5 minutes"`), using CLDR plural rules.
+pub fn format_relative_time(locale: Locale, value: i64, unit: RelativeUnit) -> str {
+    let past = value < 0i64
+    let mag = value.unsigned_abs()
+    let num = format_u64(locale, mag)
+    let cat = plural_cardinal(locale, PluralOperands.from_u64(mag))
+    render_relative(locale.language, num, cat, unit, past)
+}
+
+/// Automatically selects the most appropriate unit (`Second`, `Minute`, `Hour`, `Day`)
+/// for a signed delta in seconds (`delta_seconds < 0` = past, `>= 0` = future).
+pub fn format_relative_seconds(locale: Locale, delta_seconds: i64) -> str {
+    let mag = delta_seconds.unsigned_abs()
+    let sign: i64 = if delta_seconds < 0i64 { -1i64 } else { 1i64 }
+    if mag < 60u64 {
+        format_relative_time(locale, delta_seconds, .Second)
+    } else if mag < 3600u64 {
+        let mins = (mag / 60u64).to_i64() * sign
+        format_relative_time(locale, mins, .Minute)
+    } else if mag < 86400u64 {
+        let hrs = (mag / 3600u64).to_i64() * sign
+        format_relative_time(locale, hrs, .Hour)
+    } else {
+        let days = (mag / 86400u64).to_i64() * sign
+        format_relative_time(locale, days, .Day)
+    }
+}
+
+priv fn format_date_short(date: std.time.Date, pat: DatePattern, mut b: std.text.Builder) {
+    match pat.order {
+        .Mdy => {
+            push_num_opt_pad(mut b, date.month, pat.pad_short)
+            b.push_str(pat.short_sep)
+            push_num_opt_pad(mut b, date.day, pat.pad_short)
+            b.push_str(pat.short_sep)
+            push_year(mut b, date.year)
+        }
+        .Dmy => {
+            push_num_opt_pad(mut b, date.day, pat.pad_short)
+            b.push_str(pat.short_sep)
+            push_num_opt_pad(mut b, date.month, pat.pad_short)
+            b.push_str(pat.short_sep)
+            push_year(mut b, date.year)
+        }
+        .Ymd => {
+            push_year(mut b, date.year)
+            b.push_str(pat.short_sep)
+            push_num_opt_pad(mut b, date.month, pat.pad_short)
+            b.push_str(pat.short_sep)
+            push_num_opt_pad(mut b, date.day, pat.pad_short)
+            if pat.day_dot {
+                b.push_byte(46u8)
+            }
+        }
+    }
+}
+
+priv fn format_date_named(
+    locale: Locale,
+    date: std.time.Date,
+    pat: DatePattern,
+    short_month: bool,
+    with_weekday: bool,
+    mut b: std.text.Builder,
+) {
+    if pat.cjk_style == 1u8 {
+        push_year(mut b, date.year)
+        b.push_str("年")
+        b.push_u64(date.month.to_u64())
+        b.push_str("月")
+        b.push_u64(date.day.to_u64())
+        b.push_str("日")
+        if with_weekday {
+            b.push_str(weekday_name(locale, std.time.weekday(date), false))
+        }
+        return
+    }
+    if pat.cjk_style == 2u8 {
+        push_year(mut b, date.year)
+        b.push_str("년 ")
+        b.push_u64(date.month.to_u64())
+        b.push_str("월 ")
+        b.push_u64(date.day.to_u64())
+        b.push_str("일")
+        if with_weekday {
+            b.push_byte(32u8)
+            b.push_str(weekday_name(locale, std.time.weekday(date), false))
+        }
+        return
+    }
+
+    if with_weekday {
+        b.push_str(weekday_name(locale, std.time.weekday(date), false))
+        b.push_str(", ")
+    }
+    let m_str = month_name(locale, date.month, short_month)
+    match pat.order {
+        .Mdy => {
+            b.push_str(m_str)
+            b.push_byte(32u8)
+            b.push_u64(date.day.to_u64())
+            b.push_str(", ")
+            push_year(mut b, date.year)
+        }
+        _ => {
+            b.push_u64(date.day.to_u64())
+            if pat.day_dot {
+                b.push_byte(46u8)
+            }
+            if locale.language == "es" && !short_month {
+                b.push_str(" de ")
+                b.push_str(m_str)
+                b.push_str(" de ")
+            } else if locale.language == "pt" && !short_month {
+                b.push_str(" de ")
+                b.push_str(m_str)
+                b.push_str(" de ")
+            } else {
+                b.push_byte(32u8)
+                b.push_str(m_str)
+                b.push_byte(32u8)
+            }
+            push_year(mut b, date.year)
+        }
+    }
+}
+
+priv fn render_relative(lang: str, num: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
+    let u = relative_unit_word(lang, cat, unit, past)
+    match lang {
+        "es" => if past { "hace $num $u" } else { "dentro de $num $u" }
+        "zh" => if past { "$num$u前" } else { "$num$u后" }
+        "hi" => if past { "$num $u पहले" } else { "$num $u में" }
+        "fr" => if past { "il y a $num $u" } else { "dans $num $u" }
+        "de" => if past { "vor $num $u" } else { "in $num $u" }
+        "ja" => if past { "$num$u前" } else { "$num$u後" }
+        "pt" => if past { "há $num $u" } else { "em $num $u" }
+        "nl" => if past { "$num $u geleden" } else { "over $num $u" }
+        "ko" => if past { "$num$u 전" } else { "$num$u 후" }
+        "pl" => if past { "$num $u temu" } else { "za $num $u" }
+        "it" => if past { "$num $u fa" } else { "tra $num $u" }
+        "ru" => if past { "$num $u назад" } else { "через $num $u" }
+        "uk" => if past { "$num $u тому" } else { "через $num $u" }
+        "tr" => if past { "$num $u önce" } else { "$num $u sonra" }
+        "id" => if past { "$num $u yang lalu" } else { "dalam $num $u" }
+        "vi" => if past { "$num $u trước" } else { "sau $num $u" }
+        "sv" => if past { "för $num $u sedan" } else { "om $num $u" }
+        "da" => if past { "for $num $u siden" } else { "om $num $u" }
+        "fi" => if past { "$num $u sitten" } else { "$num $u päästä" }
+        "cs" => if past { "před $num $u" } else { "za $num $u" }
+        "ro" => if past { "acum $num $u" } else { "peste $num $u" }
+        "th" => if past { "$num $uที่ผ่านมา" } else { "ในอีก $num $u" }
+        _ => if past { "$num $u ago" } else { "in $num $u" }
+    }
+}
+
+priv fn relative_unit_word(lang: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
+    let one = cat == .One
+    match (lang, unit) {
+        ("es", .Second) => if one { "segundo" } else { "segundos" }
+        ("es", .Minute) => if one { "minuto" } else { "minutos" }
+        ("es", .Hour) => if one { "hora" } else { "horas" }
+        ("es", .Day) => if one { "día" } else { "días" }
+        ("zh", .Second) => "秒"
+        ("zh", .Minute) => "分钟"
+        ("zh", .Hour) => "小时"
+        ("zh", .Day) => "天"
+        ("hi", .Second) => "सेकंड"
+        ("hi", .Minute) => "मिनट"
+        ("hi", .Hour) => if one { "घंटे" } else { "घंटों" }
+        ("hi", .Day) => if one { "दिन" } else { "दिनों" }
+        ("fr", .Second) => if one { "seconde" } else { "secondes" }
+        ("fr", .Minute) => if one { "minute" } else { "minutes" }
+        ("fr", .Hour) => if one { "heure" } else { "heures" }
+        ("fr", .Day) => if one { "jour" } else { "jours" }
+        ("de", .Second) => if one { "Sekunde" } else { "Sekunden" }
+        ("de", .Minute) => if one { "Minute" } else { "Minuten" }
+        ("de", .Hour) => if one { "Stunde" } else { "Stunden" }
+        ("de", .Day) => if one { "Tag" } else { "Tagen" }
+        ("ja", .Second) => "秒"
+        ("ja", .Minute) => "分"
+        ("ja", .Hour) => "時間"
+        ("ja", .Day) => "日"
+        ("pt", .Second) => if one { "segundo" } else { "segundos" }
+        ("pt", .Minute) => if one { "minuto" } else { "minutos" }
+        ("pt", .Hour) => if one { "hora" } else { "horas" }
+        ("pt", .Day) => if one { "dia" } else { "dias" }
+        ("nl", .Second) => if one { "seconde" } else { "seconden" }
+        ("nl", .Minute) => if one { "minuut" } else { "minuten" }
+        ("nl", .Hour) => "uur"
+        ("nl", .Day) => if one { "dag" } else { "dagen" }
+        ("ko", .Second) => "초"
+        ("ko", .Minute) => "분"
+        ("ko", .Hour) => "시간"
+        ("ko", .Day) => "일"
+        ("pl", .Second) => match cat { .One => "sekundę", .Few => "sekundy", _ => "sekund" }
+        ("pl", .Minute) => match cat { .One => "minutę", .Few => "minuty", _ => "minut" }
+        ("pl", .Hour) => match cat { .One => "godzinę", .Few => "godziny", _ => "godzin" }
+        ("pl", .Day) => match cat { .One => "dzień", _ => "dni" }
+        ("it", .Second) => if one { "secondo" } else { "secondi" }
+        ("it", .Minute) => if one { "minuto" } else { "minuti" }
+        ("it", .Hour) => if one { "ora" } else { "ore" }
+        ("it", .Day) => if one { "giorno" } else { "giorni" }
+        ("ru", .Second) => match cat { .One => "секунду", .Few => "секунды", _ => "секунд" }
+        ("ru", .Minute) => match cat { .One => "минуту", .Few => "минуты", _ => "минут" }
+        ("ru", .Hour) => match cat { .One => "час", .Few => "часа", _ => "часов" }
+        ("ru", .Day) => match cat { .One => "день", .Few => "дня", _ => "дней" }
+        ("uk", .Second) => match cat { .One => "секунду", .Few => "секунди", _ => "секунд" }
+        ("uk", .Minute) => match cat { .One => "хвилину", .Few => "хвилини", _ => "хвилин" }
+        ("uk", .Hour) => match cat { .One => "годину", .Few => "години", _ => "годин" }
+        ("uk", .Day) => match cat { .One => "день", .Few => "дні", _ => "днів" }
+        ("tr", .Second) => "saniye"
+        ("tr", .Minute) => "dakika"
+        ("tr", .Hour) => "saat"
+        ("tr", .Day) => "gün"
+        ("id", .Second) => "detik"
+        ("id", .Minute) => "menit"
+        ("id", .Hour) => "jam"
+        ("id", .Day) => "hari"
+        ("vi", .Second) => "giây"
+        ("vi", .Minute) => "phút"
+        ("vi", .Hour) => "giờ"
+        ("vi", .Day) => "ngày"
+        ("sv", .Second) => if one { "sekund" } else { "sekunder" }
+        ("sv", .Minute) => if one { "minut" } else { "minuter" }
+        ("sv", .Hour) => if one { "timme" } else { "timmar" }
+        ("sv", .Day) => if one { "dag" } else { "dagar" }
+        ("da", .Second) => if one { "sekund" } else { "sekunder" }
+        ("da", .Minute) => if one { "minut" } else { "minutter" }
+        ("da", .Hour) => if one { "time" } else { "timer" }
+        ("da", .Day) => if one { "dag" } else { "dage" }
+        ("fi", .Second) => if one { "sekunti" } else { "sekuntia" }
+        ("fi", .Minute) => if one { "minuutti" } else { "minuuttia" }
+        ("fi", .Hour) => if one { "tunti" } else { "tuntia" }
+        ("fi", .Day) => if one { "päivä" } else { "päivää" }
+        ("cs", .Second) => if past {
+            match cat { .One => "sekundou", _ => "sekundami" }
+        } else {
+            match cat { .One => "sekundu", .Few => "sekundy", _ => "sekund" }
+        }
+        ("cs", .Minute) => if past {
+            match cat { .One => "minutou", _ => "minutami" }
+        } else {
+            match cat { .One => "minutu", .Few => "minuty", _ => "minut" }
+        }
+        ("cs", .Hour) => if past {
+            match cat { .One => "hodinou", _ => "hodinami" }
+        } else {
+            match cat { .One => "hodinu", .Few => "hodiny", _ => "hodin" }
+        }
+        ("cs", .Day) => if past {
+            match cat { .One => "dnem", _ => "dny" }
+        } else {
+            match cat { .One => "den", .Few => "dny", _ => "dní" }
+        }
+        ("ro", .Second) => if one { "secundă" } else { "secunde" }
+        ("ro", .Minute) => if one { "minut" } else { "minute" }
+        ("ro", .Hour) => if one { "oră" } else { "ore" }
+        ("ro", .Day) => if one { "zi" } else { "zile" }
+        ("th", .Second) => "วินาที"
+        ("th", .Minute) => "นาที"
+        ("th", .Hour) => "ชั่วโมง"
+        ("th", .Day) => "วัน"
+        (_, .Second) => if one { "second" } else { "seconds" }
+        (_, .Minute) => if one { "minute" } else { "minutes" }
+        (_, .Hour) => if one { "hour" } else { "hours" }
+        (_, .Day) => if one { "day" } else { "days" }
+    }
+}
+
+priv fn weekday_index(wd: std.time.Weekday) -> u64 {
+    match wd {
+        .Mon => 0u64
+        .Tue => 1u64
+        .Wed => 2u64
+        .Thu => 3u64
+        .Fri => 4u64
+        .Sat => 5u64
+        .Sun => 6u64
+    }
+}
+
+priv fn push_2digits(mut b: std.text.Builder, n: u8) {
+    if n < 10u8 {
+        b.push_byte(48u8)
+    }
+    b.push_u64(n.to_u64())
+}
+
+priv fn push_num_opt_pad(mut b: std.text.Builder, n: u8, pad: bool) {
+    if pad && n < 10u8 {
+        b.push_byte(48u8)
+    }
+    b.push_u64(n.to_u64())
+}
+
+priv fn push_year(mut b: std.text.Builder, year: i32) {
+    if year < 0i32 {
+        b.push_byte(45u8)
+        let mag = year.to_i64().unsigned_abs()
+        push_year_u64(mut b, mag)
+    } else {
+        push_year_u64(mut b, year.to_u64())
+    }
+}
+
+priv fn push_year_u64(mut b: std.text.Builder, y: u64) {
+    if y < 10u64 { b.push_str("000") } else if y < 100u64 { b.push_str("00") } else if y < 1000u64 { b.push_byte(48u8) }
+    b.push_u64(y)
+}
