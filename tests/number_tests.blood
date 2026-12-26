@@ -1,0 +1,97 @@
+/// Unit tests for CLDR number formatting, Indian 3,2 grouping, percents, and compact notation.
+namespace i18n
+
+test "number formatting handles Western 3,3 and Indian 3,2 lakh/crore grouping" {
+    let en = Locale.parse("en-US")?
+    let hi = Locale.parse("hi-IN")?
+    let en_in = Locale.parse("en-IN")?
+    let de = Locale.parse("de-DE")?
+    let de_ch = Locale.parse("de-CH")?
+    let fr = Locale.parse("fr-FR")?
+    let es_mx = Locale.parse("es-MX")?
+    let pl = Locale.parse("pl-PL")?
+
+    let sample = decimal.Decimal.parse("1234567.89")?
+    assert format_decimal(en, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
+    assert format_decimal(hi, sample, NumberOptions.fixed(2u8)) == "12,34,567.89"
+    assert format_decimal(en_in, sample, NumberOptions.fixed(2u8)) == "12,34,567.89"
+    assert format_decimal(de, sample, NumberOptions.fixed(2u8)) == "1.234.567,89"
+    assert format_decimal(de_ch, sample, NumberOptions.fixed(2u8)) == "1'234'567.89"
+    assert format_decimal(fr, sample, NumberOptions.fixed(2u8)) == "1\u{202F}234\u{202F}567,89"
+    assert format_decimal(es_mx, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
+    assert format_decimal(pl, sample, NumberOptions.fixed(2u8)) == "1\u{00A0}234\u{00A0}567,89"
+
+    // Indian grouping edge lengths.
+    assert format_i64(hi, 999i64) == "999"
+    assert format_i64(hi, 1000i64) == "1,000"
+    assert format_i64(hi, 123456i64) == "1,23,456"
+    assert format_i64(hi, 10000000i64) == "1,00,00,000"
+}
+
+test "format_i64, format_u64, and format_fixed handle boundaries and i64.MIN safely" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+
+    assert format_i64(en, 0i64) == "0"
+    assert format_i64(en, -42i64) == "-42"
+    assert format_i64(en, std.i64.MIN) == "-9,223,372,036,854,775,808"
+    assert format_i64(en, std.i64.MAX) == "9,223,372,036,854,775,807"
+    assert format_u64(en, std.u64.MAX) == "18,446,744,073,709,551,615"
+
+    assert format_fixed(en, 123456i64, 2u8) == "1,234.56"
+    assert format_fixed(de, -5i64, 2u8) == "-0,05"
+    assert format_fixed(en, 0i64, 2u8) == "0.00"
+    assert format_fixed(en, std.i64.MIN, 2u8) == "-92,233,720,368,547,758.08"
+
+    // Negative zero rounds cleanly to positive zero.
+    let tiny_neg = decimal.Decimal.parse("-0.001")?
+    assert format_decimal(en, tiny_neg, NumberOptions.fixed(2u8)) == "0.00"
+    // Grouping disabled option.
+    assert format_decimal(en, decimal.Decimal.from_i64(12345i64), NumberOptions { use_grouping: false, ..NumberOptions.default() }) == "12345"
+}
+
+test "percent formatting respects CLDR placement and spacing" {
+    let en = Locale.parse("en-US")?
+    let fr = Locale.parse("fr-FR")?
+    let de = Locale.parse("de-DE")?
+    let tr = Locale.parse("tr-TR")?
+
+    assert format_percent_i64(en, 78i64) == "78%"
+    assert format_percent_i64(fr, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(de, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(tr, 78i64) == "%78"
+    assert format_percent_i64(tr, -12i64) == "-%12"
+
+    let ratio = decimal.Decimal.parse("0.785")?
+    assert format_percent_ratio(en, ratio, 1u8) == "78.5%"
+    assert format_percent_ratio(fr, ratio, 1u8) == "78,5\u{00A0}%"
+    assert format_percent_ratio(tr, ratio, 1u8) == "%78,5"
+}
+
+test "compact notation matches CLDR scales across Western, CJK, and Indian locales" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let zh_hans = Locale.parse("zh-Hans")?
+    let zh_hant = Locale.parse("zh-Hant")?
+    let ja = Locale.parse("ja-JP")?
+    let ko = Locale.parse("ko-KR")?
+    let hi = Locale.parse("hi-IN")?
+    let fr = Locale.parse("fr-FR")?
+    let ru = Locale.parse("ru-RU")?
+
+    assert format_compact(en, 950i64) == "950"
+    assert format_compact(en, 1_200i64) == "1.2K"
+    assert format_compact(en, 1_000i64) == "1K"
+    assert format_compact(en, 999_999i64) == "1M"
+    assert format_compact(en, -2_500_000i64) == "-2.5M"
+
+    assert format_compact(de, 1_200i64) == "1.200"
+    assert format_compact(de, 1_200_000i64) == "1,2\u{00A0}Mio."
+    assert format_compact(zh_hans, 12_000i64) == "1.2万"
+    assert format_compact(zh_hant, 12_000i64) == "1.2萬"
+    assert format_compact(ja, 12_000i64) == "1.2万"
+    assert format_compact(ko, 12_000i64) == "1.2만"
+    assert format_compact(hi, 100_000i64) == "1\u{00A0}लाख"
+    assert format_compact(fr, 1_200i64) == "1,2\u{00A0}k"
+    assert format_compact(ru, 1_200i64) == "1,2\u{00A0}тыс."
+}

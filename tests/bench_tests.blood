@@ -1,0 +1,104 @@
+/// Statistical microbenchmarks (`blood bench`) for hot `i18n` code paths.
+namespace i18n
+
+/// Benchmark BCP 47 parsing and canonicalization (`zh-CN`, `pt_BR`, `en-US`).
+pub fn bench_locale_parse(mut b: std.perf.Bencher) -> u64 {
+    let acc = 0u64
+    while b.step() {
+        if (try Locale.parse("zh-CN")).ok() is .Some(l1) {
+            acc = acc.wrapping_add(l1.language.len())
+        }
+        if (try Locale.parse("pt_BR")).ok() is .Some(l2) {
+            acc = acc.wrapping_add(l2.language.len())
+        }
+        if (try Locale.parse("en-Latn-US")).ok() is .Some(l3) {
+            acc = acc.wrapping_add(l3.language.len())
+        }
+    }
+    acc
+}
+
+/// Benchmark HTTP `Accept-Language` parsing + RFC 4647 lookup across 15 supported locales.
+pub fn bench_negotiate_lookup(mut b: std.perf.Bencher) -> u64 {
+    let tags = [
+        "en", "es", "zh-Hans", "hi", "fr", "de", "ja", "pt-BR",
+        "nl", "ko", "pl", "it", "ru", "tr", "id",
+    ]
+    let supported: Vec<Locale> = []
+    for tag in tags {
+        if (try Locale.parse(tag)).ok() is .Some(loc) {
+            supported.push(move loc)
+        }
+    }
+    let def_loc = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+    let header = "zh-CN,zh;q=0.9,es-MX;q=0.8,en-GB;q=0.7,en;q=0.5"
+    let acc = 0u64
+    while b.step() {
+        let picked = negotiate_lookup(header, supported.view_of(), def_loc)
+        acc = acc.wrapping_add(picked.language.len())
+    }
+    acc
+}
+
+/// Benchmark zero-allocation CLDR cardinal plural evaluation across English, Polish, Russian, French.
+pub fn bench_plural_cardinal(mut b: std.perf.Bencher) -> u64 {
+    let pl = Locale { language: "pl", script: .None, r#region: .None, variants: [] }
+    let ru = Locale { language: "ru", script: .None, r#region: .None, variants: [] }
+    let fr = Locale { language: "fr", script: .None, r#region: .None, variants: [] }
+    let acc = 0u64
+    let n = 0i64
+    while b.step() {
+        let c1 = plural_cardinal_i64(pl, n)
+        let c2 = plural_cardinal_i64(ru, n)
+        let c3 = plural_cardinal_i64(fr, n)
+        acc = acc.wrapping_add(if c1 == .Few { 1u64 } else { 0u64 })
+        acc = acc.wrapping_add(if c2 == .One { 2u64 } else { 0u64 })
+        acc = acc.wrapping_add(if c3 == .Many { 4u64 } else { 0u64 })
+        n = (n + 1i64) % 10000i64
+    }
+    acc
+}
+
+/// Benchmark buffer-backed zero-allocation decimal number formatting with Indian 3,2 grouping.
+pub fn bench_format_number_indian(mut b: std.perf.Bencher) -> u64 {
+    let hi = Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] }
+    let val = (try decimal.Decimal.parse("1234567.89")).ok() ?? decimal.Decimal.ZERO
+    let opts = NumberOptions.fixed(2u8)
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_decimal_into(hi, val, opts, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark buffer-backed zero-allocation ISO 4217 currency formatting.
+pub fn bench_format_currency_decimal(mut b: std.perf.Bencher) -> u64 {
+    let de = Locale { language: "de", script: .None, r#region: .Some("DE"), variants: [] }
+    let val = (try decimal.Decimal.parse("12345.67")).ok() ?? decimal.Decimal.ZERO
+    let opts = CurrencyOptions.default()
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_currency_into(de, val, .EUR, opts, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark MF2 plural + XSS-safe HTML message rendering.
+pub fn bench_format_message_plural_html(mut b: std.perf.Bencher) -> u64 {
+    let en = Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] }
+    let tpl = "Saved {count, plural, =0 {no items} one {# item} other {# items}} for {user}."
+    let args = [arg_i64("count", 42i64), arg_str("user", "Ada <admin>")]
+    let acc = 0u64
+    while b.step() {
+        if (try format_message_html(en, tpl, args)).ok() is .Some(h) {
+            acc = acc.wrapping_add(h.as_str().len())
+        }
+    }
+    acc
+}

@@ -1,0 +1,131 @@
+/// Unit tests for locale-aware units, civil date/time, relative time, and CLDR lists.
+namespace i18n
+
+test "byte size and media unit formatting uses localized labels and NBSP glue" {
+    let en = Locale.parse("en-US")?
+    let fr = Locale.parse("fr-FR")?
+    let ru = Locale.parse("ru-RU")?
+
+    assert format_bytes(en, 0u64) == "0\u{00A0}B"
+    assert format_bytes(en, 512u64) == "512\u{00A0}B"
+    assert format_bytes(en, 1_500u64) == "1.5\u{00A0}KB"
+    assert format_bytes(en, 999_990u64) == "1\u{00A0}MB"
+    assert format_bytes(en, 12_400_000u64) == "12.4\u{00A0}MB"
+    assert format_bytes(fr, 12_400_000u64) == "12,4\u{00A0}Mo"
+    assert format_bytes(ru, 12_400_000u64) == "12,4\u{00A0}МБ"
+    assert format_bytes_with(en, 1024u64, .Binary, 0u8) == "1\u{00A0}KiB"
+    assert format_bytes_with(fr, 1024u64, .Binary, 0u8) == "1\u{00A0}Kio"
+    assert format_bytes_auto(en, std.u64.MAX, .Decimal).ends_with("\u{00A0}TB")
+
+    assert format_megapixels(en, decimal.Decimal.parse("48.7")?, 1u8) == "48.7\u{00A0}MP"
+    assert format_megapixels(fr, decimal.Decimal.parse("48.7")?, 1u8) == "48,7\u{00A0}Mpx"
+    assert format_megapixels(ru, decimal.Decimal.parse("48.7")?, 1u8) == "48,7\u{00A0}МП"
+    assert format_pixels(en, 4032u64) == "4,032\u{00A0}px"
+    assert format_dimensions(en, 4032u64, 3024u64) == "4,032\u{00A0}×\u{00A0}3,024\u{00A0}px"
+    assert format_milliseconds(en, decimal.Decimal.parse("14.2")?, 1u8) == "14.2\u{00A0}ms"
+    assert format_milliseconds(ru, decimal.Decimal.parse("14.2")?, 1u8) == "14,2\u{00A0}мс"
+    assert format_decibels(en, decimal.Decimal.parse("42.8")?, 1u8) == "42.8\u{00A0}dB"
+    assert format_mp_per_sec(en, decimal.Decimal.parse("128.4")?, 1u8) == "128.4\u{00A0}MP/s"
+}
+
+test "civil date, time, and datetime formatting across MDY, DMY, YMD, 12h, and 24h" {
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    let en_us = Locale.parse("en-US")?
+    let en_gb = Locale.parse("en-GB")?
+    let de = Locale.parse("de-DE")?
+    let es = Locale.parse("es-ES")?
+    let ja = Locale.parse("ja-JP")?
+    let ko = Locale.parse("ko-KR")?
+    let sv = Locale.parse("sv-SE")?
+
+    assert format_date(en_us, d, .Short) == "12/26/2026"
+    assert format_date(en_us, d, .Medium) == "Dec 26, 2026"
+    assert format_date(en_us, d, .Long) == "December 26, 2026"
+    assert format_date(en_us, d, .Full) == "Saturday, December 26, 2026"
+
+    assert format_date(en_gb, d, .Short) == "26/12/2026"
+    assert format_date(de, d, .Short) == "26.12.2026"
+    assert format_date(de, d, .Long) == "26. Dezember 2026"
+    assert format_date(es, d, .Long) == "26 de diciembre de 2026"
+    assert format_date(ja, d, .Short) == "2026/12/26"
+    assert format_date(ja, d, .Long) == "2026年12月26日"
+    assert format_date(ko, d, .Long) == "2026년 12월 26일"
+    assert format_date(sv, d, .Short) == "2026-12-26"
+
+    assert month_name(Locale.parse("fr")?, 2u8, false) == "février"
+    assert weekday_name(de, .Sat, true) == "Sa."
+
+    let midnight = std.time.TimeOfDay { hour: 0u8, minute: 5u8, second: 9u8, nano: 0u32 }
+    let afternoon = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 45u8, nano: 0u32 }
+    assert format_time(en_us, midnight, .Short, .Auto) == "12:05\u{00A0}AM"
+    assert format_time(en_us, afternoon, .Medium, .Auto) == "3:30:45\u{00A0}PM"
+    assert format_time(de, afternoon, .Short, .Auto) == "15:30"
+    assert format_time(de, afternoon, .Short, .Hour12) == "3:30\u{00A0}PM"
+    assert format_time(en_us, afternoon, .Short, .Hour24) == "15:30"
+    assert format_time(ko, afternoon, .Short, .Auto) == "오후\u{00A0}3:30"
+
+    let dt = std.time.DateTime { date: d, time: afternoon }
+    assert format_datetime(en_us, dt, .Medium, .Short) == "Dec 26, 2026, 3:30\u{00A0}PM"
+    assert format_datetime(ja, dt, .Long, .Short) == "2026年12月26日 15:30"
+}
+
+test "relative time uses CLDR plurals across English, Romance, Germanic, CJK, and Slavic" {
+    let en = Locale.parse("en-US")?
+    let fr = Locale.parse("fr-FR")?
+    let de = Locale.parse("de-DE")?
+    let es = Locale.parse("es-ES")?
+    let ja = Locale.parse("ja-JP")?
+    let ru = Locale.parse("ru-RU")?
+    let pl = Locale.parse("pl-PL")?
+
+    assert format_relative_time(en, -1i64, .Day) == "1 day ago"
+    assert format_relative_time(en, -3i64, .Day) == "3 days ago"
+    assert format_relative_time(en, 5i64, .Minute) == "in 5 minutes"
+    assert format_relative_time(fr, -2i64, .Day) == "il y a 2 jours"
+    assert format_relative_time(de, -2i64, .Day) == "vor 2 Tagen"
+    assert format_relative_time(es, -2i64, .Day) == "hace 2 días"
+    assert format_relative_time(ja, -2i64, .Day) == "2日前"
+
+    // Slavic multi-category plurals.
+    assert format_relative_time(ru, -1i64, .Day) == "1 день назад"
+    assert format_relative_time(ru, -2i64, .Day) == "2 дня назад"
+    assert format_relative_time(ru, -5i64, .Day) == "5 дней назад"
+    assert format_relative_time(pl, -1i64, .Day) == "1 dzień temu"
+    assert format_relative_time(pl, -2i64, .Day) == "2 dni temu"
+
+    // Auto unit selection from seconds.
+    assert format_relative_seconds(en, -45i64) == "45 seconds ago"
+    assert format_relative_seconds(en, 180i64) == "in 3 minutes"
+    assert format_relative_seconds(en, -7200i64) == "2 hours ago"
+    assert format_relative_seconds(en, -172800i64) == "2 days ago"
+    assert format_relative_seconds(en, std.i64.MIN).ends_with("days ago")
+}
+
+test "CLDR list formatting handles Conjunction, Disjunction, and Unit" {
+    let en = Locale.parse("en-US")?
+    let fr = Locale.parse("fr-FR")?
+    let de = Locale.parse("de-DE")?
+    let es = Locale.parse("es-ES")?
+    let zh = Locale.parse("zh-Hans")?
+    let ja = Locale.parse("ja-JP")?
+    let ru = Locale.parse("ru-RU")?
+
+    let empty: Vec<str> = []
+    assert format_list(en, empty.view_of(), .Conjunction) == ""
+    let one = ["PNG"]
+    assert format_list(en, one, .Conjunction) == "PNG"
+    let two = ["PNG", "WebP"]
+    assert format_list(en, two, .Conjunction) == "PNG and WebP"
+    assert format_list(en, two, .Disjunction) == "PNG or WebP"
+    assert format_list(en, two, .Unit) == "PNG, WebP"
+
+    let three = ["PNG", "JPEG", "WebP"]
+    assert format_list(en, three, .Conjunction) == "PNG, JPEG, and WebP"
+    assert format_list(en, three, .Disjunction) == "PNG, JPEG, or WebP"
+    assert format_list(fr, three, .Conjunction) == "PNG, JPEG et WebP"
+    assert format_list(de, three, .Conjunction) == "PNG, JPEG und WebP"
+    assert format_list(es, three, .Disjunction) == "PNG, JPEG o WebP"
+    assert format_list(zh, three, .Conjunction) == "PNG、JPEG和WebP"
+    assert format_list(ja, three, .Disjunction) == "PNG、JPEG、またはWebP"
+    assert format_list(ru, three, .Conjunction) == "PNG, JPEG и WebP"
+}

@@ -1,0 +1,155 @@
+/// Unit tests for MF2-inspired message formatting, XSS-safe HTML rendering, and CatalogAudit.
+namespace i18n
+
+test "format_message supports named placeholders, escapes, plural, selectordinal, and select" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let ru = Locale.parse("ru-RU")?
+
+    let args = [
+        arg_str("name", "Ada"),
+        arg_i64("count", 1234i64),
+        arg_decimal("size", decimal.Decimal.parse("12.5")?),
+        arg_u64("total", 99u64),
+    ]
+    assert format_message(en, "Hi {name}: {count} items ({size} MB, {total})", args)? == "Hi Ada: 1,234 items (12.5 MB, 99)"
+    assert format_message(de, "{count} / {size}", args)? == "1.234 / 12,5"
+
+    // Escaped braces (both double-brace and backslash) and literal '#'.
+    assert format_message(en, "{{literal}} \\{esc\\} \\\\ # {name}", args)? == "{literal} {esc} \\ # Ada"
+
+    // Plural with exact =0, one, other, and '#' formatting.
+    let p_tpl = "{count, plural, =0 {No files} one {# file} other {# files}}"
+    assert format_message(en, p_tpl, [arg_i64("count", 0i64)])? == "No files"
+    assert format_message(en, p_tpl, [arg_i64("count", 1i64)])? == "1 file"
+    assert format_message(en, p_tpl, [arg_i64("count", 1200i64)])? == "1,200 files"
+
+    // Russian multi-category plural.
+    let ru_tpl = "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+    assert format_message(ru, ru_tpl, [arg_i64("count", 1i64)])? == "1 файл"
+    assert format_message(ru, ru_tpl, [arg_i64("count", 3i64)])? == "3 файла"
+    assert format_message(ru, ru_tpl, [arg_i64("count", 5i64)])? == "5 файлов"
+    assert format_message(ru, ru_tpl, [arg_i64("count", 21i64)])? == "21 файл"
+
+    // Selectordinal (1st, 2nd, 3rd, 4th, 11th, 21st).
+    let ord_tpl = "{rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}"
+    assert format_message(en, ord_tpl, [arg_i64("rank", 1i64)])? == "1st"
+    assert format_message(en, ord_tpl, [arg_i64("rank", 2i64)])? == "2nd"
+    assert format_message(en, ord_tpl, [arg_i64("rank", 3i64)])? == "3rd"
+    assert format_message(en, ord_tpl, [arg_i64("rank", 11i64)])? == "11th"
+    assert format_message(en, ord_tpl, [arg_i64("rank", 21i64)])? == "21st"
+
+    // Nested select + plural + literal escaped braces inside branch.
+    let nested = "{role, select, admin {{count, plural, one {Admin saved # item {{ok}}} other {Admin saved # items}}} other {Guest saved {count}}}"
+    assert format_message(en, nested, [arg_str("role", "admin"), arg_i64("count", 1i64)])? == "Admin saved 1 item {ok}"
+    assert format_message(en, nested, [arg_str("role", "admin"), arg_i64("count", 4i64)])? == "Admin saved 4 items"
+    assert format_message(en, nested, [arg_str("role", "viewer"), arg_i64("count", 4i64)])? == "Guest saved 4"
+}
+
+test "format_message_html escapes both literals and interpolated arguments against XSS" {
+    let en = Locale.parse("en-US")?
+    let tpl = "<b>Hello {name}</b> & {count, plural, one {# <tag>} other {# <tags>}}"
+    let args = [arg_str("name", "<script>alert(\"x\")</script>"), arg_i64("count", 1i64)]
+    let safe_html = format_message_html(en, tpl, args)?
+    let s = safe_html.as_str()
+    assert !s.contains("<script>")
+    assert !s.contains("<b>")
+    assert !s.contains("<tag>")
+    assert s == "&lt;b&gt;Hello &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&lt;/b&gt; &amp; 1 &lt;tag&gt;"
+    assert format_message_html_str(en, "{x}", [arg_str("x", "a'b&c")])? == "a&#39;b&amp;c"
+}
+
+test "validate_template and extract_placeholders reject malformed templates and depth bombs" {
+    let ph = extract_placeholders("{role, select, admin {{user} saved {count, plural, one {#} other {#}}} other {{user}}}")?
+    assert ph == ["count", "role", "user"]
+    validate_template("Plain UTF-8 日本語 café 🚀 {ok}")?
+
+    let bad_templates = [
+        "{unclosed",
+        "stray }",
+        "{}",
+        "{count, plural, one {#}}",
+        "{count, plural, bogus {#} other {#}}",
+        "{count, unknown, other {x}}",
+        "{count, select, a {x}",
+    ]
+    for bad in bad_templates {
+        assert (try validate_template(bad)).is_err()
+    }
+
+    // Nesting deeper than MAX_TEMPLATE_DEPTH fails with TemplateDepthExceeded.
+    let deep = "ok"
+    for _ in 0..18u64 {
+        deep = "{a, select, other {$deep}}"
+    }
+    let res_deep = try validate_template(deep)
+    assert res_deep == .Err(Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH })
+}
+
+test "Catalog lookup fallbacks and CatalogAudit verify completeness, parity, and syntax" {
+    let en = Locale.parse("en")?
+    let es = Locale.parse("es")?
+    let fr = Locale.parse("fr")?
+    let es_mx = Locale.parse("es-MX")?
+
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [
+        ("greeting", "Hello {name}!"),
+        ("saved", "{count, plural, one {# photo saved} other {# photos saved}}"),
+        ("brand", "CoreEngine"),
+    ])
+    cat.add_locale(es, [
+        ("greeting", "¡Hola {name}!"),
+        ("saved", "{count, plural, one {# foto guardada} other {# fotos guardadas}}"),
+        ("brand", "CoreEngine"),
+    ])
+    cat.insert(fr, "greeting", "Bonjour {name} !")
+    cat.insert(fr, "saved", "{count, plural, one {# photo enregistrée} other {# photos enregistrées}}")
+    cat.insert(fr, "brand", "CoreEngine")
+
+    assert cat.base() == en
+    assert cat.locales().len() == 3u64
+    // es-MX falls back to es!
+    assert cat.format(es_mx, "greeting", [arg_str("name", "Lia")])? == "¡Hola Lia!"
+    assert cat.format_html(fr, "greeting", [arg_str("name", "<b>A</b>")])?.into_str() == "Bonjour &lt;b&gt;A&lt;/b&gt; !"
+    let empty_args: Vec<ArgEntry> = []
+    assert cat.format_or_key(en, "missing.key", empty_args.view_of()) == "missing.key"
+
+    // Clean audit passes default and strict assert_clean.
+    CatalogAudit.default().assert_clean(cat)
+    let opts = AuditOptions {
+        check_extra_keys: true
+        check_untranslated: true
+        allow_identical_keys: ["brand"]
+    }
+    CatalogAudit.new(opts).assert_clean(cat)
+
+    // Inject defects into a broken catalog and verify every AuditIssueKind is detected.
+    let broken = Catalog.new(en)
+    broken.add_locale(en, [
+        ("a", "Hello {user} ({count})"),
+        ("b", "Save now"),
+        ("c", "Download"),
+    ])
+    broken.add_locale(es, [
+        ("a", "Hola {wrong}"), // PlaceholderMismatch
+        ("b", "   "),          // EmptyValue
+        // "c" missing         // MissingKey
+        ("extra", "Extra"),    // ExtraKey
+    ])
+    broken.add_locale(fr, [
+        ("a", "{user} {count"), // InvalidTemplate
+        ("b", "Save now"),      // UntranslatedValue
+        ("c", "Télécharger"),
+    ])
+    let strict_audit = CatalogAudit.new(AuditOptions { check_extra_keys: true, check_untranslated: true, allow_identical_keys: [] })
+    let report = strict_audit.verify(broken)
+    assert !report.is_clean()
+    let summary = report.summary()
+    assert summary.contains("PlaceholderMismatch")
+    assert summary.contains("EmptyValue")
+    assert summary.contains("MissingKey")
+    assert summary.contains("ExtraKey")
+    assert summary.contains("InvalidTemplate")
+    assert summary.contains("UntranslatedValue")
+}

@@ -1,0 +1,153 @@
+/// Unit tests for BCP 47 locale parsing, canonicalization, likely subtags, slugs, and POSIX env.
+namespace i18n
+
+test "version returns package semver" {
+    assert version() == "0.1.0"
+}
+
+test "Locale.parse normalizes case, underscore separators, and legacy aliases" {
+    let en_us = Locale.parse("EN-us")?
+    assert en_us.language == "en"
+    assert en_us.script == .None
+    assert en_us.r#region == .Some("US")
+    assert en_us.region_code() == .Some("US")
+    assert en_us.to_bcp47() == "en-US"
+
+    let pt_br = Locale.parse("pt_br")?
+    assert pt_br.to_bcp47() == "pt-BR"
+    assert pt_br.to_og_locale() == "pt_BR"
+    assert pt_br.to_url_slug() == "pt-br"
+
+    // Legacy ISO 639 aliases.
+    assert Locale.parse("iw")?.to_bcp47() == "he"
+    assert Locale.parse("iw-IL")?.to_bcp47() == "he-IL"
+    assert Locale.parse("in")?.to_bcp47() == "id"
+    assert Locale.parse("in-ID")?.to_bcp47() == "id-ID"
+    assert Locale.parse("ji")?.to_bcp47() == "yi"
+    assert Locale.parse("jw")?.to_bcp47() == "jv"
+    assert Locale.parse("mo")?.to_bcp47() == "ro"
+    assert Locale.parse("sh")?.to_bcp47() == "sr-Latn"
+
+    // Legacy region aliases & extlangs & grandfathered tags.
+    assert Locale.parse("de-DD")?.to_bcp47() == "de-DE"
+    assert Locale.parse("ru-SU")?.to_bcp47() == "ru-RU"
+    assert Locale.parse("zh-cmn-CN")?.to_bcp47() == "zh-Hans-CN"
+    assert Locale.parse("zh-yue-HK")?.to_bcp47() == "yue-HK"
+    assert Locale.parse("i-klingon")?.to_bcp47() == "tlh"
+    assert Locale.parse("no-bok")?.to_bcp47() == "nb"
+    assert Locale.parse("en-GB-oed")?.to_bcp47() == "en-GB-oxendict"
+}
+
+test "Locale.parse canonicalizes Chinese scripts and preserves explicit scripts" {
+    assert Locale.parse("zh-CN")?.to_bcp47() == "zh-Hans-CN"
+    assert Locale.parse("zh-SG")?.to_bcp47() == "zh-Hans-SG"
+    assert Locale.parse("zh-TW")?.to_bcp47() == "zh-Hant-TW"
+    assert Locale.parse("zh-HK")?.to_bcp47() == "zh-Hant-HK"
+    assert Locale.parse("zh-MO")?.to_bcp47() == "zh-Hant-MO"
+    assert Locale.parse("zh-HANT-cn")?.to_bcp47() == "zh-Hant-CN"
+    assert Locale.parse("zh-hans")?.to_url_slug() == "zh-hans"
+}
+
+test "Locale.parse handles UN M.49 numeric regions, variants, and BCP 47 extensions" {
+    let es_latam = Locale.parse("es-419")?
+    assert es_latam.to_bcp47() == "es-419"
+    assert es_latam.to_og_locale() == "es_419"
+
+    let de_var = Locale.parse("de-DE-1996")?
+    assert de_var.variants == ["1996"]
+    assert de_var.to_bcp47() == "de-DE-1996"
+
+    // Valid extensions are validated and stripped cleanly.
+    let ext = Locale.parse("en-US-u-ca-gregory-nu-latn-x-priv-1")?
+    assert ext.to_bcp47() == "en-US"
+
+    // Locale.from_parts canonicalizes equivalently.
+    let built = Locale.from_parts("ZH", .None, .Some("cn"), [])?
+    assert built.to_bcp47() == "zh-Hans-CN"
+}
+
+test "Locale likely subtags, minimize, og_locale, url_slug, and fallback_chain" {
+    let en = Locale.parse("en")?
+    assert en.add_likely_subtags().to_bcp47() == "en-Latn-US"
+    assert en.to_og_locale() == "en_US"
+    assert en.to_url_slug() == "en"
+    assert en.effective_script() == .Some("Latn")
+    assert en.effective_region() == .Some("US")
+
+    let en_latn_us = Locale.parse("en-Latn-US")?
+    assert en_latn_us.minimize().to_bcp47() == "en"
+    assert Locale.parse("en-Latn-GB")?.minimize().to_bcp47() == "en-GB"
+    assert Locale.parse("zh-Hans-CN")?.minimize().to_bcp47() == "zh"
+    assert Locale.parse("zh-Hant-TW")?.minimize().to_bcp47() == "zh-TW"
+
+    assert Locale.parse("de")?.to_og_locale() == "de_DE"
+    assert Locale.parse("zh-Hans")?.to_og_locale() == "zh_CN"
+    assert Locale.parse("zh-Hant")?.to_og_locale() == "zh_TW"
+    assert Locale.parse("ja")?.to_og_locale() == "ja_JP"
+    assert Locale.parse("ko")?.to_og_locale() == "ko_KR"
+    assert Locale.parse("hi")?.to_og_locale() == "hi_IN"
+
+    // Fallback chains strip variants -> region -> script.
+    let zh_cn = Locale.parse("zh-CN")?
+    let zh_chain = zh_cn.fallback_chain()
+    assert zh_chain.len() == 3u64
+    assert zh_chain[0u64].to_bcp47() == "zh-Hans-CN"
+    assert zh_chain[1u64].to_bcp47() == "zh-Hans"
+    assert zh_chain[2u64].to_bcp47() == "zh"
+
+    let de_v = Locale.parse("de-Latn-DE-1996")?
+    let de_chain = de_v.fallback_chain()
+    assert de_chain.len() == 4u64
+    assert de_chain[0u64].to_bcp47() == "de-Latn-DE-1996"
+    assert de_chain[1u64].to_bcp47() == "de-Latn-DE"
+    assert de_chain[2u64].to_bcp47() == "de-Latn"
+    assert de_chain[3u64].to_bcp47() == "de"
+}
+
+test "Locale.parse rejects malformed, duplicate, oversized, and non-ASCII inputs" {
+    let bad = [
+        "", "-", "_", "-en", "en-", "en--US", "123", "a", "abcd",
+        "en-US-1996-1996", "en-u", "en-u-a-u-b", "en-x", "en US",
+        "en-US-toolongsubtag", "fr-é", "en-12", "en-a123",
+    ]
+    for s in bad {
+        let res = try Locale.parse(s)
+        assert res.is_err()
+    }
+    // Over MAX_LOCALE_TAG_LEN returns InputTooLong.
+    let huge = std.text.repeat("a", 130u64)
+    let r_huge = try Locale.parse(huge)
+    assert r_huge == .Err(Error.InputTooLong { len: 130u64, limit: MAX_LOCALE_TAG_LEN })
+}
+
+test "parse_posix_locale and detect_env_locale honor LC_ALL > LC_MESSAGES > LANG" {
+    assert parse_posix_locale("en_US.UTF-8").map { move l => l.to_bcp47() } == .Some("en-US")
+    assert parse_posix_locale("pt_BR.utf8@euro").map { move l => l.to_bcp47() } == .Some("pt-BR")
+    assert parse_posix_locale("zh_CN.UTF-8").map { move l => l.to_bcp47() } == .Some("zh-Hans-CN")
+    assert parse_posix_locale("sr_RS.UTF-8@latin").map { move l => l.to_bcp47() } == .Some("sr-Latn-RS")
+    assert parse_posix_locale("sr_RS@cyrillic").map { move l => l.to_bcp47() } == .Some("sr-Cyrl-RS")
+    assert parse_posix_locale("fr_FR:en_US").map { move l => l.to_bcp47() } == .Some("fr-FR")
+    assert parse_posix_locale("C").is_none()
+    assert parse_posix_locale("POSIX").is_none()
+    assert parse_posix_locale("C.UTF-8").is_none()
+    assert parse_posix_locale("").is_none()
+
+    // Pure EnvMap without needing std.sys.Env at all.
+    let pure_env = std.sys.EnvMap.from([("LANG", "fr_FR.UTF-8")])?
+    assert detect_env_locale(pure_env).map { move l => l.to_bcp47() } == .Some("fr-FR")
+
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("LANG", "de_DE.UTF-8")
+        assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("de-DE")
+
+        std.sys.Env.Test.set("LC_MESSAGES", "ja_JP.UTF-8")
+        assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("ja-JP")
+
+        std.sys.Env.Test.set("LC_ALL", "es_MX.UTF-8")
+        assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("es-MX")
+
+        // POSIX "C" in LC_ALL falls through to LC_MESSAGES.
+        std.sys.Env.Test.set("LC_ALL", "C")
+        assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("ja-JP")
+    }
+}
