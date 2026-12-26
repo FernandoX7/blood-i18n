@@ -35,24 +35,42 @@ pub fn Locale.parse(input: str) -> Locale fails { Error } {
     parse_subtag_list(parts, input)?
 }
 
-/// Parses a compile-time known literal locale; traps only if invalid.
+/// Constructs and canonicalizes a `Locale` from explicit subtag components,
+/// validating that each argument belongs to its respective BCP 47 slot.
 pub fn Locale.from_parts(
     language: str,
     script: Option<str>,
     region_val: Option<str>,
     variants: Vec<str>,
 ) -> Locale fails { Error } {
+    let l_len = language.len()
+    if !all_ascii_alpha(language) || !((l_len >= 2u64 && l_len <= 3u64) || (l_len >= 5u64 && l_len <= 8u64)) {
+        fail Error.InvalidLocale { input: language.clone() }
+    }
     let b = std.text.Builder.with_capacity(32u64)
     b.push_str(language)
     if script is .Some(s) {
+        if s.len() != 4u64 || !all_ascii_alpha(s) {
+            fail Error.InvalidLocale { input: s.clone() }
+        }
         b.push_byte(45u8)
         b.push_str(s)
     }
     if region_val is .Some(r) {
+        let valid_reg = (r.len() == 2u64 && all_ascii_alpha(r)) || (r.len() == 3u64 && all_ascii_digit(r))
+        if !valid_reg {
+            fail Error.InvalidLocale { input: r.clone() }
+        }
         b.push_byte(45u8)
         b.push_str(r)
     }
+    if variants.len() > MAX_VARIANT_COUNT {
+        fail Error.InvalidLocale { input: language.clone() }
+    }
     for v in variants {
+        if !all_ascii_alnum(v) || !is_variant_subtag(v) {
+            fail Error.InvalidLocale { input: v.clone() }
+        }
         b.push_byte(45u8)
         b.push_str(v)
     }
@@ -106,35 +124,36 @@ pub fn Locale.add_likely_subtags(l: Locale) -> Locale {
 }
 
 /// Removes script and region subtags that `add_likely_subtags()` recovers cleanly
-/// (CLDR `removeLikelySubtags`, e.g. `en-Latn-US` -> `en`, `en-Latn-GB` -> `en-GB`).
+/// (CLDR UTS #35 §4.3 `removeLikelySubtags`, e.g. `en-Latn-US` -> `en`, `en-Latn-GB` -> `en-GB`,
+/// `zh-Hant` -> `zh-TW`, `zh-Hant-TW` -> `zh-TW`).
 pub fn Locale.minimize(l: Locale) -> Locale {
     let target = l.add_likely_subtags()
     let lang_only = Locale {
-        language: l.language.clone()
+        language: target.language.clone()
         script: .None
         r#region: .None
-        variants: l.variants.clone()
+        variants: target.variants.clone()
     }
     if lang_only.add_likely_subtags() == target {
         return lang_only
     }
-    if l.r#region is .Some(r) {
+    if target.r#region is .Some(r) {
         let with_reg = Locale {
-            language: l.language.clone()
+            language: target.language.clone()
             script: .None
             r#region: .Some(r.clone())
-            variants: l.variants.clone()
+            variants: target.variants.clone()
         }
         if with_reg.add_likely_subtags() == target {
             return with_reg
         }
     }
-    if l.script is .Some(s) {
+    if target.script is .Some(s) {
         let with_scr = Locale {
-            language: l.language.clone()
+            language: target.language.clone()
             script: .Some(s.clone())
             r#region: .None
-            variants: l.variants.clone()
+            variants: target.variants.clone()
         }
         if with_scr.add_likely_subtags() == target {
             return with_scr
@@ -443,6 +462,17 @@ priv fn all_ascii_digit(s: str) -> bool {
     let i = 0u64
     while i < raw.len() {
         if !is_ascii_digit(raw[i]) { return false }
+        i = i + 1u64
+    }
+    true
+}
+
+priv fn all_ascii_alnum(s: str) -> bool {
+    let raw: [u8] = s
+    if raw.is_empty() { return false }
+    let i = 0u64
+    while i < raw.len() {
+        if !is_ascii_alnum(raw[i]) { return false }
         i = i + 1u64
     }
     true

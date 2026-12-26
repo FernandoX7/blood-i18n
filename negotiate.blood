@@ -82,12 +82,12 @@ pub fn negotiate_lookup_ranges(
         match r.locale {
             .None => {
                 // Wildcard '*': prefer default_locale if supported and not excluded.
-                if is_in_supported(default_locale, supported) && !is_excluded_by_zero(default_locale, ranges) {
+                if is_in_supported(default_locale, supported) && !is_excluded_for_wildcard(default_locale, ranges) {
                     return default_locale.clone()
                 }
                 let j = 0u64
                 while j < supported.len() {
-                    if !is_excluded_by_zero(supported[j], ranges) {
+                    if !is_excluded_for_wildcard(supported[j], ranges) {
                         return supported[j].clone()
                     }
                     j = j + 1u64
@@ -131,7 +131,7 @@ pub fn negotiate_filter_ranges(ranges: [LanguageRange], supported: [Locale]) -> 
                 let j = 0u64
                 while j < supported.len() {
                     let cand = supported[j]
-                    if !is_excluded_by_zero(cand, ranges) && !out.contains(cand) {
+                    if !is_excluded_for_wildcard(cand, ranges) && !out.contains(cand) {
                         out.push(cand.clone())
                     }
                     j = j + 1u64
@@ -139,10 +139,11 @@ pub fn negotiate_filter_ranges(ranges: [LanguageRange], supported: [Locale]) -> 
             }
             .Some(req) => {
                 // First add exact and RFC 4647 prefix matches (e.g. `en` matches `en`, `en-US`, `en-GB`).
+                let req_spec = locale_specificity(req)
                 let j = 0u64
                 while j < supported.len() {
                     let cand = supported[j]
-                    if !is_excluded_by_zero(cand, ranges) && !out.contains(cand) {
+                    if !is_excluded_for_range(req_spec, cand, ranges) && !out.contains(cand) {
                         if locale_matches_filter(req, cand) {
                             out.push(cand.clone())
                         }
@@ -162,10 +163,11 @@ priv fn match_single_range(
     all_ranges: [LanguageRange],
 ) -> Option<Locale> {
     // Pass 1: Exact canonical match.
+    let req_spec = locale_specificity(req)
     let i = 0u64
     while i < supported.len() {
         let cand = supported[i]
-        if cand == req && !is_explicitly_zeroed(cand, all_ranges) {
+        if cand == req && !is_excluded_for_range(req_spec, cand, all_ranges) {
             return .Some(cand.clone())
         }
         i = i + 1u64
@@ -176,10 +178,11 @@ priv fn match_single_range(
     let ci = 1u64
     while ci < chain.len() {
         let step = chain[ci]
+        let step_spec = locale_specificity(step)
         let j = 0u64
         while j < supported.len() {
             let cand = supported[j]
-            if cand == step && !is_excluded_by_zero(cand, all_ranges) {
+            if cand == step && !is_excluded_for_range(step_spec, cand, all_ranges) {
                 return .Some(cand.clone())
             }
             j = j + 1u64
@@ -190,12 +193,13 @@ priv fn match_single_range(
     // Pass 3: Script & region affinity (`pt` -> `pt-BR`, `zh` -> `zh-Hans`, `en-AU` -> `en-US`).
     let req_script = req.effective_script()
     let req_region = req.effective_region()
+    let affinity_spec: u8 = if req.script.is_some() { 2u8 } else { 1u8 }
     let tier_b: Option<Locale> = .None
 
     let j = 0u64
     while j < supported.len() {
         let cand = supported[j]
-        if cand.language == req.language && !is_excluded_by_zero(cand, all_ranges) {
+        if cand.language == req.language && !is_excluded_for_range(affinity_spec, cand, all_ranges) {
             let cand_script = cand.effective_script()
             if scripts_compatible(req_script, cand_script) {
                 let cand_region = cand.effective_region()
@@ -228,7 +232,7 @@ priv fn locale_matches_filter(range: Locale, candidate: Locale) -> bool {
         if candidate.effective_script() != .Some(rs.clone()) {
             return false
         }
-    } else if !scripts_compatible(range.effective_script(), candidate.effective_script()) {
+    } else if range.r#region.is_some() && !scripts_compatible(range.effective_script(), candidate.effective_script()) {
         return false
     }
     if range.r#region is .Some(rr) {
@@ -244,6 +248,14 @@ priv fn locale_matches_filter(range: Locale, candidate: Locale) -> bool {
     true
 }
 
+priv fn locale_specificity(l: Locale) -> u8 {
+    let score = 1u8
+    if l.script.is_some() { score = score + 1u8 }
+    if l.r#region.is_some() { score = score + 1u8 }
+    let v = std.num.min<u64>(l.variants.len(), MAX_VARIANT_COUNT).to_u8()
+    score + v
+}
+
 priv fn is_in_supported(target: Locale, supported: [Locale]) -> bool {
     let i = 0u64
     while i < supported.len() {
@@ -255,13 +267,19 @@ priv fn is_in_supported(target: Locale, supported: [Locale]) -> bool {
     false
 }
 
-priv fn is_explicitly_zeroed(cand: Locale, ranges: [LanguageRange]) -> bool {
+/// Checks whether an explicit `;q=0` range excludes `cand` when matching an explicit positive range
+/// of specificity `match_spec`. Per RFC 9110 §12.5.4, wildcard `*;q=0` never overrides explicit
+/// positive language ranges, and a more-specific positive range overrides a broader `;q=0`.
+priv fn is_excluded_for_range(match_spec: u8, cand: Locale, ranges: [LanguageRange]) -> bool {
     let i = 0u64
     while i < ranges.len() {
         let r = ranges[i]
         if r.quality == 0u16 {
-            if r.locale is .Some(loc) {
-                if loc == cand {
+            if r.locale is .Some(zloc) {
+                if zloc == cand {
+                    return true
+                }
+                if locale_matches_filter(zloc, cand) && locale_specificity(zloc) >= match_spec {
                     return true
                 }
             }
@@ -271,15 +289,16 @@ priv fn is_explicitly_zeroed(cand: Locale, ranges: [LanguageRange]) -> bool {
     false
 }
 
-priv fn is_excluded_by_zero(cand: Locale, ranges: [LanguageRange]) -> bool {
+/// Checks whether any `;q=0` range (including `*;q=0`) excludes `cand` when matching `*`.
+priv fn is_excluded_for_wildcard(cand: Locale, ranges: [LanguageRange]) -> bool {
     let i = 0u64
     while i < ranges.len() {
         let r = ranges[i]
         if r.quality == 0u16 {
             match r.locale {
                 .None => return true
-                .Some(loc) => {
-                    if locale_matches_filter(loc, cand) {
+                .Some(zloc) => {
+                    if locale_matches_filter(zloc, cand) {
                         return true
                     }
                 }

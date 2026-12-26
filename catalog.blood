@@ -122,30 +122,19 @@ pub fn Catalog.locales(c: Catalog) -> Vec<Locale> {
     c.locale_order.clone()
 }
 
-/// Looks up the template for `key` by walking `locale.fallback_chain()` and then
-/// `base_locale.fallback_chain()`.
+/// Looks up the template for `key` by walking `locale.fallback_chain()`, then
+/// likely-subtag affinity when `locale` omits script or region (e.g. `pt` -> `pt-BR`,
+/// `zh` -> `zh-Hans`), and finally `base_locale.fallback_chain()`.
 pub fn Catalog.lookup(c: Catalog, locale: Locale, key: str) -> Option<view str> {
-    let chain = locale.fallback_chain()
+    let tags = build_lookup_tags(locale, c.base_locale)
     let i = 0u64
-    while i < chain.len() {
-        let tag = chain[i].to_bcp47()
-        if c.bundles.get_view(tag) is .Some(bundle) {
+    while i < tags.len() {
+        if c.bundles.get_view(tags[i]) is .Some(bundle) {
             if bundle.get_view(key) is .Some(val) {
                 return .Some(val)
             }
         }
         i = i + 1u64
-    }
-    let base_chain = c.base_locale.fallback_chain()
-    let bi = 0u64
-    while bi < base_chain.len() {
-        let tag = base_chain[bi].to_bcp47()
-        if c.bundles.get_view(tag) is .Some(bundle) {
-            if bundle.get_view(key) is .Some(val) {
-                return .Some(val)
-            }
-        }
-        bi = bi + 1u64
     }
     .None
 }
@@ -209,15 +198,20 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
         .None => return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
     }
 
-    // Collect and validate base locale keys & placeholder sets first.
+    // Collect, sort deterministically, and validate base locale keys & placeholder sets first.
     let base_keys_raw = base_bundle.keys_view()
     let base_keys: Vec<str> = []
+    let rki = 0u64
+    while rki < base_keys_raw.len() {
+        base_keys.push(base_keys_raw[rki].clone())
+        rki = rki + 1u64
+    }
+    base_keys.sort()
     let base_placeholders: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
 
     let ki = 0u64
-    while ki < base_keys_raw.len() {
-        let k = base_keys_raw[ki]
-        base_keys.push(k.clone())
+    while ki < base_keys.len() {
+        let k = base_keys[ki]
         if base_bundle.get_view(k) is .Some(v) {
             let v_owned = v.to_owned()
             if v_owned.trim().is_empty() {
@@ -275,7 +269,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                         if options.check_untranslated && !options.allow_identical_keys.contains(k) {
                             if base_bundle.get_view(k) is .Some(bv) {
                                 let bv_owned = bv.to_owned()
-                                if tv_owned == bv_owned && bv_owned.len() >= 4u64 {
+                                if tv_owned == bv_owned && has_translatable_text(bv_owned) {
                                     issues.push(AuditIssue {
                                         locale: tag.clone()
                                         key: k.clone()
@@ -312,9 +306,16 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                 bi = bi + 1u64
             }
 
-            // Check for extra keys absent from base locale.
+            // Check for extra keys absent from base locale (sorted for deterministic reports).
             if options.check_extra_keys {
-                let t_keys = target.keys_view()
+                let t_keys_raw = target.keys_view()
+                let t_keys: Vec<str> = []
+                let rti = 0u64
+                while rti < t_keys_raw.len() {
+                    t_keys.push(t_keys_raw[rti].clone())
+                    rti = rti + 1u64
+                }
+                t_keys.sort()
                 let ti = 0u64
                 while ti < t_keys.len() {
                     let tk = t_keys[ti]
@@ -358,4 +359,62 @@ priv fn ensure_locale_bucket(mut c: Catalog, locale: Locale) {
         c.bundles.insert(move tag, Map.new<str, str>())
         c.locale_order.push(locale.clone())
     }
+}
+
+priv fn build_lookup_tags(locale: Locale, base_locale: Locale) -> Vec<str> {
+    let tags: Vec<str> = []
+    for step in locale.fallback_chain() {
+        tags.push(step.to_bcp47())
+    }
+    if locale.script.is_none() || locale.r#region.is_none() {
+        let expanded = locale.add_likely_subtags()
+        if expanded != locale {
+            for step in expanded.fallback_chain() {
+                tags.push(step.to_bcp47())
+            }
+            if expanded.r#region is .Some(reg) {
+                let lang_reg = Locale {
+                    language: locale.language.clone()
+                    script: .None
+                    r#region: .Some(reg.clone())
+                    variants: []
+                }
+                tags.push(lang_reg.to_bcp47())
+            }
+        }
+    }
+    for step in base_locale.fallback_chain() {
+        tags.push(step.to_bcp47())
+    }
+    tags
+}
+
+/// Returns `true` when `tpl` contains translatable prose (any letter or non-ASCII word
+/// outside simple `{name}` placeholders, or any plural/select branching expression).
+priv fn has_translatable_text(tpl: str) -> bool {
+    let raw: [u8] = tpl
+    let i = 0u64
+    let n = raw.len()
+    while i < n {
+        let b = raw[i]
+        if b == 123u8 {
+            if i + 1u64 < n && raw[i + 1u64] == 123u8 {
+                i = i + 2u64
+                continue
+            }
+            // Scan to matching '}'; if ',' is seen this is a plural/select block with copy.
+            let j = i + 1u64
+            while j < n && raw[j] != 125u8 {
+                if raw[j] == 44u8 { return true }
+                j = j + 1u64
+            }
+            i = if j < n { j + 1u64 } else { n }
+        } else {
+            if is_ascii_alpha(b) || b >= 128u8 {
+                return true
+            }
+            i = i + 1u64
+        }
+    }
+    false
 }

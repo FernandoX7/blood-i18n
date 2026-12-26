@@ -90,11 +90,17 @@ pub fn format_percent_i64(locale: Locale, percent: i64) -> str {
 }
 
 /// Formats a percentage value already in `0..100` scale (e.g. `78.5` with `1` dp -> `"78.5%"`).
+/// Rounds before sign evaluation so negative values rounding to zero format as `"0%"` (never `"-0%"`).
 pub fn format_percent_decimal(locale: Locale, percent: decimal.Decimal, fraction_digits: u8) -> str {
     let syms = number_symbols(locale)
     let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
-    let neg = percent.is_negative()
-    let abs_val = percent.abs()
+    let rounded = if percent.scale() > dp {
+        (try percent.round_dp_with(dp, .HalfEven)).ok() ?? percent
+    } else {
+        percent
+    }
+    let neg = rounded.is_negative() && !rounded.is_zero()
+    let abs_val = rounded.abs()
     let opts = NumberOptions.fixed(dp)
     let out = std.bytes.Bytes.with_capacity(40u64)
 
@@ -131,7 +137,8 @@ pub fn format_compact(locale: Locale, value: i64) -> str {
     format_compact_decimal(locale, decimal.Decimal.from_i64(value))
 }
 
-/// Formats an exact `decimal.Decimal` in CLDR compact notation with automatic tier promotion.
+/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
+/// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
 pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
     let tiers = compact_tiers(locale)
     let neg = value.is_negative()
@@ -150,29 +157,48 @@ pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
         idx = idx + 1u64
     }
 
+    // If below the smallest compact tier, check whether 1-dp rounding crosses into it (e.g. 999.96 -> 1K).
+    if chosen_idx.is_none() && !tiers.is_empty() {
+        let last_idx = tiers.len() - 1u64
+        let rounded_plain = if mag.scale() > 1u8 {
+            (try mag.round_dp_with(1u8, .HalfEven)).ok() ?? mag
+        } else {
+            mag
+        }
+        if rounded_plain.ge(decimal.Decimal.from_u64(tiers[last_idx].divisor)) {
+            chosen_idx = .Some(last_idx)
+        }
+    }
+
     let .Some(mut_idx) = chosen_idx else {
         return format_decimal(locale, value, NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 1u8, use_grouping: true, rounding: .HalfEven })
     }
 
+    // Single-pass rounding + promotion loop: choose 1 dp below 100, 0 dp at 100+,
+    // promoting directly from `mag` whenever rounding reaches the next tier's threshold.
     let tier_idx = mut_idx
-    let scaled = (try mag.div_rounded(decimal.Decimal.from_u64(tiers[tier_idx].divisor), 1u8, .HalfEven)).ok() ?? mag
-    // Handle boundary rounding promotion (e.g. 999,999 -> 1000.0K -> promote to 1M).
-    if tier_idx > 0u64 {
-        let next_div = tiers[tier_idx - 1u64].divisor
-        let ratio = next_div / tiers[tier_idx].divisor
-        if scaled.ge(decimal.Decimal.from_u64(ratio)) {
-            tier_idx = tier_idx - 1u64
-            scaled = (try mag.div_rounded(decimal.Decimal.from_u64(tiers[tier_idx].divisor), 1u8, .HalfEven)).ok() ?? scaled
+    let scaled = decimal.Decimal.ZERO
+    let chosen_dp = 0u8
+    loop {
+        let divisor = tiers[tier_idx].divisor
+        let div_dec = decimal.Decimal.from_u64(divisor)
+        // divisor <= 10^12, so divisor * 100 <= 10^14 (cannot overflow u64).
+        let dp: u8 = if mag.lt(decimal.Decimal.from_u64(divisor * 100u64)) { 1u8 } else { 0u8 }
+        let candidate = (try mag.div_rounded(div_dec, dp, .HalfEven)).ok() ?? mag
+        if tier_idx > 0u64 {
+            let ratio = tiers[tier_idx - 1u64].divisor / divisor
+            if candidate.ge(decimal.Decimal.from_u64(ratio)) {
+                tier_idx = tier_idx - 1u64
+                continue
+            }
         }
+        scaled = candidate
+        chosen_dp = dp
+        break ()
     }
 
     let signed_scaled = if neg && !scaled.is_zero() { scaled.neg() } else { scaled }
-    // Keep 1 decimal place for < 100, else round to integer for clean compact readability.
-    let opts = if scaled.lt(decimal.Decimal.ONE_HUNDRED) {
-        NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 1u8, use_grouping: true, rounding: .HalfEven }
-    } else {
-        NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 0u8, use_grouping: true, rounding: .HalfEven }
-    }
+    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
     let out = std.bytes.Bytes.with_capacity(40u64)
     format_decimal_with_symbols_into(signed_scaled, opts, syms, mut out)
     out.push_str(tiers[tier_idx].suffix)

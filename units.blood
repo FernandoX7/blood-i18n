@@ -15,7 +15,8 @@ pub fn format_bytes(locale: Locale, bytes: u64) -> str {
     format_bytes_auto(locale, bytes, .Decimal)
 }
 
-/// Formats a byte count with explicit `ByteBase` (`Decimal` or `Binary`) and fixed decimal places.
+/// Formats a byte count with explicit `ByteBase` (`Decimal` or `Binary`) and fixed decimal places,
+/// promoting cleanly across tier boundaries when rounding reaches `step`.
 pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u8) -> str {
     let step = match base {
         .Decimal => 1000u64
@@ -27,13 +28,19 @@ pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u
     }
     let (tier, divisor) = select_byte_tier(bytes, step)
     let dp = std.num.min<u8>(decimals, 6u8)
+    let step_dec = decimal.Decimal.from_u64(step)
     let scaled = scale_u64_div(bytes, divisor, dp)
+    if tier < 4u64 && scaled.ge(step_dec) {
+        tier = tier + 1u64
+        divisor = divisor * step
+        scaled = scale_u64_div(bytes, divisor, dp)
+    }
     let num_str = format_decimal(locale, scaled, NumberOptions.fixed(dp))
     join_value_unit(num_str, labels[tier])
 }
 
-/// Formats a byte count using `base` with adaptive precision (1 dp below 100, 0 dp at 100+,
-/// promoting cleanly across tier boundaries such as `999_990 B` -> `1\u{00A0}MB`).
+/// Formats a byte count using `base` with single-pass adaptive precision (1 dp below 100,
+/// 0 dp at 100+), promoting cleanly across tier boundaries without double rounding.
 pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
     let step = match base {
         .Decimal => 1000u64
@@ -44,18 +51,23 @@ pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
         return join_value_unit(format_u64(locale, bytes), labels[0u64])
     }
     let (tier, divisor) = select_byte_tier(bytes, step)
-    let scaled = scale_u64_div(bytes, divisor, 1u8)
     let step_dec = decimal.Decimal.from_u64(step)
-    if tier < 4u64 && scaled.ge(step_dec) {
-        tier = tier + 1u64
-        divisor = divisor * step
-        scaled = scale_u64_div(bytes, divisor, 1u8)
+    let scaled = decimal.Decimal.ZERO
+    let chosen_dp = 0u8
+    loop {
+        // divisor <= 1024^4 (~1.1e12), so divisor * 100 <= 1.1e14 (overflow-safe in u64).
+        let dp: u8 = if bytes < divisor * 100u64 { 1u8 } else { 0u8 }
+        let candidate = scale_u64_div(bytes, divisor, dp)
+        if tier < 4u64 && candidate.ge(step_dec) {
+            tier = tier + 1u64
+            divisor = divisor * step
+            continue
+        }
+        scaled = candidate
+        chosen_dp = dp
+        break ()
     }
-    let opts = if scaled.lt(decimal.Decimal.ONE_HUNDRED) {
-        NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 1u8, use_grouping: true, rounding: .HalfEven }
-    } else {
-        NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 0u8, use_grouping: true, rounding: .HalfEven }
-    }
+    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
     let num_str = format_decimal(locale, scaled, opts)
     join_value_unit(num_str, labels[tier])
 }

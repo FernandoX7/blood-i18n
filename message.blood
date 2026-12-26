@@ -127,46 +127,30 @@ priv fn render_span(
             i = i + 1u64
         } else if b == 35u8 && pound_value.is_some() {
             // '#' inside plural/selectordinal branch substitutes formatted selector number.
-            if emit && i > lit_start {
-                emit_text(src[lit_start..i], escape_html, mut out)
-            }
-            if emit {
-                if pound_value is .Some(pv) {
-                    emit_text(pv, escape_html, mut out)
-                }
-            }
+            if emit && i > lit_start { emit_text(src[lit_start..i], escape_html, mut out) }
+            if emit { if pound_value is .Some(pv) { emit_text(pv, escape_html, mut out) } }
             i = i + 1u64
             lit_start = i
         } else if b == 123u8 {
             // '{{' escapes a literal '{'.
             if i + 1u64 < end && raw[i + 1u64] == 123u8 {
-                if emit && i > lit_start {
-                    emit_text(src[lit_start..i], escape_html, mut out)
-                }
-                if emit {
-                    out.push_byte(123u8)
-                }
+                if emit && i > lit_start { emit_text(src[lit_start..i], escape_html, mut out) }
+                if emit { out.push_byte(123u8) }
                 i = i + 2u64
                 lit_start = i
                 continue
             }
-            if emit && i > lit_start {
-                emit_text(src[lit_start..i], escape_html, mut out)
-            }
+            if emit && i > lit_start { emit_text(src[lit_start..i], escape_html, mut out) }
             let after_expr = parse_and_eval_expr(
-                locale, src, raw, i, end, args, depth, escape_html, emit, mut out, mut names,
+                locale, src, raw, i, end, args, pound_value, depth, escape_html, emit, mut out, mut names,
             )?
             i = after_expr
             lit_start = i
         } else if b == 125u8 {
             // '}}' escapes a literal '}'.
             if i + 1u64 < end && raw[i + 1u64] == 125u8 {
-                if emit && i > lit_start {
-                    emit_text(src[lit_start..i], escape_html, mut out)
-                }
-                if emit {
-                    out.push_byte(125u8)
-                }
+                if emit && i > lit_start { emit_text(src[lit_start..i], escape_html, mut out) }
+                if emit { out.push_byte(125u8) }
                 i = i + 2u64
                 lit_start = i
                 continue
@@ -190,6 +174,7 @@ priv fn parse_and_eval_expr(
     open_pos: u64,
     limit: u64,
     args: [ArgEntry],
+    outer_pound: Option<view str>,
     depth: u64,
     escape_html: bool,
     emit: bool,
@@ -201,9 +186,7 @@ priv fn parse_and_eval_expr(
     }
     let pos = skip_ws(raw, open_pos + 1u64, limit)
     let name_start = pos
-    while pos < limit && is_ident_byte(raw[pos], pos == name_start) {
-        pos = pos + 1u64
-    }
+    while pos < limit && is_ident_byte(raw[pos], pos == name_start) { pos = pos + 1u64 }
     let name_len = pos - name_start
     if name_len == 0u64 || name_len > 64u64 {
         fail Error.InvalidTemplate { at: open_pos, detail: "expected placeholder identifier" }
@@ -212,28 +195,19 @@ priv fn parse_and_eval_expr(
     names.push(var_name.clone())
 
     pos = skip_ws(raw, pos, limit)
-    if pos >= limit {
-        fail Error.InvalidTemplate { at: open_pos, detail: "unclosed placeholder brace" }
-    }
+    if pos >= limit { fail Error.InvalidTemplate { at: open_pos, detail: "unclosed placeholder brace" } }
 
     // Simple `{name}` substitution.
     if raw[pos] == 125u8 {
-        if emit {
-            let rendered = format_arg_or(locale, var_name, args, "{$var_name}")
-            emit_text(rendered, escape_html, mut out)
-        }
+        if emit { emit_text(format_arg_or(locale, var_name, args, "{$var_name}"), escape_html, mut out) }
         return pos + 1u64
     }
 
     // Branching `{name, plural|selectordinal|select, ...}`.
-    if raw[pos] != 44u8 {
-        fail Error.InvalidTemplate { at: pos, detail: "expected '}' or ',' in expression" }
-    }
+    if raw[pos] != 44u8 { fail Error.InvalidTemplate { at: pos, detail: "expected '}' or ',' in expression" } }
     pos = skip_ws(raw, pos + 1u64, limit)
     let kind_start = pos
-    while pos < limit && is_ascii_alpha(raw[pos]) {
-        pos = pos + 1u64
-    }
+    while pos < limit && is_ascii_alpha(raw[pos]) { pos = pos + 1u64 }
     let kind = src[kind_start..pos].clone()
     pos = skip_ws(raw, pos, limit)
     if pos >= limit || raw[pos] != 44u8 {
@@ -255,20 +229,13 @@ priv fn parse_and_eval_expr(
 
     loop {
         pos = skip_ws(raw, pos, limit)
-        if pos >= limit {
-            fail Error.InvalidTemplate { at: open_pos, detail: "unclosed branching expression" }
-        }
-        if raw[pos] == 125u8 {
-            close_pos = pos
-            break ()
-        }
+        if pos >= limit { fail Error.InvalidTemplate { at: open_pos, detail: "unclosed branching expression" } }
+        if raw[pos] == 125u8 { close_pos = pos; break () }
         if branches.len() >= MAX_TEMPLATE_BRANCHES {
             fail Error.InvalidTemplate { at: pos, detail: "too many branches in expression" }
         }
         let sel_start = pos
-        while pos < limit && !is_ws(raw[pos]) && raw[pos] != 123u8 && raw[pos] != 125u8 {
-            pos = pos + 1u64
-        }
+        while pos < limit && !is_ws(raw[pos]) && raw[pos] != 123u8 && raw[pos] != 125u8 { pos = pos + 1u64 }
         if pos == sel_start || pos - sel_start > 64u64 {
             fail Error.InvalidTemplate { at: sel_start, detail: "invalid branch selector" }
         }
@@ -279,9 +246,10 @@ priv fn parse_and_eval_expr(
         if (is_plural || is_ordinal) && !is_valid_plural_selector(selector) {
             fail Error.InvalidTemplate { at: sel_start, detail: "invalid plural branch selector" }
         }
-        if selector == "other" {
-            has_other = true
+        if has_duplicate_selector(branches.view_of(), selector, is_plural || is_ordinal) {
+            fail Error.InvalidTemplate { at: sel_start, detail: "duplicate branch selector" }
         }
+        if selector == "other" { has_other = true }
         pos = skip_ws(raw, pos, limit)
         if pos >= limit || raw[pos] != 123u8 {
             fail Error.InvalidTemplate { at: pos, detail: "expected '{' after branch selector" }
@@ -296,26 +264,26 @@ priv fn parse_and_eval_expr(
         fail Error.InvalidTemplate { at: open_pos, detail: "branching expression requires an 'other' clause" }
     }
 
-    // Determine selected branch index if emitting.
     let chosen_idx: Option<u64> = if emit {
         .Some(select_branch(locale, var_name, is_plural, is_ordinal, branches.view_of(), args))
     } else {
         .None
     }
-    let pound_str: Option<str> = if emit && (is_plural || is_ordinal) {
+    let own_pound: Option<str> = if emit && (is_plural || is_ordinal) {
         .Some(format_arg_or(locale, var_name, args, "0"))
     } else {
         .None
     }
 
     // Validate ALL branches (collecting placeholders across every branch) and emit ONLY the chosen branch.
+    // Nested `select` preserves the enclosing `plural`/`selectordinal` '#' value.
     let bi = 0u64
     while bi < branches.len() {
         let br = branches[bi]
         let do_emit = emit && chosen_idx == .Some(bi)
-        let pv: Option<view str> = match pound_str {
+        let pv: Option<view str> = match own_pound {
             .Some(s) => .Some(s)
-            .None => .None
+            .None => outer_pound
         }
         let _ = render_span(
             locale, src, raw, br.body_start, br.body_end, args, pv,
@@ -459,7 +427,30 @@ priv fn is_valid_plural_selector(sel: str) -> bool {
     if sel.starts_with("=") {
         return (try decimal.Decimal.parse(sel[1u64..sel.len()].clone())).ok().is_some()
     }
-    PluralCategory.parse(sel).is_some()
+    match sel {
+        "zero" | "one" | "two" | "few" | "many" | "other" => true
+        _ => false
+    }
+}
+
+priv fn has_duplicate_selector(branches: [BranchSpan], cand: str, numeric_exact: bool) -> bool {
+    let cand_dec: Option<decimal.Decimal> = if numeric_exact && cand.starts_with("=") {
+        (try decimal.Decimal.parse(cand[1u64..cand.len()].clone())).ok()
+    } else {
+        .None
+    }
+    let i = 0u64
+    while i < branches.len() {
+        let existing = branches[i].selector
+        if existing == cand { return true }
+        if cand_dec is .Some(cd) && existing.starts_with("=") {
+            if (try decimal.Decimal.parse(existing[1u64..existing.len()].clone())).ok() == .Some(cd) {
+                return true
+            }
+        }
+        i = i + 1u64
+    }
+    false
 }
 
 priv fn emit_text(s: str, escape_html: bool, mut out: std.bytes.Bytes) {

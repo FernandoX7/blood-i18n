@@ -141,7 +141,7 @@ pub fn format_relative_time(locale: Locale, value: i64, unit: RelativeUnit) -> s
     let mag = value.unsigned_abs()
     let num = format_u64(locale, mag)
     let cat = plural_cardinal(locale, PluralOperands.from_u64(mag))
-    render_relative(locale.language, num, cat, unit, past)
+    render_relative(locale, num, cat, unit, past)
 }
 
 /// Automatically selects the most appropriate unit (`Second`, `Minute`, `Hour`, `Day`)
@@ -262,8 +262,13 @@ priv fn format_date_named(
     }
 }
 
-priv fn render_relative(lang: str, num: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
-    let u = relative_unit_word(lang, cat, unit, past)
+priv fn render_relative(locale: Locale, num: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
+    let lang = locale.language
+    let is_hant = lang == "zh" && locale.effective_script() == .Some("Hant")
+    let u = relative_unit_word(lang, is_hant, cat, unit, past)
+    if is_hant {
+        return if past { "$num $u前" } else { "$num $u後" }
+    }
     match lang {
         "es" => if past { "hace $num $u" } else { "dentro de $num $u" }
         "zh" => if past { "$num$u前" } else { "$num$u后" }
@@ -291,8 +296,16 @@ priv fn render_relative(lang: str, num: str, cat: PluralCategory, unit: Relative
     }
 }
 
-priv fn relative_unit_word(lang: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
+priv fn relative_unit_word(lang: str, is_hant: bool, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
     let one = cat == .One
+    if is_hant {
+        return match unit {
+            .Second => "秒"
+            .Minute => "分鐘"
+            .Hour => "小時"
+            .Day => "天"
+        }
+    }
     match (lang, unit) {
         ("es", .Second) => if one { "segundo" } else { "segundos" }
         ("es", .Minute) => if one { "minuto" } else { "minutos" }
@@ -304,8 +317,8 @@ priv fn relative_unit_word(lang: str, cat: PluralCategory, unit: RelativeUnit, p
         ("zh", .Day) => "天"
         ("hi", .Second) => "सेकंड"
         ("hi", .Minute) => "मिनट"
-        ("hi", .Hour) => if one { "घंटे" } else { "घंटों" }
-        ("hi", .Day) => if one { "दिन" } else { "दिनों" }
+        ("hi", .Hour) => "घंटे"
+        ("hi", .Day) => "दिन"
         ("fr", .Second) => if one { "seconde" } else { "secondes" }
         ("fr", .Minute) => if one { "minute" } else { "minutes" }
         ("fr", .Hour) => if one { "heure" } else { "heures" }
@@ -366,10 +379,10 @@ priv fn relative_unit_word(lang: str, cat: PluralCategory, unit: RelativeUnit, p
         ("da", .Minute) => if one { "minut" } else { "minutter" }
         ("da", .Hour) => if one { "time" } else { "timer" }
         ("da", .Day) => if one { "dag" } else { "dage" }
-        ("fi", .Second) => if one { "sekunti" } else { "sekuntia" }
-        ("fi", .Minute) => if one { "minuutti" } else { "minuuttia" }
-        ("fi", .Hour) => if one { "tunti" } else { "tuntia" }
-        ("fi", .Day) => if one { "päivä" } else { "päivää" }
+        ("fi", .Second) => if !past { "sekunnin" } else if one { "sekunti" } else { "sekuntia" }
+        ("fi", .Minute) => if !past { "minuutin" } else if one { "minuutti" } else { "minuuttia" }
+        ("fi", .Hour) => if !past { "tunnin" } else if one { "tunti" } else { "tuntia" }
+        ("fi", .Day) => if !past { "päivän" } else if one { "päivä" } else { "päivää" }
         ("cs", .Second) => if past {
             match cat { .One => "sekundou", _ => "sekundami" }
         } else {
@@ -390,10 +403,10 @@ priv fn relative_unit_word(lang: str, cat: PluralCategory, unit: RelativeUnit, p
         } else {
             match cat { .One => "den", .Few => "dny", _ => "dní" }
         }
-        ("ro", .Second) => if one { "secundă" } else { "secunde" }
-        ("ro", .Minute) => if one { "minut" } else { "minute" }
-        ("ro", .Hour) => if one { "oră" } else { "ore" }
-        ("ro", .Day) => if one { "zi" } else { "zile" }
+        ("ro", .Second) => match cat { .One => "secundă", .Few => "secunde", _ => "de secunde" }
+        ("ro", .Minute) => match cat { .One => "minut", .Few => "minute", _ => "de minute" }
+        ("ro", .Hour) => match cat { .One => "oră", .Few => "ore", _ => "de ore" }
+        ("ro", .Day) => match cat { .One => "zi", .Few => "zile", _ => "de zile" }
         ("th", .Second) => "วินาที"
         ("th", .Minute) => "นาที"
         ("th", .Hour) => "ชั่วโมง"

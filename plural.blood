@@ -137,7 +137,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
 
         // Danish: one = n = 1 or t != 0 and i = 0,1.
         "da" => {
-            if n_is_one || (op.t != 0u64 && (i_is_zero || i_is_one)) { .One } else { .Other }
+            if n_is_one || (op.f_nonzero && (i_is_zero || i_is_one)) { .One } else { .Other }
         }
 
         // Turkish: one = n = 1.
@@ -422,26 +422,21 @@ priv fn parse_operands_bytes_with_exp(raw: [u8], base_exp: u32) -> PluralOperand
         fail Error.InvalidTemplate { at: idx, detail: "unexpected trailing bytes in plural operand" }
     }
 
-    let c = base_exp + parsed_c
+    let c = if base_exp > std.u32.MAX - parsed_c { std.u32.MAX } else { base_exp + parsed_c }
     let frac_len = frac_end - frac_start
     let shift = std.num.min<u64>(c.to_u64(), frac_len)
     let pad_zeros = c.to_u64() - shift
 
     let acc = IntAcc { val: 0u64, big: false, mod_1m: 0u64 }
     let p = int_start
-    while p < int_end {
-        push_int_digit(mut acc, (raw[p] - 48u8).to_u64())
-        p = p + 1u64
-    }
+    while p < int_end { push_int_digit(mut acc, (raw[p] - 48u8).to_u64()); p = p + 1u64 }
     let si = 0u64
-    while si < shift {
-        push_int_digit(mut acc, (raw[frac_start + si] - 48u8).to_u64())
-        si = si + 1u64
-    }
-    let zi = 0u64
-    while zi < pad_zeros {
-        push_int_digit(mut acc, 0u64)
-        zi = zi + 1u64
+    while si < shift { push_int_digit(mut acc, (raw[frac_start + si] - 48u8).to_u64()); si = si + 1u64 }
+    if pad_zeros >= 20u64 {
+        if acc.big || acc.val > 0u64 { acc.big = true; acc.val = std.u64.MAX; acc.mod_1m = 0u64 }
+    } else {
+        let zi = 0u64
+        while zi < pad_zeros { push_int_digit(mut acc, 0u64); zi = zi + 1u64 }
     }
 
     // Remaining fraction digits [frac_start + shift .. frac_end].

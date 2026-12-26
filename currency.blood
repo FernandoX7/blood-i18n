@@ -332,6 +332,10 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
     if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419")) {
         return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
     }
+    // European Portuguese (pt-PT) places currency as suffix (`19,99\u{00A0}€`).
+    if lang == "pt" && reg == .Some("PT") {
+        return CurrencyLayout { prefix: false, sep: NBSP, accounting_parens: true }
+    }
 
     match lang {
         // Prefix tight (`$19.99`, `¥1,500`, `₹1,23,456.00`, `₺19,99`, `Rp19.990`).

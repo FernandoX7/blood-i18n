@@ -86,6 +86,17 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
     }
+    if lang == "pt" && reg == .Some("PT") {
+        return NumberSymbols {
+            decimal_sep: ","
+            group_sep: NBSP
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: GroupingSpec.western()
+        }
+    }
 
     match lang {
         // Dot decimal, comma thousands, suffix `%`.
