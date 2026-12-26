@@ -187,3 +187,77 @@ test "Catalog lookup fallbacks and CatalogAudit verify completeness, parity, and
     assert summary.contains("UntranslatedValue")
     assert !summary.contains("] fmt:")
 }
+
+test "Catalog lookup never crosses incompatible scripts and probes script-preserving expansions first" {
+    let en = Locale.parse("en")?
+    let empty_args: Vec<ArgEntry> = []
+
+    // 1. sr-Latn must NEVER leak into Cyrillic sr-RS or sr; falls back to base locale.
+    let sr_cyrl_only = Catalog.new(en)
+    sr_cyrl_only.add_locale(en, [("hello", "Hello")])
+    sr_cyrl_only.add_locale(Locale.parse("sr-RS")?, [("hello", "Здраво (RS)")])
+    sr_cyrl_only.add_locale(Locale.parse("sr")?, [("hello", "Здраво")])
+    assert sr_cyrl_only.format(Locale.parse("sr-Latn")?, "hello", empty_args.view_of())? == "Hello"
+    assert sr_cyrl_only.format(Locale.parse("sr-Latn-RS")?, "hello", empty_args.view_of())? == "Hello"
+    // Bare Cyrillic sr still finds sr; sr-Cyrl finds sr.
+    assert sr_cyrl_only.format(Locale.parse("sr-Cyrl")?, "hello", empty_args.view_of())? == "Здраво"
+
+    // When sr-Latn-RS is present alongside sr-RS, sr-Latn resolves to sr-Latn-RS (same script).
+    sr_cyrl_only.add_locale(Locale.parse("sr-Latn-RS")?, [("hello", "Zdravo (Latn-RS)")])
+    assert sr_cyrl_only.format(Locale.parse("sr-Latn")?, "hello", empty_args.view_of())? == "Zdravo (Latn-RS)"
+
+    // sr-ME has effective script Latn, so sr-Latn-ME can match sr-ME without crossing scripts.
+    let sr_me_cat = Catalog.new(en)
+    sr_me_cat.add_locale(en, [("hello", "Hello")])
+    sr_me_cat.add_locale(Locale.parse("sr-ME")?, [("hello", "Zdravo (ME)")])
+    assert sr_me_cat.format(Locale.parse("sr-Latn-ME")?, "hello", empty_args.view_of())? == "Zdravo (ME)"
+
+    // 2. zh-Hant with BOTH zh-Hant-TW and zh in the catalog must resolve to zh-Hant-TW, not bare zh.
+    let zh_both = Catalog.new(en)
+    zh_both.add_locale(en, [("save", "Save")])
+    zh_both.add_locale(Locale.parse("zh")?, [("save", "保存")])
+    zh_both.add_locale(Locale.parse("zh-Hant-TW")?, [("save", "儲存")])
+    assert zh_both.format(Locale.parse("zh-Hant")?, "save", empty_args.view_of())? == "儲存"
+    assert zh_both.format(Locale.parse("zh-Hans")?, "save", empty_args.view_of())? == "保存"
+
+    // When only bare zh (effective script Hans) and en exist, zh-Hant and zh-TW never cross to zh.
+    let zh_bare_only = Catalog.new(en)
+    zh_bare_only.add_locale(en, [("save", "Save")])
+    zh_bare_only.add_locale(Locale.parse("zh")?, [("save", "保存")])
+    assert zh_bare_only.format(Locale.parse("zh-Hant")?, "save", empty_args.view_of())? == "Save"
+    assert zh_bare_only.format(Locale.parse("zh-TW")?, "save", empty_args.view_of())? == "Save"
+}
+
+test "CatalogAudit check_untranslated recognizes backslash-escaped literal braces as prose" {
+    let en = Locale.parse("en")?
+    let fr = Locale.parse("fr")?
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [
+        ("esc_word", "\\{word\\}"),
+        ("esc_slash_word", "\\\\\\{word\\}"),
+        ("dbl_word", "{{word}}"),
+        ("esc_slash_ph", "\\\\{count}"),
+        ("esc_digits", "\\{123\\}"),
+    ])
+    cat.add_locale(fr, [
+        ("esc_word", "\\{word\\}"),
+        ("esc_slash_word", "\\\\\\{word\\}"),
+        ("dbl_word", "{{word}}"),
+        ("esc_slash_ph", "\\\\{count}"),
+        ("esc_digits", "\\{123\\}"),
+    ])
+
+    let audit = CatalogAudit.new(AuditOptions {
+        check_extra_keys: true
+        check_untranslated: true
+        allow_identical_keys: []
+    })
+    let report = audit.verify(cat)
+    let summary = report.summary()
+    assert report.issues.len() == 3u64
+    assert report.issues[0u64].key == "dbl_word" && report.issues[0u64].kind == .UntranslatedValue
+    assert report.issues[1u64].key == "esc_slash_word" && report.issues[1u64].kind == .UntranslatedValue
+    assert report.issues[2u64].key == "esc_word" && report.issues[2u64].kind == .UntranslatedValue
+    assert !summary.contains("] esc_slash_ph:")
+    assert !summary.contains("] esc_digits:")
+}

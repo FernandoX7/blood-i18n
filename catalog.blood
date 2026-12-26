@@ -122,9 +122,10 @@ pub fn Catalog.locales(c: Catalog) -> Vec<Locale> {
     c.locale_order.clone()
 }
 
-/// Looks up the template for `key` by walking `locale.fallback_chain()`, then
-/// likely-subtag affinity when `locale` omits script or region (e.g. `pt` -> `pt-BR`,
-/// `zh` -> `zh-Hans`), and finally `base_locale.fallback_chain()`.
+/// Looks up the template for `key` by walking script-compatible entries of
+/// `locale.fallback_chain()`, likely-subtag affinity when `locale` omits script or region
+/// (e.g. `pt` -> `pt-BR`, `zh` -> `zh-Hans`, `zh-Hant` -> `zh-Hant-TW`, never crossing
+/// incompatible scripts), and finally `base_locale.fallback_chain()`.
 pub fn Catalog.lookup(c: Catalog, locale: Locale, key: str) -> Option<view str> {
     let tags = build_lookup_tags(locale, c.base_locale)
     let i = 0u64
@@ -361,30 +362,63 @@ priv fn ensure_locale_bucket(mut c: Catalog, locale: Locale) {
     }
 }
 
+priv fn push_compatible_tag(mut tags: Vec<str>, candidate: Locale, req_script: Option<str>) {
+    if scripts_compatible(req_script, candidate.effective_script()) {
+        let tag = candidate.to_bcp47()
+        if !tags.contains(tag) {
+            tags.push(move tag)
+        }
+    }
+}
+
+priv fn push_chain_compatible(
+    mut tags: Vec<str>,
+    source: Locale,
+    req_script: Option<str>,
+    defer_bare: bool,
+) {
+    for step in source.fallback_chain() {
+        if defer_bare && step.script.is_none() && step.r#region.is_none() && step.variants.is_empty() {
+            continue
+        }
+        push_compatible_tag(mut tags, step, req_script)
+        if step.script.is_some() && step.r#region.is_some() && step.variants.is_empty() {
+            let lang_reg = Locale {
+                language: step.language.clone()
+                script: .None
+                r#region: step.r#region.clone()
+                variants: []
+            }
+            push_compatible_tag(mut tags, lang_reg, req_script)
+        }
+    }
+}
+
 priv fn build_lookup_tags(locale: Locale, base_locale: Locale) -> Vec<str> {
     let tags: Vec<str> = []
-    for step in locale.fallback_chain() {
-        tags.push(step.to_bcp47())
+    let req_script = locale.effective_script()
+    let bare_lang = Locale {
+        language: locale.language.clone()
+        script: .None
+        r#region: .None
+        variants: []
     }
+    let defer_bare = locale.script.is_some() && bare_lang.effective_script() != req_script
+
+    push_chain_compatible(mut tags, locale, req_script, defer_bare)
     if locale.script.is_none() || locale.r#region.is_none() {
         let expanded = locale.add_likely_subtags()
         if expanded != locale {
-            for step in expanded.fallback_chain() {
-                tags.push(step.to_bcp47())
-            }
-            if expanded.r#region is .Some(reg) {
-                let lang_reg = Locale {
-                    language: locale.language.clone()
-                    script: .None
-                    r#region: .Some(reg.clone())
-                    variants: []
-                }
-                tags.push(lang_reg.to_bcp47())
-            }
+            push_chain_compatible(mut tags, expanded, req_script, defer_bare)
         }
     }
+    if defer_bare {
+        push_compatible_tag(mut tags, bare_lang, req_script)
+    }
+
+    let base_script = base_locale.effective_script()
     for step in base_locale.fallback_chain() {
-        tags.push(step.to_bcp47())
+        push_compatible_tag(mut tags, step, base_script)
     }
     tags
 }
@@ -397,7 +431,19 @@ priv fn has_translatable_text(tpl: str) -> bool {
     let n = raw.len()
     while i < n {
         let b = raw[i]
-        if b == 123u8 {
+        if b == 92u8 {
+            // Backslash escapes (`\{`, `\}`, `\\`, `\#`) emit literal punctuation bytes;
+            // consume both bytes so `\{word\}` is scanned as literal prose and `\\{name}`
+            // still recognizes `{name}` as a placeholder.
+            if i + 1u64 < n {
+                let next = raw[i + 1u64]
+                if next == 123u8 || next == 125u8 || next == 92u8 || next == 35u8 {
+                    i = i + 2u64
+                    continue
+                }
+            }
+            i = i + 1u64
+        } else if b == 123u8 {
             if i + 1u64 < n && raw[i + 1u64] == 123u8 {
                 i = i + 2u64
                 continue
