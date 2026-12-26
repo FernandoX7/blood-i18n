@@ -13,7 +13,6 @@ env:
   BLOOD_VERSION: "0.0.23"
   BLOOD_LINUX_X86_64_SHA256: "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
   BLOOD_TOOLCHAIN_AUTO: "0"
-  BLOOD_CACHE_DIR: "${{ runner.temp }}/blood-cache"
 
 jobs:
   verify:
@@ -21,6 +20,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure Blood cache directory
+        run: echo "BLOOD_CACHE_DIR=${RUNNER_TEMP}/blood-cache" >> "$GITHUB_ENV"
 
       - name: Install Clang and LLD
         run: |
@@ -45,7 +47,7 @@ jobs:
       - name: Cache Blood workspace and package store
         uses: actions/cache@v4
         with:
-          path: ${{ env.BLOOD_CACHE_DIR }}
+          path: ${{ runner.temp }}/blood-cache
           key: blood-cache-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('package.lock') }}
 
       - name: Fetch locked Blood packages
