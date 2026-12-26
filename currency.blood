@@ -324,49 +324,55 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
     let lang = locale.language
     let reg = locale.region_code()
 
-    // Swiss German / Italian place CHF/currency prefix with space.
+    // Swiss German / Italian place CHF/currency prefix with space and signed accounting.
     if reg == .Some("CH") && (lang == "de" || lang == "it") {
         return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
     }
-    // Latin American Spanish (es-MX, es-US, es-419) uses prefix symbol.
+    // Latin American Spanish (es-MX, es-US, es-419) uses prefix symbol and signed accounting.
     if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419")) {
-        return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
+        return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: false }
     }
-    // European Portuguese (pt-PT) places currency as suffix (`19,99\u{00A0}€`).
+    // European Portuguese (pt-PT) places currency as suffix with parenthesized accounting.
     if lang == "pt" && reg == .Some("PT") {
         return CurrencyLayout { prefix: false, sep: NBSP, accounting_parens: true }
     }
 
     match lang {
-        // Prefix tight (`$19.99`, `¥1,500`, `₹1,23,456.00`, `₺19,99`, `Rp19.990`).
-        "en" | "ja" | "zh" | "ko" | "hi" | "tr" | "id" | "th" => CurrencyLayout {
+        // Prefix tight, parenthesized accounting (`($19.99)`, `(¥1,500)`, `(₩1,500)`, `(฿19.99)`).
+        "en" | "ja" | "zh" | "ko" | "th" => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: true
         }
-        // Prefix with NBSP (`R$\u{00A0}19,99`, `€\u{00A0}19,99`).
-        "pt" | "nl" => CurrencyLayout {
+        // Prefix tight, signed accounting (`-₹19.99`, `-₺19,99`, `-Rp19.990`).
+        "hi" | "tr" | "id" => CurrencyLayout {
+            prefix: true
+            sep: if is_code { NBSP } else { "" }
+            accounting_parens: false
+        }
+        // Prefix with NBSP, parenthesized accounting (`(€\u{00A0}19,99)`).
+        "nl" => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: true
         }
-        // Suffix with NBSP, parenthesized accounting (`(19,99\u{00A0}€)`).
-        "fr" => CurrencyLayout {
-            prefix: false
-            sep: NBSP
-            accounting_parens: true
-        }
-        // Suffix with NBSP, standard signed accounting (`19,99\u{00A0}€`, `19,99\u{00A0}zł`).
-        "de" | "es" | "it" | "pl" | "ru" | "uk" | "cs" | "sk" | "sv" | "da" | "fi" | "ro" | "nb" | "no" | "nn" => CurrencyLayout {
-            prefix: false
+        // Prefix with NBSP, signed accounting (`-R$\u{00A0}19,99` for `pt-BR`).
+        "pt" => CurrencyLayout {
+            prefix: true
             sep: NBSP
             accounting_parens: false
         }
-        // Vietnamese suffix with NBSP and accounting parens.
-        "vi" => CurrencyLayout {
+        // Suffix with NBSP, parenthesized accounting (`(19,99\u{00A0}€)`, `(19,99\u{00A0}zł)`).
+        "fr" | "pl" | "ro" | "sk" | "nb" | "no" | "nn" => CurrencyLayout {
             prefix: false
             sep: NBSP
             accounting_parens: true
+        }
+        // Suffix with NBSP, signed accounting (`-19,99\u{00A0}€`, `-19,99\u{00A0}₽`, `-20\u{00A0}₫`).
+        "de" | "es" | "it" | "ru" | "uk" | "vi" | "cs" | "sv" | "da" | "fi" => CurrencyLayout {
+            prefix: false
+            sep: NBSP
+            accounting_parens: false
         }
         _ => CurrencyLayout {
             prefix: true

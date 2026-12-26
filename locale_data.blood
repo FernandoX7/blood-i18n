@@ -28,6 +28,11 @@ pub fn GroupingSpec.western() -> GroupingSpec {
     GroupingSpec { primary: 3u8, secondary: 3u8, min_digits: 1u8 }
 }
 
+/// Western 3-digit grouping with CLDR `minimumGroupingDigits: 2` (`1234`, `12.345`).
+priv fn western_min2() -> GroupingSpec {
+    GroupingSpec { primary: 3u8, secondary: 3u8, min_digits: 2u8 }
+}
+
 /// Indian lakh/crore grouping (`12,34,567`).
 pub fn GroupingSpec.indian() -> GroupingSpec {
     GroupingSpec { primary: 3u8, secondary: 2u8, min_digits: 1u8 }
@@ -65,6 +70,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
     }
     if reg == .Some("CH") && (lang == "de" || lang == "it") {
+        let grp = if lang == "it" { western_min2() } else { GroupingSpec.western() }
         return NumberSymbols {
             decimal_sep: "."
             group_sep: "'"
@@ -72,7 +78,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             percent_sign: "%"
             percent_placement: .Suffix
             percent_sep: ""
-            grouping: GroupingSpec.western()
+            grouping: grp
         }
     }
     if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("DO") || reg == .Some("PA") || reg == .Some("PR")) {
@@ -94,7 +100,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             percent_sign: "%"
             percent_placement: .Suffix
             percent_sep: ""
-            grouping: GroupingSpec.western()
+            grouping: western_min2()
         }
     }
 
@@ -132,8 +138,8 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
 
-        // German: comma decimal, dot thousands, NBSP before `%`.
-        "de" => NumberSymbols {
+        // German, Danish, Romanian: comma decimal, dot thousands, NBSP before `%`.
+        "de" | "da" | "ro" => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -141,6 +147,28 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             percent_placement: .SuffixSpaced
             percent_sep: NBSP
             grouping: GroupingSpec.western()
+        }
+
+        // Non-LatAm Spanish (`es`, `es-ES`): comma decimal, dot thousands, min_digits 2, NBSP before `%`.
+        "es" => NumberSymbols {
+            decimal_sep: ","
+            group_sep: "."
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .SuffixSpaced
+            percent_sep: NBSP
+            grouping: western_min2()
+        }
+
+        // Italian: comma decimal, dot thousands, min_digits 2, suffix `%`.
+        "it" => NumberSymbols {
+            decimal_sep: ","
+            group_sep: "."
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: western_min2()
         }
 
         // Turkish: comma decimal, dot thousands, prefix `%78`.
@@ -154,8 +182,8 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
 
-        // European comma-decimal, dot-thousands, suffix `%`.
-        "es" | "pt" | "nl" | "it" | "id" | "vi" | "da" | "ro" => NumberSymbols {
+        // European / Brazilian / SEA comma-decimal, dot-thousands, suffix `%`.
+        "pt" | "nl" | "id" | "vi" => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -166,7 +194,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Slavic / Nordic comma-decimal, NBSP thousands, NBSP before `%`.
-        "sv" | "fi" | "cs" | "sk" | "uk" | "nb" | "no" | "nn" => NumberSymbols {
+        "sv" | "fi" | "cs" | "sk" | "ru" | "nb" | "no" | "nn" => NumberSymbols {
             decimal_sep: ","
             group_sep: NBSP
             minus_sign: "-"
@@ -176,8 +204,8 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
 
-        // Polish & Russian: comma decimal, NBSP thousands, suffix `%`.
-        "pl" | "ru" => NumberSymbols {
+        // Ukrainian: comma decimal, NBSP thousands, suffix `%`.
+        "uk" => NumberSymbols {
             decimal_sep: ","
             group_sep: NBSP
             minus_sign: "-"
@@ -185,6 +213,17 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             percent_placement: .Suffix
             percent_sep: ""
             grouping: GroupingSpec.western()
+        }
+
+        // Polish: comma decimal, NBSP thousands, min_digits 2, suffix `%`.
+        "pl" => NumberSymbols {
+            decimal_sep: ","
+            group_sep: NBSP
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: western_min2()
         }
 
         // Fallback to international English symbols.

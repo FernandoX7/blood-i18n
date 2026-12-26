@@ -74,6 +74,56 @@ test "percent formatting respects CLDR placement and spacing" {
     assert format_percent_decimal(en, tiny_neg, 0u8) == "0%"
     assert format_percent_decimal(tr, tiny_neg, 1u8) == "%0,0"
     assert format_percent_ratio(en, decimal.Decimal.parse("-0.00001")?, 0u8) == "0%"
+
+    // CLDR / ICU 78.3 percent spacing parity across es, ru, da, ro, uk, pl, pt.
+    assert format_percent_i64(Locale.parse("es")?, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(Locale.parse("es-ES")?, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(Locale.parse("es-MX")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("es-419")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("ru-RU")?, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(Locale.parse("da-DK")?, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(Locale.parse("ro-RO")?, 78i64) == "78\u{00A0}%"
+    assert format_percent_i64(Locale.parse("uk-UA")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("pl-PL")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("pt-PT")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("pt-BR")?, 78i64) == "78%"
+}
+
+test "CLDR minimumGroupingDigits suppresses 4-digit grouping for es, pt-PT, pl, and it" {
+    // min_digits = 2: 4-digit integers stay ungrouped, 5-digit integers group.
+    let es = Locale.parse("es")?
+    let es_es = Locale.parse("es-ES")?
+    let pt_pt = Locale.parse("pt-PT")?
+    let pl = Locale.parse("pl-PL")?
+    let it = Locale.parse("it-IT")?
+    let it_ch = Locale.parse("it-CH")?
+
+    assert format_i64(es, 1234i64) == "1234"
+    assert format_i64(es, 12345i64) == "12.345"
+    assert format_i64(es_es, -1234i64) == "-1234"
+    assert format_i64(es_es, -12345i64) == "-12.345"
+    assert format_decimal(es_es, decimal.Decimal.parse("1234.56")?, NumberOptions.fixed(2u8)) == "1234,56"
+    assert format_decimal(es_es, decimal.Decimal.parse("12345.67")?, NumberOptions.fixed(2u8)) == "12.345,67"
+
+    assert format_i64(pt_pt, 1234i64) == "1234"
+    assert format_i64(pt_pt, 12345i64) == "12\u{00A0}345"
+    assert format_i64(pl, 1234i64) == "1234"
+    assert format_i64(pl, 12345i64) == "12\u{00A0}345"
+    assert format_i64(it, 1234i64) == "1234"
+    assert format_i64(it, 12345i64) == "12.345"
+    assert format_i64(it_ch, 1234i64) == "1234"
+    assert format_i64(it_ch, 12345i64) == "12'345"
+
+    // min_digits = 1 locales continue grouping 4-digit integers.
+    assert format_i64(Locale.parse("es-MX")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("es-US")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("es-419")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("pt-BR")?, 1234i64) == "1.234"
+    assert format_i64(Locale.parse("en-US")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("de-DE")?, 1234i64) == "1.234"
+    assert format_i64(Locale.parse("de-CH")?, 1234i64) == "1'234"
+    assert format_i64(Locale.parse("fr-FR")?, 1234i64) == "1\u{202F}234"
+    assert format_i64(Locale.parse("ru-RU")?, 1234i64) == "1\u{00A0}234"
 }
 
 test "compact notation matches CLDR scales across Western, CJK, and Indian locales" {

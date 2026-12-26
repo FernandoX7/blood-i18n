@@ -89,4 +89,33 @@ test "currency Standard vs Accounting negatives and Symbol vs Code display" {
     assert format_currency(fr, decimal.Decimal.parse("19.99")?, .USD, sym_opts) == "19,99\u{00A0}US$"
     assert format_currency(en, decimal.Decimal.parse("19.99")?, .USD, code_opts) == "USD\u{00A0}19.99"
     assert format_currency(de, decimal.Decimal.parse("19.99")?, .EUR, code_opts) == "19,99\u{00A0}EUR"
+
+    // CLDR / ICU 78.3 Accounting style parity: parenthesized vs signed across locales.
+    assert format_currency(Locale.parse("pl-PL")?, neg, .PLN, acc_opts) == "(19,99\u{00A0}zł)"
+    assert format_currency(Locale.parse("ro-RO")?, neg, .RON, acc_opts) == "(19,99\u{00A0}lei)"
+    let acc_code = CurrencyOptions { style: .Accounting, display: .Code, ..CurrencyOptions.default() }
+    assert format_currency(Locale.parse("ro-RO")?, neg, .RON, acc_code) == "(19,99\u{00A0}RON)"
+    assert format_currency(Locale.parse("nl-NL")?, neg, .EUR, acc_opts) == "(€\u{00A0}19,99)"
+    assert format_currency(Locale.parse("pt-PT")?, neg, .EUR, acc_opts) == "(19,99\u{00A0}€)"
+    assert format_currency(Locale.parse("ja-JP")?, decimal.Decimal.from_i64(-1500i64), .JPY, acc_opts) == "(¥1,500)"
+    assert format_currency(Locale.parse("zh-CN")?, neg, .CNY, acc_opts) == "(¥19.99)"
+    assert format_currency(Locale.parse("ko-KR")?, decimal.Decimal.from_i64(-1500i64), .KRW, acc_opts) == "(₩1,500)"
+    assert format_currency(Locale.parse("th-TH")?, neg, .THB, acc_opts) == "(฿19.99)"
+
+    // Signed accounting locales (including pt-BR, es-MX, hi-IN, tr-TR, id-ID, vi-VN, de-CH).
+    assert format_currency(Locale.parse("pt-BR")?, neg, .BRL, acc_opts) == "-R$\u{00A0}19,99"
+    assert format_currency(Locale.parse("es-MX")?, neg, .MXN, acc_opts) == "-$19.99"
+    assert format_currency(Locale.parse("es-ES")?, neg, .EUR, acc_opts) == "-19,99\u{00A0}€"
+    assert format_currency(Locale.parse("it-IT")?, neg, .EUR, acc_opts) == "-19,99\u{00A0}€"
+    assert format_currency(Locale.parse("hi-IN")?, neg, .INR, acc_opts) == "-₹19.99"
+    assert format_currency(Locale.parse("ru-RU")?, neg, .RUB, acc_opts) == "-19,99\u{00A0}₽"
+    assert format_currency(Locale.parse("uk-UA")?, neg, .UAH, acc_opts) == "-19,99\u{00A0}₴"
+    assert format_currency(Locale.parse("tr-TR")?, neg, .TRY, acc_opts) == "-₺19,99"
+    assert format_currency(Locale.parse("id-ID")?, decimal.Decimal.from_i64(-19990i64), .IDR, CurrencyOptions { style: .Accounting, fraction_digits: .Some(0u8), ..CurrencyOptions.default() }) == "-Rp19.990"
+    assert format_currency(Locale.parse("vi-VN")?, decimal.Decimal.from_i64(-20i64), .VND, acc_opts) == "-20\u{00A0}₫"
+    assert format_currency(Locale.parse("sv-SE")?, neg, .SEK, acc_opts) == "-19,99\u{00A0}kr"
+    assert format_currency(Locale.parse("da-DK")?, neg, .DKK, acc_opts) == "-19,99\u{00A0}kr"
+    assert format_currency(Locale.parse("fi-FI")?, neg, .EUR, acc_opts) == "-19,99\u{00A0}€"
+    assert format_currency(Locale.parse("cs-CZ")?, neg, .CZK, acc_opts) == "-19,99\u{00A0}Kč"
+    assert format_currency(Locale.parse("de-CH")?, neg, .CHF, acc_opts) == "-CHF\u{00A0}19.99"
 }
