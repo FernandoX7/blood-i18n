@@ -1,0 +1,18 @@
+# Build outputs & caches
+dist/
+.blood/
+*.wasm
+*.profraw
+*.profdata
+*.o
+*.a
+*.dylib
+*.so
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

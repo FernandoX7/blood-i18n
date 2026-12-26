@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_TOOLCHAIN_AUTO: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Blood 0.0.23
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/main/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" --version
+
+      - name: Run verification gate
+        run: ./scripts/gate.sh
+
+      - name: Run coverage-guided VM fuzzing
+        run: blood test --fuzz 10s --tag fuzz
+
+      - name: Run statistical microbenchmarks
+        run: blood bench --samples 3
