@@ -81,10 +81,21 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: grp
         }
     }
-    if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("DO") || reg == .Some("PA") || reg == .Some("PR")) {
+    if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("DO") || reg == .Some("PA") || reg == .Some("PR") || reg == .Some("PE")) {
         return NumberSymbols {
             decimal_sep: "."
             group_sep: ","
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: GroupingSpec.western()
+        }
+    }
+    if lang == "es" && (reg == .Some("AR") || reg == .Some("CO") || reg == .Some("CL") || reg == .Some("EC") || reg == .Some("UY")) {
+        return NumberSymbols {
+            decimal_sep: ","
+            group_sep: "."
             minus_sign: "-"
             percent_sign: "%"
             percent_placement: .Suffix

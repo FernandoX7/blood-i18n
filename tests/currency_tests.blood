@@ -102,9 +102,14 @@ test "currency Standard vs Accounting negatives and Symbol vs Code display" {
     assert format_currency(Locale.parse("ko-KR")?, decimal.Decimal.from_i64(-1500i64), .KRW, acc_opts) == "(₩1,500)"
     assert format_currency(Locale.parse("th-TH")?, neg, .THB, acc_opts) == "(฿19.99)"
 
-    // Signed accounting locales (including pt-BR, es-MX, hi-IN, tr-TR, id-ID, vi-VN, de-CH).
+    // Signed accounting locales (including pt-BR, es-MX, es-CO, es-PE, hi-IN, tr-TR, id-ID, vi-VN, de-CH).
     assert format_currency(Locale.parse("pt-BR")?, neg, .BRL, acc_opts) == "-R$\u{00A0}19,99"
     assert format_currency(Locale.parse("es-MX")?, neg, .MXN, acc_opts) == "-$19.99"
+    assert format_currency(Locale.parse("es-GT")?, neg, .USD, acc_opts) == "-$19.99"
+    assert format_currency(Locale.parse("es-DO")?, neg, .USD, acc_opts) == "($19.99)"
+    assert format_currency(Locale.parse("es-AR")?, neg, .USD, acc_opts) == "($\u{00A0}19,99)"
+    assert format_currency(Locale.parse("es-CO")?, neg, .USD, acc_opts) == "-$\u{00A0}19,99"
+    assert format_currency(Locale.parse("es-PE")?, neg, .USD, acc_opts) == "-$\u{00A0}19.99"
     assert format_currency(Locale.parse("es-ES")?, neg, .EUR, acc_opts) == "-19,99\u{00A0}€"
     assert format_currency(Locale.parse("it-IT")?, neg, .EUR, acc_opts) == "-19,99\u{00A0}€"
     assert format_currency(Locale.parse("hi-IN")?, neg, .INR, acc_opts) == "-₹19.99"

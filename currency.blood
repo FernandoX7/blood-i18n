@@ -328,9 +328,20 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
     if reg == .Some("CH") && (lang == "de" || lang == "it") {
         return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
     }
-    // Latin American Spanish (es-MX, es-US, es-419) uses prefix symbol and signed accounting.
-    if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419")) {
-        return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: false }
+    // Latin American Spanish regional overrides matching CLDR / ICU 78.3.
+    if lang == "es" {
+        if reg == .Some("AR") || reg == .Some("UY") {
+            return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: true }
+        }
+        if reg == .Some("CO") || reg == .Some("PE") {
+            return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
+        }
+        if reg == .Some("DO") {
+            return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
+        }
+        if reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("PA") || reg == .Some("PR") || reg == .Some("CL") || reg == .Some("EC") {
+            return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: false }
+        }
     }
     // European Portuguese (pt-PT) places currency as suffix with parenthesized accounting.
     if lang == "pt" && reg == .Some("PT") {

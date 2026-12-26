@@ -114,10 +114,17 @@ test "CLDR minimumGroupingDigits suppresses 4-digit grouping for es, pt-PT, pl, 
     assert format_i64(it_ch, 1234i64) == "1234"
     assert format_i64(it_ch, 12345i64) == "12'345"
 
-    // min_digits = 1 locales continue grouping 4-digit integers.
+    // min_digits = 1 locales continue grouping 4-digit integers (including LatAm Spanish).
     assert format_i64(Locale.parse("es-MX")?, 1234i64) == "1,234"
     assert format_i64(Locale.parse("es-US")?, 1234i64) == "1,234"
     assert format_i64(Locale.parse("es-419")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("es-PE")?, 1234i64) == "1,234"
+    assert format_i64(Locale.parse("es-AR")?, 1234i64) == "1.234"
+    assert format_i64(Locale.parse("es-CO")?, 1234i64) == "1.234"
+    assert format_i64(Locale.parse("es-CL")?, 1234i64) == "1.234"
+    assert format_percent_i64(Locale.parse("es-AR")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("es-CO")?, 78i64) == "78%"
+    assert format_percent_i64(Locale.parse("es-PE")?, 78i64) == "78%"
     assert format_i64(Locale.parse("pt-BR")?, 1234i64) == "1.234"
     assert format_i64(Locale.parse("en-US")?, 1234i64) == "1,234"
     assert format_i64(Locale.parse("de-DE")?, 1234i64) == "1.234"
