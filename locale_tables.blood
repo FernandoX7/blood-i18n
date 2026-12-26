@@ -133,6 +133,15 @@ priv fn likely_subtags_lookup(
             } else if lang == "sr" {
                 if s == "Latn" { return (.Some("Latn"), .Some("RS")) }
                 if s == "Cyrl" { return (.Some("Cyrl"), .Some("RS")) }
+            } else if lang == "az" && s == "Arab" {
+                return (.Some("Arab"), .Some("IR"))
+            } else if lang == "pa" && s == "Arab" {
+                return (.Some("Arab"), .Some("PK"))
+            } else if lang == "uz" && s == "Arab" {
+                return (.Some("Arab"), .Some("AF"))
+            } else if lang == "bs" {
+                if s == "Cyrl" { return (.Some("Cyrl"), .Some("BA")) }
+                if s == "Latn" { return (.Some("Latn"), .Some("BA")) }
             }
         }
     }
@@ -184,6 +193,10 @@ priv fn default_script_and_region(lang: str) -> (Option<str>, Option<str>) {
         "bg" => (.Some("Cyrl"), .Some("BG"))
         "hr" => (.Some("Latn"), .Some("HR"))
         "sr" => (.Some("Cyrl"), .Some("RS"))
+        "bs" => (.Some("Latn"), .Some("BA"))
+        "az" => (.Some("Latn"), .Some("AZ"))
+        "pa" => (.Some("Guru"), .Some("IN"))
+        "uz" => (.Some("Latn"), .Some("UZ"))
         "ca" => (.Some("Latn"), .Some("ES"))
         "ms" => (.Some("Latn"), .Some("MY"))
         "fil" | "tl" => (.Some("Latn"), .Some("PH"))

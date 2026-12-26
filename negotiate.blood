@@ -173,11 +173,18 @@ priv fn match_single_range(
         i = i + 1u64
     }
 
-    // Pass 2: RFC 4647 progressive subtag stripping on requested locale (`es-MX` -> `es`, `zh-Hans-CN` -> `zh-Hans`).
+    // Pass 2: RFC 4647 progressive subtag stripping on requested locale (`es-MX` -> `es`,
+    // `zh-Hans-CN` -> `zh-Hans`), refusing steps that cross into an incompatible script
+    // (e.g. `zh-Hant` / `zh-TW` never strips to Simplified `zh`; `sr-Latn` / `sr-ME` never strips to Cyrillic `sr`).
+    let req_script = req.effective_script()
     let chain = req.fallback_chain()
     let ci = 1u64
     while ci < chain.len() {
         let step = chain[ci]
+        if !scripts_compatible(req_script, step.effective_script()) {
+            ci = ci + 1u64
+            continue
+        }
         let step_spec = locale_specificity(step)
         let j = 0u64
         while j < supported.len() {
@@ -191,7 +198,6 @@ priv fn match_single_range(
     }
 
     // Pass 3: Script & region affinity (`pt` -> `pt-BR`, `zh` -> `zh-Hans`, `en-AU` -> `en-US`).
-    let req_script = req.effective_script()
     let req_region = req.effective_region()
     let affinity_spec: u8 = if req.script.is_some() { 2u8 } else { 1u8 }
     let tier_b: Option<Locale> = .None

@@ -226,6 +226,25 @@ test "Catalog lookup never crosses incompatible scripts and probes script-preser
     zh_bare_only.add_locale(Locale.parse("zh")?, [("save", "保存")])
     assert zh_bare_only.format(Locale.parse("zh-Hant")?, "save", empty_args.view_of())? == "Save"
     assert zh_bare_only.format(Locale.parse("zh-TW")?, "save", empty_args.view_of())? == "Save"
+
+    // 3. Multi-variant explicit-script tags and non-default-script base_locale never leak scripts.
+    assert sr_cyrl_only.format(Locale.parse("sr-Latn-RS-ekavsk")?, "hello", empty_args.view_of())? == "Zdravo (Latn-RS)"
+    assert sr_me_cat.format(Locale.parse("sr-Latn-ME-ekavsk")?, "hello", empty_args.view_of())? == "Zdravo (ME)"
+    assert zh_both.format(Locale.parse("zh-Hant-1996")?, "save", empty_args.view_of())? == "儲存"
+
+    let hant_base = Catalog.new(Locale.parse("zh-Hant-TW")?)
+    hant_base.add_locale(Locale.parse("zh-Hant-TW")?, [("save", "儲存")])
+    hant_base.add_locale(Locale.parse("zh")?, [("save", "保存")])
+    assert hant_base.format(Locale.parse("fr")?, "save", empty_args.view_of())? == "儲存"
+
+    // 4. Multi-script languages (az, pa, uz) resolve same-script regions and never cross scripts.
+    let az_cat = Catalog.new(en)
+    az_cat.add_locale(en, [("save", "Save")])
+    az_cat.add_locale(Locale.parse("az")?, [("save", "Saxla")])
+    assert az_cat.format(Locale.parse("az-IR")?, "save", empty_args.view_of())? == "Save"
+    assert az_cat.format(Locale.parse("az-Arab")?, "save", empty_args.view_of())? == "Save"
+    az_cat.add_locale(Locale.parse("az-IR")?, [("save", "ساخلا")])
+    assert az_cat.format(Locale.parse("az-Arab")?, "save", empty_args.view_of())? == "ساخلا"
 }
 
 test "CatalogAudit check_untranslated recognizes backslash-escaped literal braces as prose" {
