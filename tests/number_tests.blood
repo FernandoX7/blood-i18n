@@ -10,6 +10,7 @@ test "number formatting handles Western 3,3 and Indian 3,2 lakh/crore grouping" 
     let fr = Locale.parse("fr-FR")?
     let es_mx = Locale.parse("es-MX")?
     let pl = Locale.parse("pl-PL")?
+    let pt_pt = Locale.parse("pt-PT")?
 
     let sample = decimal.Decimal.parse("1234567.89")?
     assert format_decimal(en, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
@@ -20,6 +21,7 @@ test "number formatting handles Western 3,3 and Indian 3,2 lakh/crore grouping" 
     assert format_decimal(fr, sample, NumberOptions.fixed(2u8)) == "1\u{202F}234\u{202F}567,89"
     assert format_decimal(es_mx, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
     assert format_decimal(pl, sample, NumberOptions.fixed(2u8)) == "1\u{00A0}234\u{00A0}567,89"
+    assert format_decimal(pt_pt, sample, NumberOptions.fixed(2u8)) == "1\u{00A0}234\u{00A0}567,89"
 
     // Indian grouping edge lengths.
     assert format_i64(hi, 999i64) == "999"
@@ -66,6 +68,12 @@ test "percent formatting respects CLDR placement and spacing" {
     assert format_percent_ratio(en, ratio, 1u8) == "78.5%"
     assert format_percent_ratio(fr, ratio, 1u8) == "78,5\u{00A0}%"
     assert format_percent_ratio(tr, ratio, 1u8) == "%78,5"
+
+    // Negative values rounding to zero must never emit "-0%" or "-%0,0".
+    let tiny_neg = decimal.Decimal.parse("-0.001")?
+    assert format_percent_decimal(en, tiny_neg, 0u8) == "0%"
+    assert format_percent_decimal(tr, tiny_neg, 1u8) == "%0,0"
+    assert format_percent_ratio(en, decimal.Decimal.parse("-0.00001")?, 0u8) == "0%"
 }
 
 test "compact notation matches CLDR scales across Western, CJK, and Indian locales" {
@@ -80,18 +88,29 @@ test "compact notation matches CLDR scales across Western, CJK, and Indian local
     let ru = Locale.parse("ru-RU")?
 
     assert format_compact(en, 950i64) == "950"
+    assert format_compact_decimal(en, decimal.Decimal.parse("999.96")?) == "1K"
+    assert format_compact_decimal(en, decimal.Decimal.parse("999.94")?) == "999.9"
     assert format_compact(en, 1_200i64) == "1.2K"
     assert format_compact(en, 1_000i64) == "1K"
+    // Single-pass rounding: 999,499 must not double-round to 1M; 999,500 and 999,600 promote to 1M.
+    assert format_compact(en, 999_499i64) == "999K"
+    assert format_compact(en, 999_500i64) == "1M"
+    assert format_compact(en, 999_600i64) == "1M"
     assert format_compact(en, 999_999i64) == "1M"
+    assert format_compact(en, 999_500_000i64) == "1B"
     assert format_compact(en, -2_500_000i64) == "-2.5M"
+    assert format_compact(en, -999_600i64) == "-1M"
 
     assert format_compact(de, 1_200i64) == "1.200"
     assert format_compact(de, 1_200_000i64) == "1,2\u{00A0}Mio."
+    assert format_compact(de, 999_600_000i64) == "1\u{00A0}Mrd."
     assert format_compact(zh_hans, 12_000i64) == "1.2万"
+    assert format_compact(zh_hans, 99_996_000i64) == "1亿"
     assert format_compact(zh_hant, 12_000i64) == "1.2萬"
     assert format_compact(ja, 12_000i64) == "1.2万"
     assert format_compact(ko, 12_000i64) == "1.2만"
     assert format_compact(hi, 100_000i64) == "1\u{00A0}लाख"
+    assert format_compact(hi, 99_960i64) == "1\u{00A0}लाख"
     assert format_compact(fr, 1_200i64) == "1,2\u{00A0}k"
     assert format_compact(ru, 1_200i64) == "1,2\u{00A0}тыс."
 }

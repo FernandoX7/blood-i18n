@@ -193,4 +193,12 @@ test "CLDR ordinal plurals and PluralOperands edge cases" {
     assert plural_cardinal(Locale.parse("ru")?, op_max) == .Many
     let op_frac = PluralOperands.parse("1.50")?
     assert op_frac.i == 1u64 && op_frac.v == 2u32 && op_frac.w == 1u32 && op_frac.f == 50u64 && op_frac.t == 5u64
+    // Extreme compact exponents must complete in O(1) without looping or trapping.
+    let op_huge_c = PluralOperands.from_decimal_compact(decimal.Decimal.ONE, std.u32.MAX)
+    assert op_huge_c.c == std.u32.MAX
+    assert plural_cardinal(Locale.parse("fr")?, op_huge_c) == .Many
+    let op_zero_c = PluralOperands.from_decimal_compact(decimal.Decimal.ZERO, 1_000_000_000u32)
+    assert op_zero_c.i == 0u64
+    // Danish high-precision nonzero fraction (< 10^-20) still satisfies t != 0.
+    assert plural_cardinal_decimal(Locale.parse("da")?, decimal.Decimal.parse("0.000000000000000000001")?) == .One
 }

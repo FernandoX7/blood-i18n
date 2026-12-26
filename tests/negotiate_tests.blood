@@ -66,6 +66,15 @@ test "negotiate_lookup honors q=0 exclusions, wildcard, and empty fallback" {
     // Empty header or unknown languages fall back to default.
     assert negotiate_lookup("", sup, en).to_bcp47() == "en"
     assert negotiate_lookup("xx-YY, *;q=0", sup, en).to_bcp47() == "en"
+    // RFC 9110 §12.5.4: *;q=0 never overrides explicit positive ranges (including prefix fallbacks).
+    assert negotiate_lookup("fr;q=1.0, *;q=0", sup, en).to_bcp47() == "fr"
+    assert negotiate_lookup("fr-CA;q=0.8, *;q=0", sup, en).to_bcp47() == "fr"
+    assert negotiate_lookup("*, *;q=0", sup, en).to_bcp47() == "en"
+    // Specificity: en-GB;q=0.9 with en;q=0 does not fall back to en-US via affinity.
+    let us_fr = [Locale.parse("en-US")?, Locale.parse("fr")?]
+    assert negotiate_lookup("en-GB;q=0.9, en;q=0", us_fr, Locale.parse("fr")?).to_bcp47() == "fr"
+    // More-specific positive range overrides broader q=0 exclusion.
+    assert negotiate_lookup("en-US;q=0.9, en;q=0", us_fr, Locale.parse("fr")?).to_bcp47() == "en-US"
     // Empty supported slice returns default.
     let none: Vec<Locale> = []
     assert negotiate_lookup("fr", none.view_of(), en).to_bcp47() == "en"
@@ -82,6 +91,22 @@ test "negotiate_filter returns ranked, deduplicated matching subset honoring q=0
     assert filtered.len() == 2u64
     assert filtered[0u64].to_bcp47() == "fr-FR"
     assert filtered[1u64].to_bcp47() == "en-US"
+
+    // RFC 9110 §12.5.4: *;q=0 preserves explicit positive ranges; *, *;q=0 excludes all.
+    let only_fr = negotiate_filter("fr;q=1.0, *;q=0", sup)
+    assert only_fr.len() == 1u64 && only_fr[0u64].to_bcp47() == "fr-FR"
+    assert negotiate_filter("*, *;q=0", sup).is_empty()
+
+    // Specificity: en-US;q=0.9 overrides broader en;q=0 while excluding en-GB.
+    let spec_filt = negotiate_filter("en-US;q=0.9, en;q=0", sup)
+    assert spec_filt.len() == 1u64 && spec_filt[0u64].to_bcp47() == "en-US"
+
+    // RFC 4647 Basic Filtering: bare language range `zh` matches both `zh-Hans` and `zh-Hant`.
+    let zh_sup = [Locale.parse("zh-Hans")?, Locale.parse("zh-Hant")?]
+    let zh_all = negotiate_filter("zh", zh_sup)
+    assert zh_all.len() == 2u64
+    let zh_hans_only = negotiate_filter("zh-Hans", zh_sup)
+    assert zh_hans_only.len() == 1u64 && zh_hans_only[0u64].to_bcp47() == "zh-Hans"
 
     // Bounded against oversized headers with > 64 entries.
     let many = std.text.repeat("fr-FR, ", 120u64)

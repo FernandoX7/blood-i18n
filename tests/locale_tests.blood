@@ -61,9 +61,13 @@ test "Locale.parse handles UN M.49 numeric regions, variants, and BCP 47 extensi
     let ext = Locale.parse("en-US-u-ca-gregory-nu-latn-x-priv-1")?
     assert ext.to_bcp47() == "en-US"
 
-    // Locale.from_parts canonicalizes equivalently.
+    // Locale.from_parts canonicalizes equivalently and rejects misplaced subtags.
     let built = Locale.from_parts("ZH", .None, .Some("cn"), [])?
     assert built.to_bcp47() == "zh-Hans-CN"
+    assert (try Locale.from_parts("en", .Some("US"), .None, [])).is_err()
+    assert (try Locale.from_parts("en-US", .None, .None, [])).is_err()
+    assert (try Locale.from_parts("en", .None, .Some("Latn"), [])).is_err()
+    assert (try Locale.from_parts("en", .None, .Some("US"), ["bad"])).is_err()
 }
 
 test "Locale likely subtags, minimize, og_locale, url_slug, and fallback_chain" {
@@ -79,6 +83,10 @@ test "Locale likely subtags, minimize, og_locale, url_slug, and fallback_chain" 
     assert Locale.parse("en-Latn-GB")?.minimize().to_bcp47() == "en-GB"
     assert Locale.parse("zh-Hans-CN")?.minimize().to_bcp47() == "zh"
     assert Locale.parse("zh-Hant-TW")?.minimize().to_bcp47() == "zh-TW"
+    // UTS #35 removeLikelySubtags canonical equivalence: zh-Hant and zh-Hant-TW share target zh-Hant-TW.
+    assert Locale.parse("zh-Hant")?.minimize().to_bcp47() == "zh-TW"
+    assert Locale.parse("sr-Latn-RS")?.minimize().to_bcp47() == "sr-Latn"
+    assert Locale.parse("sr-Cyrl-RS")?.minimize().to_bcp47() == "sr"
 
     assert Locale.parse("de")?.to_og_locale() == "de_DE"
     assert Locale.parse("zh-Hans")?.to_og_locale() == "zh_CN"
@@ -146,8 +154,16 @@ test "parse_posix_locale and detect_env_locale honor LC_ALL > LC_MESSAGES > LANG
         std.sys.Env.Test.set("LC_ALL", "es_MX.UTF-8")
         assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("es-MX")
 
-        // POSIX "C" in LC_ALL falls through to LC_MESSAGES.
+        // POSIX.1 §8.2: explicit "C" / "POSIX" in LC_ALL overrides LC_MESSAGES and LANG.
         std.sys.Env.Test.set("LC_ALL", "C")
+        assert detect_env_locale(std.sys.Env.snapshot()).is_none()
+        std.sys.Env.Test.set("LC_ALL", "POSIX.UTF-8")
+        assert detect_env_locale(std.sys.Env.snapshot()).is_none()
+        // Empty LC_ALL falls through to LC_MESSAGES.
+        std.sys.Env.Test.set("LC_ALL", "")
         assert detect_env_locale(std.sys.Env.snapshot()).map { move l => l.to_bcp47() } == .Some("ja-JP")
+        // Explicit "C" in LC_MESSAGES overrides LANG.
+        std.sys.Env.Test.set("LC_MESSAGES", "C")
+        assert detect_env_locale(std.sys.Env.snapshot()).is_none()
     }
 }

@@ -9,7 +9,14 @@ test "byte size and media unit formatting uses localized labels and NBSP glue" {
     assert format_bytes(en, 0u64) == "0\u{00A0}B"
     assert format_bytes(en, 512u64) == "512\u{00A0}B"
     assert format_bytes(en, 1_500u64) == "1.5\u{00A0}KB"
+    // Single-pass rounding & boundary promotion (no double rounding, no "1,000 KB" or "1,024 KiB").
+    assert format_bytes(en, 999_499u64) == "999\u{00A0}KB"
+    assert format_bytes(en, 999_500u64) == "1\u{00A0}MB"
+    assert format_bytes(en, 999_600u64) == "1\u{00A0}MB"
     assert format_bytes(en, 999_990u64) == "1\u{00A0}MB"
+    assert format_bytes_auto(en, 1_048_000u64, .Binary) == "1,023\u{00A0}KiB"
+    assert format_bytes_auto(en, 1_048_100u64, .Binary) == "1\u{00A0}MiB"
+    assert format_bytes_with(en, 999_999u64, .Decimal, 1u8) == "1.0\u{00A0}MB"
     assert format_bytes(en, 12_400_000u64) == "12.4\u{00A0}MB"
     assert format_bytes(fr, 12_400_000u64) == "12,4\u{00A0}Mo"
     assert format_bytes(ru, 12_400_000u64) == "12,4\u{00A0}МБ"
@@ -86,12 +93,20 @@ test "relative time uses CLDR plurals across English, Romance, Germanic, CJK, an
     assert format_relative_time(es, -2i64, .Day) == "hace 2 días"
     assert format_relative_time(ja, -2i64, .Day) == "2日前"
 
-    // Slavic multi-category plurals.
+    // Slavic multi-category plurals & CLDR Traditional Chinese, Romanian, Finnish, Hindi forms.
     assert format_relative_time(ru, -1i64, .Day) == "1 день назад"
     assert format_relative_time(ru, -2i64, .Day) == "2 дня назад"
     assert format_relative_time(ru, -5i64, .Day) == "5 дней назад"
     assert format_relative_time(pl, -1i64, .Day) == "1 dzień temu"
     assert format_relative_time(pl, -2i64, .Day) == "2 dni temu"
+    assert format_relative_time(Locale.parse("zh-Hant")?, -5i64, .Minute) == "5 分鐘前"
+    assert format_relative_time(Locale.parse("zh-Hant")?, 1i64, .Day) == "1 天後"
+    assert format_relative_time(Locale.parse("ro")?, -1i64, .Day) == "acum 1 zi"
+    assert format_relative_time(Locale.parse("ro")?, -2i64, .Day) == "acum 2 zile"
+    assert format_relative_time(Locale.parse("ro")?, -20i64, .Day) == "acum 20 de zile"
+    assert format_relative_time(Locale.parse("fi")?, -2i64, .Day) == "2 päivää sitten"
+    assert format_relative_time(Locale.parse("fi")?, 2i64, .Day) == "2 päivän päästä"
+    assert format_relative_time(Locale.parse("hi")?, -2i64, .Day) == "2 दिन पहले"
 
     // Auto unit selection from seconds.
     assert format_relative_seconds(en, -45i64) == "45 seconds ago"

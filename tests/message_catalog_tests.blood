@@ -44,6 +44,17 @@ test "format_message supports named placeholders, escapes, plural, selectordinal
     assert format_message(en, nested, [arg_str("role", "admin"), arg_i64("count", 1i64)])? == "Admin saved 1 item {ok}"
     assert format_message(en, nested, [arg_str("role", "admin"), arg_i64("count", 4i64)])? == "Admin saved 4 items"
     assert format_message(en, nested, [arg_str("role", "viewer"), arg_i64("count", 4i64)])? == "Guest saved 4"
+
+    // '#' inside a `select` nested inside a `plural` preserves the enclosing plural number.
+    let p_sel = "{count, plural, one {{role, select, admin {# admin} other {# user}}} other {# users}}"
+    assert format_message(en, p_sel, [arg_i64("count", 1i64), arg_str("role", "admin")])? == "1 admin"
+    assert format_message(en, p_sel, [arg_i64("count", 1i64), arg_str("role", "guest")])? == "1 user"
+    assert format_message(en, p_sel, [arg_i64("count", 5i64), arg_str("role", "admin")])? == "5 users"
+
+    // Negative and decimal exact matches, plus backslash brace escapes inside branches.
+    let ex_tpl = "{n, plural, =-1 {minus one \\{} =1.5 {one and a half \\}} other {#}}"
+    assert format_message(en, ex_tpl, [arg_i64("n", -1i64)])? == "minus one {"
+    assert format_message(en, ex_tpl, [arg_decimal("n", decimal.Decimal.parse("1.5")?)])? == "one and a half }"
 }
 
 test "format_message_html escapes both literals and interpolated arguments against XSS" {
@@ -70,12 +81,20 @@ test "validate_template and extract_placeholders reject malformed templates and 
         "{}",
         "{count, plural, one {#}}",
         "{count, plural, bogus {#} other {#}}",
+        "{count, plural, ONE {#} other {#}}",
+        "{count, plural, one {a} one {b} other {c}}",
+        "{count, plural, =0 {a} =0.0 {b} other {c}}",
+        "{role, select, a {x} a {y} other {z}}",
         "{count, unknown, other {x}}",
         "{count, select, a {x}",
     ]
     for bad in bad_templates {
         assert (try validate_template(bad)).is_err()
     }
+
+    // Oversized template returns InputTooLong.
+    let huge_tpl = std.text.repeat("a", MAX_TEMPLATE_LEN + 1u64)
+    assert (try validate_template(huge_tpl)) == .Err(Error.InputTooLong { len: MAX_TEMPLATE_LEN + 1u64, limit: MAX_TEMPLATE_LEN })
 
     // Nesting deeper than MAX_TEMPLATE_DEPTH fails with TemplateDepthExceeded.
     let deep = "ok"
@@ -109,11 +128,20 @@ test "Catalog lookup fallbacks and CatalogAudit verify completeness, parity, and
 
     assert cat.base() == en
     assert cat.locales().len() == 3u64
-    // es-MX falls back to es!
+    // es-MX falls back to es; underspecified pt/zh resolve likely subtag bundles (pt-BR, zh-Hans).
     assert cat.format(es_mx, "greeting", [arg_str("name", "Lia")])? == "¡Hola Lia!"
     assert cat.format_html(fr, "greeting", [arg_str("name", "<b>A</b>")])?.into_str() == "Bonjour &lt;b&gt;A&lt;/b&gt; !"
     let empty_args: Vec<ArgEntry> = []
     assert cat.format_or_key(en, "missing.key", empty_args.view_of()) == "missing.key"
+
+    let regional = Catalog.new(en)
+    regional.add_locale(en, [("ok", "Continue")])
+    regional.add_locale(Locale.parse("pt-BR")?, [("ok", "Continuar")])
+    regional.add_locale(Locale.parse("zh-Hans")?, [("ok", "继续")])
+    assert regional.format(Locale.parse("pt")?, "ok", empty_args.view_of())? == "Continuar"
+    assert regional.format(Locale.parse("zh")?, "ok", empty_args.view_of())? == "继续"
+    // Traditional Chinese (zh-TW) never falls back to Simplified Chinese (zh-Hans).
+    assert regional.format(Locale.parse("zh-TW")?, "ok", empty_args.view_of())? == "Continue"
 
     // Clean audit passes default and strict assert_clean.
     CatalogAudit.default().assert_clean(cat)
@@ -128,23 +156,28 @@ test "Catalog lookup fallbacks and CatalogAudit verify completeness, parity, and
     let broken = Catalog.new(en)
     broken.add_locale(en, [
         ("a", "Hello {user} ({count})"),
-        ("b", "Save now"),
+        ("b", "Yes"),
         ("c", "Download"),
+        ("fmt", "{count}"),
     ])
     broken.add_locale(es, [
         ("a", "Hola {wrong}"), // PlaceholderMismatch
         ("b", "   "),          // EmptyValue
         // "c" missing         // MissingKey
+        ("fmt", "{count}"),    // Placeholder-only: not untranslated
         ("extra", "Extra"),    // ExtraKey
     ])
     broken.add_locale(fr, [
         ("a", "{user} {count"), // InvalidTemplate
-        ("b", "Save now"),      // UntranslatedValue
+        ("b", "Yes"),           // UntranslatedValue (3-char word caught!)
         ("c", "Télécharger"),
+        ("fmt", "{count}"),
     ])
     let strict_audit = CatalogAudit.new(AuditOptions { check_extra_keys: true, check_untranslated: true, allow_identical_keys: [] })
     let report = strict_audit.verify(broken)
     assert !report.is_clean()
+    // Deterministic ordering across repeated audit calls.
+    assert report == strict_audit.verify(broken)
     let summary = report.summary()
     assert summary.contains("PlaceholderMismatch")
     assert summary.contains("EmptyValue")
@@ -152,4 +185,5 @@ test "Catalog lookup fallbacks and CatalogAudit verify completeness, parity, and
     assert summary.contains("ExtraKey")
     assert summary.contains("InvalidTemplate")
     assert summary.contains("UntranslatedValue")
+    assert !summary.contains("] fmt:")
 }

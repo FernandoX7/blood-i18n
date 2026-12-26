@@ -47,6 +47,7 @@ test "exact currency formatting matches CLDR placement, grouping, and spacing" {
     assert format_currency(Locale.parse("ja-JP")?, decimal.Decimal.from_i64(1500i64), .JPY, opts) == "¥1,500"
     assert format_currency(Locale.parse("hi-IN")?, decimal.Decimal.parse("123456.00")?, .INR, opts) == "₹1,23,456.00"
     assert format_currency(Locale.parse("pt-BR")?, p1999, .BRL, opts) == "R$\u{00A0}19,99"
+    assert format_currency(Locale.parse("pt-PT")?, p1999, .EUR, opts) == "19,99\u{00A0}€"
     assert format_currency(Locale.parse("pl-PL")?, p1999, .PLN, opts) == "19,99\u{00A0}zł"
     assert format_currency(Locale.parse("tr-TR")?, p1999, .TRY, opts) == "₺19,99"
 
