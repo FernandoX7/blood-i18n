@@ -54,7 +54,7 @@ gate_commands:
   - blood test --release --guard --skip-tag fuzz
   - ./scripts/gate.sh
 handoff_contract:
-  - Preserve strict XSS safety in `parts_to_html` (`html.Html`, allowlisted tags `{bold, strong, em, italic, code, span, link}`, and `html.Url.parse` validation rejecting `javascript:`, `data:`, and `vbscript:`).
+  - 'Preserve strict XSS safety in `parts_to_html` (`html.Html`, all 16 allowlisted tags `{strong/bold, b, em/italic, i, u, del/s, code, kbd, mark, small, sub, sup, span, a/link, br, wbr}`, and `html.Url.parse` allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while rejecting `javascript:`, `data:`, `vbscript:`, and control bytes).'
   - Enforce bounded template length (`MAX_TEMPLATE_LEN`), nesting depth (`MAX_TEMPLATE_DEPTH`), selector/branch caps (`MAX_MF2_SELECTORS`, `MAX_TEMPLATE_BRANCHES`), and JSON catalog limits (`MAX_JSON_CATALOG_LEN`, `MAX_JSON_CATALOG_DEPTH`, `MAX_JSON_CATALOG_KEYS`).
   - Keep `CatalogAudit` aligned with CLDR `required_plural_categories` and MF2/ICU1 syntax validation.
   - Keep every owned `.blood` file `<= 500` lines soft target (`<= 650` hard limit) and free of `U+2014` em dashes.

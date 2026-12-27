@@ -89,7 +89,7 @@ pub fn bench_format_currency_decimal(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Benchmark MF2 plural + XSS-safe HTML message rendering.
+/// Benchmark ICU1 plural + XSS-safe HTML message rendering.
 pub fn bench_format_message_plural_html(mut b: std.perf.Bencher) -> u64 {
     let en = Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] }
     let tpl = "Saved {count, plural, =0 {no items} one {# item} other {# items}} for {user}."
@@ -103,7 +103,7 @@ pub fn bench_format_message_plural_html(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Benchmark 6-category Arabic, Welsh, Slovenian, and Lithuanian cardinal plural evaluation.
+/// Benchmark 6-category Arabic, Slovenian, and Lithuanian cardinal plural evaluation.
 pub fn bench_plural_arabic_slovenian(mut b: std.perf.Bencher) -> u64 {
     let ar = Locale { language: "ar", script: .None, r#region: .None, variants: [] }
     let sl = Locale { language: "sl", script: .None, r#region: .None, variants: [] }

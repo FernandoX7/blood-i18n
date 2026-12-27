@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="blood-i18n emblem">
   <defs>
-    <linearGradient id="tb-crimson" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="bi-crimson" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#E11D48"/>
       <stop offset="100%" stop-color="#BE123C"/>
     </linearGradient>
-    <linearGradient id="tb-surface" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="bi-surface" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#27272A"/>
       <stop offset="100%" stop-color="#18181B"/>
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tb-surface)" stroke="#3F3F46" stroke-width="2"/>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bi-surface)" stroke="#3F3F46" stroke-width="2"/>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="56" cy="68" r="31" stroke="#F4F4F5" stroke-width="3.5"/>
     <ellipse cx="56" cy="68" rx="14" ry="31" stroke="#F4F4F5" stroke-width="2.5" stroke-opacity="0.82"/>
@@ -17,7 +17,7 @@
     <path d="M31 51 Q56 58 81 51" stroke="#F4F4F5" stroke-width="2.2" stroke-opacity="0.65"/>
     <path d="M31 85 Q56 78 81 85" stroke="#F4F4F5" stroke-width="2.2" stroke-opacity="0.65"/>
   </g>
-  <path d="M90 20 C90 20 107 37 107 49 A17 17 0 1 1 73 49 C73 37 90 20 90 20 Z" fill="url(#tb-crimson)" stroke="#18181B" stroke-width="3"/>
+  <path d="M90 20 C90 20 107 37 107 49 A17 17 0 1 1 73 49 C73 37 90 20 90 20 Z" fill="url(#bi-crimson)" stroke="#18181B" stroke-width="3"/>
   <g stroke="#F4F4F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <path d="M83 53 L90 38 L97 53"/>
     <line x1="85.5" y1="48.5" x2="94.5" y2="48.5"/>

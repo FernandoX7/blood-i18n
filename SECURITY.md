@@ -34,7 +34,7 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 
 - Literal text and interpolated argument strings are HTML-escaped via `html.escape_text_into`.
 - Only allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`, `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a`/`link`, `br`, `wbr`) are emitted. Non-allowlisted tags such as `script`, `iframe`, or `style` are stripped while keeping inner text escaped.
-- Anchor `href` attributes are validated with `html.Url.parse` (rejecting `javascript:`, `data:`, and control bytes), and `target="_blank"` anchors automatically enforce `rel="noopener noreferrer"`.
+- Anchor `href` attributes are validated with `html.Url.parse` (allowing relative references plus `http:`, `https:`, `mailto:`, and `tel:` schemes, while rejecting `javascript:`, `data:`, `vbscript:`, and ASCII control bytes), and `target="_blank"` anchors automatically enforce `rel="noopener noreferrer"`.
 
 ## Supported Versions
 

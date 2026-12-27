@@ -311,7 +311,9 @@ def check_readme_parity(resolved_links: dict[pathlib.Path, set[pathlib.Path]], e
     mark_path = (ROOT / "assets" / "blood-i18n-mark.svg").resolve()
     pkg_text = (ROOT / "package.blood").read_text(encoding="utf-8")
     m_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg_text)
+    m_ver = re.search(r'version\s*:\s*"([^"]+)"', pkg_text)
     expected_tc = f'toolchain: "{m_tc.group(1)}"' if m_tc else None
+    expected_tag = f'tag: "v{m_ver.group(1)}"' if m_ver else None
     for p in readmes:
         rel = p.relative_to(ROOT)
         text = p.read_text(encoding="utf-8", errors="ignore")
@@ -325,8 +327,8 @@ def check_readme_parity(resolved_links: dict[pathlib.Path, set[pathlib.Path]], e
             errors.append(f"{rel}: must include assets/blood-i18n-mark.svg")
         if expected_tc and expected_tc not in text:
             errors.append(f"{rel}: must pin `{expected_tc}` in quick start manifest snippet")
-        if 'tag: "v0.2.1"' not in text:
-            errors.append(f"{rel}: must cite `tag: \"v0.2.1\"` in quick start dependency snippet")
+        if expected_tag and expected_tag not in text:
+            errors.append(f"{rel}: must cite `{expected_tag}` in quick start dependency snippet")
 
 
 def extract_lint_dead(path: pathlib.Path) -> tuple[list[str], list[str]] | None:
