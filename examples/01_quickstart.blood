@@ -1,0 +1,31 @@
+/// Quickstart example: scoped `Translator` binding `Locale` + JSON `Catalog`,
+/// formatting localized messages, ISO 4217 currency, byte sizes, and RTL status.
+namespace i18n_examples.quickstart
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+
+    let cat = i18n.Catalog.from_json(
+        en,
+        en,
+        r#"{"hero": {"welcome": "Hello {$name}, saved {$count :number} files!"}}"#,
+    )?
+    cat.merge_json(
+        de,
+        r#"{"hero": {"welcome": "Hallo {$name}, {$count :number} Dateien gespeichert!"}}"#,
+    )?
+
+    let tr = i18n.Translator.new(de, cat)
+    let msg = tr.t("hero.welcome", [i18n.arg_str("name", "Ada"), i18n.arg_i64("count", 1234i64)])?
+    let price = tr.currency_minor(1999i64, .EUR, i18n.CurrencyOptions.default())
+    let size = tr.bytes(2_500_000u64)
+    let rtl = tr.is_rtl()
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("msg: $msg\n")?
+        std.sys.Stdio.write_out("price: $price\n")?
+        std.sys.Stdio.write_out("size: $size\n")?
+        std.sys.Stdio.write_out("rtl: $rtl\n")?
+    }
+}

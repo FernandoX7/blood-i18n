@@ -1,0 +1,36 @@
+/// HTTP `Accept-Language` RFC 4647 negotiation (Lookup & Filtering) plus POSIX env detection.
+namespace i18n_examples.http_negotiation
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let supported = [
+        i18n.Locale.parse("en-US")?,
+        i18n.Locale.parse("es-ES")?,
+        i18n.Locale.parse("zh-Hans")?,
+        i18n.Locale.parse("pt-BR")?,
+    ]
+
+    let header = "zh-CN, es-MX;q=0.8, pt;q=0.7, en;q=0.5"
+    let ranges = i18n.parse_accept_language(header)
+    let best = i18n.negotiate_lookup(header, supported, supported[0u64])
+    let ranked = i18n.negotiate_filter("pt, es-MX;q=0.8, zh-TW;q=0.4", supported)
+
+    let posix_de = i18n.parse_posix_locale("de_DE.UTF-8")
+    let env_loc = i18n.detect_locale_from_vars(.None, .Some("C"), .Some("pt_BR.UTF-8"))
+
+    provide { std.sys.SystemStdio } {
+        let count = ranges.len()
+        let best_tag = best.to_bcp47()
+        std.sys.Stdio.write_out("ranges: $count\n")?
+        std.sys.Stdio.write_out("lookup: $best_tag\n")?
+        for loc in ranked {
+            let tag = loc.to_bcp47()
+            std.sys.Stdio.write_out("filter: $tag\n")?
+        }
+        if posix_de is .Some(loc) {
+            let tag = loc.to_bcp47()
+            std.sys.Stdio.write_out("posix: $tag\n")?
+        }
+        let override_str = if env_loc.is_none() { "C-override" } else { "fallback" }
+        std.sys.Stdio.write_out("lc_messages_c: $override_str\n")?
+    }
+}

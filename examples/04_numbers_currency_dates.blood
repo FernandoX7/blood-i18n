@@ -1,0 +1,41 @@
+/// Exact `decimal.Decimal` formatting (Indian 3,2 grouping), zero-alloc `parse_decimal`,
+/// accounting currency, relative time (`Auto`), civil dates, and `Intl.DisplayNames`.
+namespace i18n_examples.numbers_currency_dates
+
+pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+    let hi = i18n.Locale.parse("hi-IN")?
+    let ja = i18n.Locale.parse("ja")?
+
+    let indian = i18n.format_decimal(
+        hi,
+        decimal.Decimal.parse("1234567.89")?,
+        i18n.NumberOptions.fixed(2u8),
+    )
+    let parsed = i18n.parse_decimal(de, "1.234,56")?
+    let acct = i18n.format_currency(
+        en,
+        decimal.Decimal.parse("-19.99")?,
+        .USD,
+        i18n.CurrencyOptions { style: .Accounting, ..i18n.CurrencyOptions.default() },
+    )
+    let rel_en = i18n.format_relative_time_with(en, -1i64, .Day, .Auto)
+    let rel_de = i18n.format_relative_time_with(de, -1i64, .Day, .Auto)
+    let date_de = i18n.format_date(de, std.time.date(2026i32, 12u8, 26u8)?, .Long)
+    let ja_endonym = i18n.endonym(ja)
+    let ja_in_de = i18n.language_name(de, ja)
+    let us_in_de = i18n.region_name(de, "US") ?? ""
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("indian: $indian\n")?
+        std.sys.Stdio.write_out("parsed_de: $parsed\n")?
+        std.sys.Stdio.write_out("accounting: $acct\n")?
+        std.sys.Stdio.write_out("relative_en: $rel_en\n")?
+        std.sys.Stdio.write_out("relative_de: $rel_de\n")?
+        std.sys.Stdio.write_out("date_de: $date_de\n")?
+        std.sys.Stdio.write_out("endonym_ja: $ja_endonym\n")?
+        std.sys.Stdio.write_out("lang_de_ja: $ja_in_de\n")?
+        std.sys.Stdio.write_out("region_de_us: $us_in_de\n")?
+    }
+}

@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a defect in blood-i18n formatting, parsing, CLDR rules, MF2, or WASM compatibility
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. Please avoid posting unpatched security exploits publicly (see `SECURITY.md`).
+  - type: input
+    id: blood_version
+    attributes:
+      label: Blood toolchain & library version
+      description: Output of `blood --version` and `blood-i18n` tag/commit.
+      placeholder: "blood 0.0.25, blood-i18n v0.2.1"
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target platform
+      description: Native macOS/Linux, Blood VM, or wasm32-unknown-unknown.
+      placeholder: "macOS arm64 / Linux x86_64 / wasm32-unknown-unknown"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the expected behavior vs actual output.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Blood reproduction
+      description: Paste a concise `blood` snippet or failing test case.
+      render: text
+    validations:
+      required: true

@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to `blood-i18n` are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [0.2.1] - 2026-12-27
+
+### Added
+- 5 runnable Blood `0.0.25` examples in `examples/` (`01_quickstart.blood`, `02_http_negotiation.blood`, `03_mf2_rich_text.blood`, `04_numbers_currency_dates.blood`, `05_json_catalog_audit.blood`) plus `scripts/verify-examples.sh` wired into `scripts/gate.sh` and CI.
+- Showcase `README.md` and 14 native translations in `docs/i18n/` covering all 15 Tiny Blood languages (`en`, `es`, `zh-Hans`, `hi`, `fr`, `de`, `ja`, `pt-BR`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`), highlighting production use in [Tiny Blood](https://tinyblood.com/).
+- Geometric SVG emblem at `assets/blood-i18n-mark.svg`.
+- Open-source community standards (`CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`).
+- Zero-overlap 3-role AI harness (`.agents/`), `CLAUDE.md`, `GEMINI.md`, `.githooks/`, and `scripts/check-harness.py`.
+
+### Changed
+- Aligned package version to `0.2.1` across `package.blood`, `i18n.blood`, `tests/locale_tests.blood`, `scripts/verify-wasm.sh`, and documentation.
+
+## [0.2.0] - 2026-12-27
+
+### Added
+- **Unicode MessageFormat 2.0 (LDML Part 9):** Full `.input`, `.local`, and multi-selector `.match` engine (`mf2.blood`, `mf2_eval.blood`, `mf2_builtins.blood`) with `:number`, `:integer`, `:decimal`, `:percent`, `:currency`, `:bytes`, `:compact`, `:ordinal`, and `:string`.
+- **Rich Markup & XSS-Safe HTML:** Framework-agnostic `MessagePart` (`Text`, `OpenTag`, `CloseTag`, `StandaloneTag`) and allowlisted `parts_to_html` with `html.Url.parse` URL hardening and `target="_blank"` `rel="noopener noreferrer"` enforcement.
+- **Scoped `Translator` Handle:** Ergonomic `Translator` (`translator.blood`) binding `Locale` + `Catalog` across messages, rich parts, HTML, numbers, currencies, bytes, dates, relative times, lists, and display names.
+- **RTL & CLDR v48 Parity:** `TextDirection` (`Ltr`/`Rtl`), `Locale.direction()`, `Locale.is_rtl()`, 6-category CLDR plurals (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) across 28+ languages, CLDR list patterns (`Conjunction`, `Disjunction`, `Unit`), and `RelativeStyle.Auto` (`yesterday`, `today`, `tomorrow`, `last week`, `next year`).
+- **Locale-Aware Parsing & DisplayNames:** Zero-allocation `parse_decimal` (`number_parse.blood`) and `Intl.DisplayNames`-compatible `endonym`, `language_name`, `region_name`, and `currency_name`.
+- **JSON Catalog & Completeness Auditing:** Bounded `std.json.Cursor` nested catalog loader (`Catalog.from_json`, `Catalog.merge_json`) and `CatalogAudit` with CLDR plural branch checking (`AuditIssueKind.MissingPluralBranch`).
+- **Verification & WASM Gate:** 8 VM fuzz targets, `pkg/verify` property/differential/mutation proofs, `@budget(max_heap_allocs: 0)` guards, `blood bench` microbenchmarks, and mechanical 0-import `wasm32-unknown-unknown` verification.
+
+## [0.1.0] - 2026-12-26
+
+### Added
+- Initial pure-Blood `caps: []` internationalization release with BCP 47 locale parsing, RFC 4647 `Accept-Language` negotiation, CLDR cardinal/ordinal plural rules, exact `decimal.Decimal` number and ISO 4217 currency formatting, unit formatting, civil dates, and ICU1 message formatting.

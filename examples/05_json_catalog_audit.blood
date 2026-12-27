@@ -1,0 +1,31 @@
+/// Nested JSON `Catalog.from_json` + `CatalogAudit` with CLDR plural completeness.
+namespace i18n_examples.json_catalog_audit
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let pl = i18n.Locale.parse("pl")?
+
+    let en_json = r#"{"files": {"count": "{n, plural, one {# file} other {# files}}"}}"#
+    let incomplete_pl = r#"{"files": {"count": "{n, plural, one {# plik} other {# pliki}}"}}"#
+    let complete_pl = r#"{"files": {"count": "{n, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"}}"#
+
+    let audit = i18n.CatalogAudit.new(i18n.AuditOptions {
+        check_plural_branches: true
+        ..i18n.AuditOptions.default()
+    })
+
+    let bad_cat = i18n.Catalog.from_json(en, en, en_json)?
+    bad_cat.merge_json(pl, incomplete_pl)?
+    let bad_report = audit.verify(bad_cat)
+
+    let clean_cat = i18n.Catalog.from_json(en, en, en_json)?
+    clean_cat.merge_json(pl, complete_pl)?
+    let clean_report = audit.verify(clean_cat)
+
+    provide { std.sys.SystemStdio } {
+        let bad_summary = bad_report.summary()
+        let clean_ok = clean_report.is_clean()
+        std.sys.Stdio.write_out("$bad_summary\n")?
+        std.sys.Stdio.write_out("clean_is_clean: $clean_ok\n")?
+    }
+}

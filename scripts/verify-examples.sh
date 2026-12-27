@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Compiles and executes all 5 standalone Blood 0.0.25 examples in an isolated
+# temporary workspace so the root `i18n` library keeps `caps: []` with zero stdio.
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-examples.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/examples"
+cp "$ROOT"/*.blood "$TMP_DIR/i18n/"
+grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
+cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
+
+cp "$ROOT/examples"/*.blood "$TMP_DIR/examples/"
+python3 - "$ROOT/examples/package.blood" "$TMP_DIR/examples/package.blood" <<'PY'
+import pathlib, sys
+
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+lines = [line for line in src.splitlines() if not line.lstrip().startswith("toolchain:")]
+out = "\n".join(lines).replace('source: .Path { path: ".." }', 'source: .Path { path: "../i18n" }') + "\n"
+pathlib.Path(sys.argv[2]).write_text(out, encoding="utf-8")
+PY
+
+cat > "$TMP_DIR/workspace.blood" <<'EOF'
+Workspace {
+    toolchain: "0.0.25"
+    members: ["i18n", "examples"]
+}
+EOF
+
+run_and_assert() {
+  local entry="$1"
+  local expected="$2"
+  local out
+  out="$(cd "$TMP_DIR" && blood run --frozen "$entry")"
+  if [[ -z "$out" ]]; then
+    echo "error: $entry produced empty stdout" >&2
+    exit 1
+  fi
+  if ! printf '%s\n' "$out" | grep -Fq "$expected"; then
+    echo "error: $entry output missing expected substring: $expected" >&2
+    printf '%s\n' "$out" >&2
+    exit 1
+  fi
+  printf 'ok: %s\n' "$entry"
+}
+
+(cd "$TMP_DIR" && blood check --frozen)
+
+run_and_assert "i18n_examples.quickstart.main" "msg: Hallo Ada, 1.234 Dateien gespeichert!"
+run_and_assert "i18n_examples.http_negotiation.main" "lookup: zh-Hans"
+run_and_assert "i18n_examples.mf2_rich_text.main" 'html: She saved <a href="https://blood-lang.org/docs" target="_blank" rel="noopener noreferrer">3 files</a>'
+run_and_assert "i18n_examples.numbers_currency_dates.main" "indian: 12,34,567.89"
+run_and_assert "i18n_examples.json_catalog_audit.main" "clean_is_clean: true"
+
+echo "ok: all 5 blood-i18n examples checked and executed cleanly"

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+python3 scripts/check-harness.py
+
+for f in scripts/*.sh .githooks/*; do
+  bash -n "$f"
+done
+
+STAGED="$(git diff --cached --name-only --diff-filter=ACMR || true)"
+if printf '%s\n' "$STAGED" | grep -Eq '(^package\.blood$|\.blood$)'; then
+  blood check
+  blood lint --dead \
+    --entry i18n.bench_locale_parse \
+    --entry i18n.bench_negotiate_lookup \
+    --entry i18n.bench_plural_cardinal \
+    --entry i18n.bench_format_number_indian \
+    --entry i18n.bench_format_currency_decimal \
+    --entry i18n.bench_format_message_plural_html \
+    --entry i18n.bench_plural_arabic_slovenian \
+    --entry i18n.bench_parse_decimal_de \
+    --entry i18n.bench_mf2_match_markup \
+    --entry i18n.bench_catalog_from_json
+fi

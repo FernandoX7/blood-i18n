@@ -1,0 +1,41 @@
+/// Unicode MessageFormat 2.0 (LDML Part 9) `.input` + multi-selector `.match`,
+/// structured `MessagePart` segments, and XSS-safe allowlisted `html.Html` output.
+namespace i18n_examples.mf2_rich_text
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let tpl = r#".input {$count :number}
+.match $gender $count
+female 0 {{No files for {#bold}her{/bold}}}
+female one {{She saved {#link href=$url target=_blank}1 file{/link} ({$size :bytes})}}
+female * {{She saved {#link href=$url target=_blank}{$count} files{/link} ({$size :bytes})}}
+* * {{Saved {#bold}{$count} files{/bold} ({$size :bytes})}}"#
+
+    let safe_args = [
+        i18n.arg_str("gender", "female"),
+        i18n.arg_i64("count", 3i64),
+        i18n.arg_u64("size", 2_500_000u64),
+        i18n.arg_str("url", "https://blood-lang.org/docs"),
+    ]
+    let xss_args = [
+        i18n.arg_str("gender", "female"),
+        i18n.arg_i64("count", 1i64),
+        i18n.arg_u64("size", 1024u64),
+        i18n.arg_str("url", "javascript:alert(1)"),
+    ]
+
+    let plain = i18n.format_mf2(en, tpl, safe_args)?
+    let parts = i18n.format_mf2_parts(en, tpl, safe_args)?
+    let safe_html = i18n.format_mf2_html(en, tpl, safe_args)?
+    let scrubbed_html = i18n.format_mf2_html(en, tpl, xss_args)?
+
+    provide { std.sys.SystemStdio } {
+        let pcount = parts.len()
+        let safe_s = safe_html.as_str()
+        let scrub_s = scrubbed_html.as_str()
+        std.sys.Stdio.write_out("plain: $plain\n")?
+        std.sys.Stdio.write_out("parts: $pcount\n")?
+        std.sys.Stdio.write_out("html: $safe_s\n")?
+        std.sys.Stdio.write_out("xss_stripped: $scrub_s\n")?
+    }
+}

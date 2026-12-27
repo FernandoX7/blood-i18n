@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MSG_FILE="${1:?commit message file path required}"
+FIRST_LINE="$(head -n 1 "$MSG_FILE" | tr -d '\r')"
+
+if [[ "$FIRST_LINE" =~ ^(Merge|Revert)[[:space:]] ]]; then
+  exit 0
+fi
+
+PATTERN='^(feat|fix|perf|refactor|test|docs|build|ci|chore|revert|style)(\([a-z0-9._/-]+\))?(!)?:[[:space:]].+'
+if [[ ! "$FIRST_LINE" =~ $PATTERN ]]; then
+  echo "error: commit subject must follow Conventional Commits:" >&2
+  echo "  <type>(<scope>): <summary>" >&2
+  echo "  allowed types: feat, fix, perf, refactor, test, docs, build, ci, chore, revert, style" >&2
+  echo "  got: $FIRST_LINE" >&2
+  exit 1
+fi

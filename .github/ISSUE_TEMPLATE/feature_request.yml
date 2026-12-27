@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a CLDR locale addition, MF2 feature, or pure-Blood i18n API enhancement
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem & proposed solution
+      description: Describe the use case and desired API or CLDR coverage.
+    validations:
+      required: true
+  - type: textarea
+    id: standards
+    attributes:
+      label: Relevant standards (BCP 47, CLDR, LDML Part 9, ISO 4217)
+      description: Cite the specification or locale behavior if applicable.
+    validations:
+      required: false
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Compatibility checks
+      options:
+        - label: 'Compatible with `caps: []` (zero FFI, zero host capabilities, zero `unsafe`)'
+          required: false
+        - label: 'Compatible with 0-import `wasm32-unknown-unknown`'
+          required: false

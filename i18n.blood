@@ -7,7 +7,7 @@
 /// loading, scoped `Translator` handles, and catalog auditing.
 namespace i18n
 
-pub const VERSION: str = "0.2.0"
+pub const VERSION: str = "0.2.1"
 
 /// Maximum accepted byte length of a single BCP 47 locale tag.
 pub const MAX_LOCALE_TAG_LEN: u64 = 128u64

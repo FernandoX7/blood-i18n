@@ -1,0 +1,182 @@
+<p align="center">
+  <img src="../../assets/blood-i18n-mark.svg" alt="Emblema blood-i18n" width="112" height="112">
+</p>
+
+<h1 align="center">blood-i18n</h1>
+
+<p align="center">
+  <b>Internazionalizzazione in puro Blood e Unicode MessageFormat 2.0 per nativo e WebAssembly</b><br>
+  <i>Zero FFI · Zero <code>unsafe</code> · <code>caps: []</code> · Decimal esatto a 96 bit · CLDR v48 · Plurali in 10,53 ns</i>
+</p>
+
+<p align="center">
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.25-E11D48?style=flat" alt="Blood 0.0.25"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Zero FFI"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 importazioni"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="Licenza MIT"></a>
+  <br>
+  <a href="#features"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 e MF2"></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Decimal-Exact%2096--bit-059669?style=flat" alt="Decimal esatto a 96 bit"></a>
+  <a href="#examples"><img src="https://img.shields.io/badge/15--Locale-Verified-0284C7?style=flat" alt="Verificato su 15 lingue"></a>
+  <a href="https://tinyblood.com/"><img src="https://img.shields.io/badge/Production-tinyblood.com-0D9488?style=flat" alt="Produzione · tinyblood.com"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Avvio rapido</a> ·
+  <a href="#features">Funzionalità</a> ·
+  <a href="#examples">Esempi</a> ·
+  <a href="#benchmarks">Benchmark</a> ·
+  <a href="#used-in-production">Produzione</a> ·
+  <a href="#compatibility">Compatibilità</a> ·
+  <a href="#license">Licenza</a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="./README.es.md">Español</a> ·
+  <a href="./README.zh-hans.md">简体中文</a> ·
+  <a href="./README.hi.md">हिन्दी</a> ·
+  <a href="./README.fr.md">Français</a> ·
+  <a href="./README.de.md">Deutsch</a> ·
+  <a href="./README.ja.md">日本語</a> ·
+  <a href="./README.pt-br.md">Português (Brasil)</a> ·
+  <a href="./README.nl.md">Nederlands</a> ·
+  <a href="./README.ko.md">한국어</a> ·
+  <a href="./README.pl.md">Polski</a> ·
+  <b>Italiano</b> ·
+  <a href="./README.ru.md">Русский</a> ·
+  <a href="./README.tr.md">Türkçe</a> ·
+  <a href="./README.id.md">Bahasa Indonesia</a>
+</p>
+
+<table width="100%">
+  <tr>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puro Blood 0.0.25 · Zero <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 importazioni WASM</b><br><sub><code>wasm32-unknown-unknown</code> verificato</sub></td>
+    <td align="center" width="25%"><b>10.53 ns · 0 allocazioni</b><br><sub>Plurali CLDR v48 a 6 forme</sub></td>
+    <td align="center" width="25%"><b>15 lingue · MF2</b><br><sub>LDML Parte 9 e Decimal esatto</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) è una libreria di internazionalizzazione autonoma per Blood <code>0.0.25</code>. Unisce locale BCP 47, negoziazione RFC 4647, plurali CLDR v48 a 6 categorie, Unicode MessageFormat 2.0, formattazione esatta delle valute con <code>decimal.Decimal</code> e rendering HTML protetto da XSS in un pacchetto <code>caps: []</code> limitato e protetto da DoS.</sub></p>
+
+---
+
+<a id="quick-start"></a>
+## Avvio rapido in 30 secondi
+
+Aggiungi `blood-i18n` in `package.blood` e blocca le dipendenze con `blood pkg lock`:
+
+```blood
+Package {
+    name: "my_app"
+    toolchain: "0.0.25"
+    deps: [
+        Dep {
+            name: "i18n"
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.1" }
+        }
+    ]
+}
+```
+
+Collega una volta un `Locale` risolto e un `Catalog` JSON tramite `Translator`, poi formatta HTML ricco MF2, valute esatte, unità in byte e controlli RTL:
+
+```blood
+let en = i18n.Locale.parse("en-US")?
+let de = i18n.Locale.parse("de-DE")?
+let cat = i18n.Catalog.from_json(en, en, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#)?
+cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Spare {#bold}{$n} Datei{/bold}}} * {{Spare {#bold}{$n} Dateien{/bold}}}"}}"#)?
+
+let tr = i18n.Translator.new(de, cat)
+let html = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?   // "Spare <strong>3 Dateien</strong>"
+let price = tr.currency_minor(1999i64, .EUR, i18n.CurrencyOptions.default())
+let size = tr.bytes(2_500_000u64)
+let rtl = tr.is_rtl()                                          // false per de-DE, true per ar-SA / he
+```
+
+---
+
+<a id="features"></a>
+## Cosa fa
+
+| Area | Capacità | Moduli |
+|---|---|---|
+| **BCP 47 e RTL** | Parser rigoroso, canonicalizzazione `ll-Ssss-RR`, alias storici (`iw` in `he`, `zh-CN` in `zh-Hans-CN`), sottotag probabili CLDR, slug Open Graph e URL, `TextDirection` (`Ltr` / `Rtl`). | `locale.blood`, `locale_tables.blood` |
+| **Negoziazione HTTP e POSIX** | Parser RFC 9110 `Accept-Language` con limiti (`q` in millesimi esatti, esclusioni `;q=0`), RFC 4647 Lookup e Filtering, rilevamento di `LC_ALL` / `LC_MESSAGES` / `LANG`. | `negotiate.blood`, `i18n.blood` |
+| **Plurali CLDR a 6 forme** | Regole esatte per cardinali e ordinali su `Zero`, `One`, `Two`, `Few`, `Many`, `Other` tramite `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) per oltre 28 lingue. | `plural.blood`, `plural_operands.blood` |
+| **MF2, `MessagePart` e HTML** | LDML Parte 9 `.input`, `.local`, `.match` multi-selettore, funzioni inline `:number` / `:percent` / `:currency` / `:bytes`, compatibilità ICU1, span `MessagePart`, `html.Html` sicuro da XSS con `html.Url.parse`. | `mf2.blood`, `mf2_eval.blood`, `message_parts.blood`, `message.blood` |
+| **Numeri esatti e valute** | Formattazione `decimal.Decimal` a 96 bit (raggruppamento occidentale `3,3` e indiano `3,2`), `*_into` senza allocazioni e `parse_decimal`, 39 valute ISO 4217, stili `Standard` e `Accounting`. | `number.blood`, `number_parse.blood`, `currency.blood` |
+| **Unità, date, elenchi e nomi** | Byte SI/IEC, `MP`, `px`, `ms`, `dB`, date civili `std.time`, `RelativeStyle.Auto` (`yesterday`), elenchi CLDR `Conjunction` / `Disjunction` / `Unit`, `Intl.DisplayNames` (`endonym`, `language_name`, `region_name`, `currency_name`). | `units.blood`, `datetime.blood`, `relative_time.blood`, `list.blood`, `display_names.blood` |
+| **`Catalog` JSON e `CatalogAudit`** | Caricatore di cataloghi annidati limitato su `std.json.Cursor` (`Catalog.from_json`, `merge_json`), catene di fallback sicure per scrittura, handle `Translator` e `CatalogAudit` per rilevare `MissingPluralBranch` e disallineamenti nei segnaposto. | `catalog.blood`, `catalog_audit.blood`, `translator.blood` |
+
+---
+
+<a id="examples"></a>
+## Esempi eseguibili
+
+Ogni esempio è codice Blood `0.0.25` autonomo, verificato in un workspace isolato tramite `./scripts/verify-examples.sh`:
+
+```sh
+./scripts/verify-examples.sh
+```
+
+| Esempio | Dimostra |
+|---|---|
+| [`examples/01_quickstart.blood`](../../examples/01_quickstart.blood) | `Translator` con ambito definito, caricamento del catalogo JSON, messaggi localizzati, unità minori `.EUR`, dimensioni in byte, controllo RTL. |
+| [`examples/02_http_negotiation.blood`](../../examples/02_http_negotiation.blood) | `parse_accept_language`, `negotiate_lookup`, `negotiate_filter`, `parse_posix_locale`, `detect_locale_from_vars`. |
+| [`examples/03_mf2_rich_text.blood`](../../examples/03_mf2_rich_text.blood) | MF2 `.input` + `.match` multi-selettore, span `{#bold}` / `{#link}` `MessagePart`, rimozione di URL XSS `javascript:`. |
+| [`examples/04_numbers_currency_dates.blood`](../../examples/04_numbers_currency_dates.blood) | Raggruppamento indiano `3,2`, `parse_decimal` (`de-DE`), `.Accounting` `USD`, `yesterday` relativo, data civile, `DisplayNames`. |
+| [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | `Catalog.from_json` annidato + `CatalogAudit` che individua `MissingPluralBranch` in polacco rispetto a un catalogo completo a 4 forme. |
+
+---
+
+<a id="benchmarks"></a>
+## Prestazioni misurate
+
+Misurato su Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
+
+| Benchmark | Carico di lavoro | Mediana (ns/iter) | p95 (ns/iter) | Picco RSS |
+|---|---|---:|---:|---:|
+| `i18n.bench_plural_arabic_slovenian` | Plurali a 6 forme arabo + sloveno + lituano (0 allocazioni) | `10.53` | `10.58` | `1.8 MiB` |
+| `i18n.bench_plural_cardinal` | Plurali cardinali polacco + russo + francese (0 allocazioni) | `10.70` | `42.16` | `1.8 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` su `"1.234.567,89"` in `de-DE` (0 allocazioni) | `31.66` | `32.11` | `1.8 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` raggruppamento indiano `3,2` (0 allocazioni) | `33.93` | `34.63` | `1.8 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` `Decimal` ISO 4217 (0 allocazioni) | `49.22` | `50.63` | `1.8 MiB` |
+| `i18n.bench_locale_parse` | Canonicalizzazione di 3 tag di locale BCP 47 | `150.5` | `154.4` | `1.8 MiB` |
+| `i18n.bench_format_message_plural_html` | Plurale ICU1 + `html.Html` protetto da XSS | `357.0` | `361.8` | `1.9 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` con 5 voci su 15 lingue | `496.1` | `502.4` | `1.8 MiB` |
+| `i18n.bench_catalog_from_json` | Parsing e appiattimento di catalogo JSON annidato | `673.1` | `738.1` | `1.8 MiB` |
+| `i18n.bench_mf2_match_markup` | Unicode MF2 `.input` + `.match` + `{#bold}` + `:bytes` HTML | `838.7` | `853.1` | `1.9 MiB` |
+
+---
+
+<a id="used-in-production"></a>
+## Usato in produzione
+
+[**Tiny Blood**](https://tinyblood.com/) utilizza `blood-i18n` in produzione per alimentare uno studio di compressione immagini e una CLI senza archiviazione e incentrati sulla privacy in **15 lingue** e **180 route HTML localizzate renderizzate lato server**, gestendo negoziazione HTTP `Accept-Language`, risposte di errore API localizzate, dizionari client, plurali CLDR e formattazione di byte, numeri e valute da un'unica base di codice in puro Blood.
+
+---
+
+<a id="compatibility"></a>
+## Compatibilità e verifica
+
+- **Toolchain e target:** Compilato per Blood `0.0.25`; verificato su macOS nativo (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM e su target `wasm32-unknown-unknown` verificato meccanicamente a 0 importazioni (`./scripts/verify-wasm.sh`).
+- **Sicurezza e limiti DoS:** Applica limiti rigorosi a byte di input, profondità di annidamento, rami, dichiarazioni e chiavi di catalogo tramite aritmetica sicura contro l'overflow (`a > limit || b > limit - a`); consulta [SECURITY.md](../../SECURITY.md).
+- **Suite di verifica:**
+
+```sh
+./scripts/gate.sh                      # Harness, igiene, check, lint --dead, test, --release --guard, esempi, wasm32 a 0 importazioni
+blood test --fuzz 10s --tag fuzz       # Fuzzing VM guidato dalla copertura su 8 target fuzz
+blood test --asan --skip-tag fuzz      # Suite AddressSanitizer nativa
+blood bench --samples 5                # Microbenchmark statistici (-O3)
+```
+
+---
+
+<a id="license"></a>
+## Contributi e licenza
+
+I contributi sono benvenuti. Leggi [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md) e [CHANGELOG.md](../../CHANGELOG.md) prima di aprire una pull request.
+
+Rilasciato sotto [licenza MIT](../../LICENSE).
