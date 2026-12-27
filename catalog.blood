@@ -1,4 +1,5 @@
-/// Translation catalog with BCP 47 fallback resolution and `CatalogAudit` verification.
+/// Translation catalog with BCP 47 fallback resolution, structured `MessagePart`
+/// and XSS-safe `html.Html` formatting, and bounded nested-JSON loading (`std.json`).
 namespace i18n
 
 /// Multi-locale message catalog with automatic fallback chain resolution.
@@ -6,76 +7,6 @@ pub struct Catalog {
     priv base_locale: Locale
     priv bundles: Map<str, Map<str, str>>
     priv locale_order: Vec<Locale>
-}
-
-/// Classification of a catalog localization audit defect.
-@derive(Copy, Eq, Show)
-pub enum AuditIssueKind {
-    MissingKey
-    ExtraKey
-    EmptyValue
-    InvalidTemplate
-    PlaceholderMismatch
-    UntranslatedValue
-}
-
-/// A single defect reported by `CatalogAudit.verify`.
-@derive(Eq, Show)
-pub struct AuditIssue {
-    pub locale: str
-    pub key: str
-    pub kind: AuditIssueKind
-    pub detail: str
-}
-
-/// Controls optional strictness checks in `CatalogAudit.verify`.
-pub struct AuditOptions {
-    pub check_extra_keys: bool = true
-    pub check_untranslated: bool = false
-    pub allow_identical_keys: Vec<str> = []
-}
-
-/// Default audit options (checks missing keys, extra keys, empty strings, template syntax,
-/// and placeholder parity across locales).
-pub fn AuditOptions.default() -> AuditOptions {
-    AuditOptions {}
-}
-
-/// Aggregated result of auditing a `Catalog`.
-@derive(Eq, Show)
-pub struct AuditReport {
-    pub checked_locales: u64
-    pub base_keys: u64
-    pub issues: Vec<AuditIssue>
-}
-
-/// Returns `true` when zero issues were found.
-pub fn AuditReport.is_clean(r: AuditReport) -> bool {
-    r.issues.is_empty()
-}
-
-/// Formats a concise multi-line human-readable summary of all audit issues.
-pub fn AuditReport.summary(r: AuditReport) -> str {
-    let b = std.text.Builder.with_capacity(128u64)
-    b.push_str("CatalogAudit: ")
-    b.push_u64(r.checked_locales)
-    b.push_str(" locale(s), ")
-    b.push_u64(r.base_keys)
-    b.push_str(" base key(s), ")
-    b.push_u64(r.issues.len())
-    b.push_str(" issue(s)")
-    for iss in r.issues {
-        b.push_str("\n  [")
-        b.push_str(iss.locale)
-        b.push_str("] ")
-        b.push_str(iss.key)
-        b.push_str(": ")
-        b.push_show(iss.kind)
-        b.push_str(" (")
-        b.push_str(iss.detail)
-        b.push_str(")")
-    }
-    b.finish()
 }
 
 /// Creates a new empty `Catalog` with `base_locale` as the authoritative source locale.
@@ -87,6 +18,42 @@ pub fn Catalog.new(base_locale: Locale) -> Catalog {
     }
     ensure_locale_bucket(mut c, base_locale)
     c
+}
+
+/// Creates a new `Catalog` anchored at `base` and loads nested JSON translations for `locale`
+/// (flattening nested objects with `.` separators, e.g. `{"nav": {"home": "Home"}}` -> `"nav.home"`).
+pub fn Catalog.from_json(base: Locale, locale: Locale, json_str: str) -> Catalog fails { Error } {
+    let cat = Catalog.new(base)
+    cat.merge_json(locale, json_str)?
+    cat
+}
+
+/// Parses a bounded UTF-8 JSON object (`<= MAX_JSON_CATALOG_LEN` bytes, `<= MAX_JSON_CATALOG_DEPTH`
+/// nesting levels, `<= MAX_JSON_CATALOG_KEYS` flattened keys) using zero-DOM `std.json.Cursor`
+/// and atomically merges all flattened `(key, template)` entries into `locale`.
+pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () fails { Error } {
+    if json_str.len() > MAX_JSON_CATALOG_LEN {
+        fail Error.InputTooLong { len: json_str.len(), limit: MAX_JSON_CATALOG_LEN }
+    }
+    let raw: [u8] = json_str
+    let cur = std.json.Cursor.new(raw)
+    let root_kind = match (try cur.kind()) {
+        .Ok(k) => k
+        .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
+    }
+    if root_kind != .Object {
+        fail Error.InvalidJson { at: cur.offset(), detail: "expected top-level JSON object" }
+    }
+
+    let entries: Vec<(str, str)> = []
+    flatten_json_object(mut cur, "", 0u64, mut entries)?
+
+    if !cur.at_end() {
+        fail Error.InvalidJson { at: cur.offset(), detail: "unexpected trailing content after JSON object" }
+    }
+
+    c.add_locale(locale, entries.view_of())
+    ()
 }
 
 /// Returns the catalog's authoritative base locale.
@@ -154,6 +121,19 @@ pub fn Catalog.format(
     format_message(locale, tpl.to_owned(), args)?
 }
 
+/// Looks up and formats `key` into structured `MessagePart` segments (preserving MF2 inline markup).
+pub fn Catalog.format_parts(
+    c: Catalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> Vec<MessagePart> fails { Error } {
+    let .Some(tpl) = c.lookup(locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    format_message_parts(locale, tpl.to_owned(), args)?
+}
+
 /// Looks up and formats `key` into XSS-safe sealed `html.Html`.
 pub fn Catalog.format_html(
     c: Catalog,
@@ -172,186 +152,63 @@ pub fn Catalog.format_or_key(c: Catalog, locale: Locale, key: str, args: [ArgEnt
     (try c.format(locale, key, args)).ok() ?? key.clone()
 }
 
-/// Catalog integrity verifier for CI and test suites.
-pub struct CatalogAudit {
-    pub options: AuditOptions
-}
-
-/// Creates a `CatalogAudit` using `AuditOptions.default()`.
-pub fn CatalogAudit.default() -> CatalogAudit {
-    CatalogAudit { options: AuditOptions.default() }
-}
-
-/// Creates a `CatalogAudit` with explicit `AuditOptions`.
-pub fn CatalogAudit.new(options: AuditOptions) -> CatalogAudit {
-    CatalogAudit { options: options.clone() }
-}
-
-/// Audits every locale in `catalog` against its authoritative `base_locale` for:
-/// 100% key completeness, extra keys, empty/whitespace values, MF2 template syntax,
-/// placeholder parity across locales, and optional untranslated-string detection.
-pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport {
-    let options = audit.options
-    let issues: Vec<AuditIssue> = []
-    let base_tag = catalog.base_locale.to_bcp47()
-    let base_bundle = match catalog.bundles.get_view(base_tag) {
-        .Some(b) => b
-        .None => return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
+priv fn flatten_json_object(
+    mut cur: std.json.Cursor,
+    prefix: str,
+    depth: u64,
+    mut out: Vec<(str, str)>,
+) -> () fails { Error } {
+    if depth >= MAX_JSON_CATALOG_DEPTH {
+        fail Error.InvalidJson { at: cur.offset(), detail: "JSON catalog nesting depth exceeded" }
     }
+    loop {
+        let next = match (try cur.next_field()) {
+            .Ok(opt) => opt
+            .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
+        }
+        let .Some(field) = next else { break () }
+        let key_part = match (try field.key_str()) {
+            .Ok(k) => k
+            .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
+        }
+        if key_part.is_empty() {
+            fail Error.InvalidJson { at: field.value.offset(), detail: "JSON catalog key cannot be empty" }
+        }
+        let full_key = if prefix.is_empty() {
+            move key_part
+        } else {
+            let b = std.text.Builder.with_capacity(prefix.len() + 1u64 + key_part.len())
+            b.push_str(prefix)
+            b.push_byte(46u8) // '.'
+            b.push_str(key_part)
+            b.finish()
+        }
 
-    // Collect, sort deterministically, and validate base locale keys & placeholder sets first.
-    let base_keys_raw = base_bundle.keys_view()
-    let base_keys: Vec<str> = []
-    let rki = 0u64
-    while rki < base_keys_raw.len() {
-        base_keys.push(base_keys_raw[rki].clone())
-        rki = rki + 1u64
-    }
-    base_keys.sort()
-    let base_placeholders: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
-
-    let ki = 0u64
-    while ki < base_keys.len() {
-        let k = base_keys[ki]
-        if base_bundle.get_view(k) is .Some(v) {
-            let v_owned = v.to_owned()
-            if v_owned.trim().is_empty() {
-                issues.push(AuditIssue {
-                    locale: base_tag.clone()
-                    key: k.clone()
-                    kind: .EmptyValue
-                    detail: "base translation is empty"
-                })
+        let val_cur = field.value
+        let vkind = match (try val_cur.kind()) {
+            .Ok(k) => k
+            .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
+        }
+        match vkind {
+            .Str => {
+                if out.len() >= MAX_JSON_CATALOG_KEYS {
+                    fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog key limit exceeded" }
+                }
+                let val_str = match (try val_cur.as_str()) {
+                    .Ok(s) => s
+                    .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
+                }
+                out.push((move full_key, move val_str))
             }
-            match (try extract_placeholders(v_owned)) {
-                .Ok(ph) => base_placeholders.insert(k.clone(), move ph)
-                .Err(e) => issues.push(AuditIssue {
-                    locale: base_tag.clone()
-                    key: k.clone()
-                    kind: .InvalidTemplate
-                    detail: "$e"
-                })
+            .Object => {
+                flatten_json_object(mut val_cur, full_key, depth + 1u64, mut out)?
+            }
+            _ => {
+                fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog values must be strings or nested objects" }
             }
         }
-        ki = ki + 1u64
     }
-
-    // Audit every registered target locale against base_keys.
-    let li = 0u64
-    while li < catalog.locale_order.len() {
-        let loc = catalog.locale_order[li]
-        let tag = loc.to_bcp47()
-        if tag == base_tag {
-            li = li + 1u64
-            continue
-        }
-        if catalog.bundles.get_view(tag) is .Some(target) {
-            // Check every base key exists, is non-empty, valid syntax, and matches placeholders.
-            let bi = 0u64
-            while bi < base_keys.len() {
-                let k = base_keys[bi]
-                match target.get_view(k) {
-                    .None => issues.push(AuditIssue {
-                        locale: tag.clone()
-                        key: k.clone()
-                        kind: .MissingKey
-                        detail: "key present in base locale '$base_tag' is missing"
-                    })
-                    .Some(tv) => {
-                        let tv_owned = tv.to_owned()
-                        if tv_owned.trim().is_empty() {
-                            issues.push(AuditIssue {
-                                locale: tag.clone()
-                                key: k.clone()
-                                kind: .EmptyValue
-                                detail: "translation value is empty or whitespace"
-                            })
-                        }
-                        if options.check_untranslated && !options.allow_identical_keys.contains(k) {
-                            if base_bundle.get_view(k) is .Some(bv) {
-                                let bv_owned = bv.to_owned()
-                                if tv_owned == bv_owned && has_translatable_text(bv_owned) {
-                                    issues.push(AuditIssue {
-                                        locale: tag.clone()
-                                        key: k.clone()
-                                        kind: .UntranslatedValue
-                                        detail: "value is identical to base locale '$base_tag'"
-                                    })
-                                }
-                            }
-                        }
-                        match (try extract_placeholders(tv_owned)) {
-                            .Err(e) => issues.push(AuditIssue {
-                                locale: tag.clone()
-                                key: k.clone()
-                                kind: .InvalidTemplate
-                                detail: "$e"
-                            })
-                            .Ok(t_ph) => {
-                                if base_placeholders.get_view(k) is .Some(b_ph) {
-                                    if t_ph.view_of() != b_ph.view_of() {
-                                        let want = std.text.join(b_ph.clone(), ", ")
-                                        let got = std.text.join(t_ph, ", ")
-                                        issues.push(AuditIssue {
-                                            locale: tag.clone()
-                                            key: k.clone()
-                                            kind: .PlaceholderMismatch
-                                            detail: "expected placeholders [$want], found [$got]"
-                                        })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                bi = bi + 1u64
-            }
-
-            // Check for extra keys absent from base locale (sorted for deterministic reports).
-            if options.check_extra_keys {
-                let t_keys_raw = target.keys_view()
-                let t_keys: Vec<str> = []
-                let rti = 0u64
-                while rti < t_keys_raw.len() {
-                    t_keys.push(t_keys_raw[rti].clone())
-                    rti = rti + 1u64
-                }
-                t_keys.sort()
-                let ti = 0u64
-                while ti < t_keys.len() {
-                    let tk = t_keys[ti]
-                    if !base_bundle.contains(tk) {
-                        issues.push(AuditIssue {
-                            locale: tag.clone()
-                            key: tk.clone()
-                            kind: .ExtraKey
-                            detail: "key absent from base locale '$base_tag'"
-                        })
-                    }
-                    ti = ti + 1u64
-                }
-            }
-        }
-        li = li + 1u64
-    }
-
-    AuditReport {
-        checked_locales: catalog.locale_order.len()
-        base_keys: base_keys.len()
-        issues: move issues
-    }
-}
-
-/// Asserts that `audit.verify(catalog)` finds zero issues, failing
-/// with the formatted summary report otherwise.
-pub fn CatalogAudit.assert_clean(
-    audit: CatalogAudit,
-    catalog: Catalog,
-) needs { std.test.Asserts } {
-    let report = audit.verify(catalog)
-    if !report.is_clean() {
-        std.test.fail_msg(report.summary())
-    }
+    ()
 }
 
 priv fn ensure_locale_bucket(mut c: Catalog, locale: Locale) {
@@ -421,46 +278,4 @@ priv fn build_lookup_tags(locale: Locale, base_locale: Locale) -> Vec<str> {
         push_compatible_tag(mut tags, step, base_script)
     }
     tags
-}
-
-/// Returns `true` when `tpl` contains translatable prose (any letter or non-ASCII word
-/// outside simple `{name}` placeholders, or any plural/select branching expression).
-priv fn has_translatable_text(tpl: str) -> bool {
-    let raw: [u8] = tpl
-    let i = 0u64
-    let n = raw.len()
-    while i < n {
-        let b = raw[i]
-        if b == 92u8 {
-            // Backslash escapes (`\{`, `\}`, `\\`, `\#`) emit literal punctuation bytes;
-            // consume both bytes so `\{word\}` is scanned as literal prose and `\\{name}`
-            // still recognizes `{name}` as a placeholder.
-            if i + 1u64 < n {
-                let next = raw[i + 1u64]
-                if next == 123u8 || next == 125u8 || next == 92u8 || next == 35u8 {
-                    i = i + 2u64
-                    continue
-                }
-            }
-            i = i + 1u64
-        } else if b == 123u8 {
-            if i + 1u64 < n && raw[i + 1u64] == 123u8 {
-                i = i + 2u64
-                continue
-            }
-            // Scan to matching '}'; if ',' is seen this is a plural/select block with copy.
-            let j = i + 1u64
-            while j < n && raw[j] != 125u8 {
-                if raw[j] == 44u8 { return true }
-                j = j + 1u64
-            }
-            i = if j < n { j + 1u64 } else { n }
-        } else {
-            if is_ascii_alpha(b) || b >= 128u8 {
-                return true
-            }
-            i = i + 1u64
-        }
-    }
-    false
 }
