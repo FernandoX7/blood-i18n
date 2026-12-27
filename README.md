@@ -28,7 +28,7 @@ Then run `blood pkg lock`. Because `i18n` declares `caps: []`, it requires no ca
 
 ### 1. BCP 47 / RFC 5646 Locale Tags (`locale.blood`)
 
-Strict parser, case normalizer (`ll-Ssss-RR`), legacy alias resolver (`iw` -> `he`, `in` -> `id`, `zh-CN` -> `zh-Hans-CN`, `zh-SG` -> `zh-Hans-SG`, `pt_BR` -> `pt-BR`), CLDR likely subtags (`add_likely_subtags` / `minimize`), Open Graph locales, URL slugs, fallback chains, and POSIX locale detection:
+Strict parser, case normalizer (`ll-Ssss-RR`), legacy alias resolver (`iw` -> `he`, `in` -> `id`, `zh-CN` -> `zh-Hans-CN`, `zh-SG` -> `zh-Hans-SG`, `pt_BR` -> `pt-BR`), CLDR likely subtags (`add_likely_subtags` / `minimize`), Open Graph locales, URL slugs, fallback chains, and POSIX locale detection (`parse_posix_locale`, `detect_locale_from_vars`, `detect_env_locale` in `i18n.blood`):
 
 ```blood
 let loc = i18n.Locale.parse("pt_br")?
@@ -39,6 +39,10 @@ assert loc.to_url_slug() == "pt-br"
 let zh = i18n.Locale.parse("zh-CN")?
 assert zh.to_bcp47() == "zh-Hans-CN"
 assert zh.fallback_chain().len() == 3u64 // [zh-Hans-CN, zh-Hans, zh]
+
+// POSIX locale parsing & POSIX.1 precedence (LC_ALL -> LC_MESSAGES -> LANG):
+assert i18n.parse_posix_locale("de_DE.UTF-8")?.to_bcp47() == "de-DE"
+assert i18n.detect_locale_from_vars(.Some("C"), .None, .Some("ja_JP.UTF-8")).is_none()
 
 // Optional OS environment detection (requires `std.sys.Env` only at caller):
 // let env_loc = i18n.detect_env_locale(std.sys.Env.snapshot())
@@ -90,7 +94,7 @@ assert i18n.format_currency_minor(i18n.Locale.parse("hi-IN")?, 12345600i64, .INR
 
 ### 6. Units, Civil Date/Time, Relative Time & Lists (`units.blood`, `datetime.blood`, `list.blood`)
 
-- Byte sizes (`B`, `KB`/`ko`/`КБ`, `MB`/`Mo`/`МБ`, `GB`, `TB`, plus binary `KiB`..`TiB`), `MP`, `px`, dimensions, `ms`, `dB`, `MP/s` with `\u{00A0}` non-breaking glue.
+- Byte sizes (`format_bytes`, `format_bytes_with`, `format_bytes_auto` for `.Decimal` SI `B`, `KB`/`ko`/`КБ`, `MB`/`Mo`/`МБ`, `GB`, `TB` and `.Binary` IEC `KiB`..`TiB`), `format_megapixels`, `format_pixels`, `format_dimensions`, `format_milliseconds`, `format_decibels`, and `format_mp_per_sec` with `\u{00A0}` non-breaking glue.
 - Proleptic Gregorian dates and times directly over `std.time.Date`, `std.time.TimeOfDay`, `std.time.DateTime`, and `std.time.Weekday` (`Short`/`Medium`/`Long`/`Full`, MDY/DMY/YMD, 12h/24h, CLDR-pluralized relative time).
 - CLDR `Conjunction`, `Disjunction`, and `Unit` list formatting.
 
