@@ -111,6 +111,26 @@ pub fn Translator.date(tr: Translator, d: std.time.Date, style: DateStyle) -> st
     format_date(tr.loc, d, style)
 }
 
+/// Formats a civil `std.time.TimeOfDay` according to `style` and `cycle`.
+pub fn Translator.time(
+    tr: Translator,
+    t: std.time.TimeOfDay,
+    style: TimeStyle,
+    cycle: ClockCycle,
+) -> str {
+    format_time(tr.loc, t, style, cycle)
+}
+
+/// Formats a civil `std.time.DateTime` according to `date_style` and `time_style`.
+pub fn Translator.datetime(
+    tr: Translator,
+    dt: std.time.DateTime,
+    date_style: DateStyle,
+    time_style: TimeStyle,
+) -> str {
+    format_datetime(tr.loc, dt, date_style, time_style)
+}
+
 /// Formats a relative offset in `unit` with `style` (`Always` vs `Auto`).
 pub fn Translator.relative(tr: Translator, delta: i64, unit: RelativeUnit, style: RelativeStyle) -> str {
     format_relative_time_with(tr.loc, delta, unit, style)
@@ -119,6 +139,11 @@ pub fn Translator.relative(tr: Translator, delta: i64, unit: RelativeUnit, style
 /// Formats `items` as a CLDR list (`Conjunction`, `Disjunction`, or `Unit`).
 pub fn Translator.list(tr: Translator, items: [str], kind: ListType) -> str {
     format_list(tr.loc, items, kind)
+}
+
+/// Returns the native endonym of this translator's bound locale (e.g. `"Deutsch (Deutschland)"`).
+pub fn Translator.endonym(tr: Translator) -> str {
+    endonym(tr.loc)
 }
 
 /// Returns the localized display name of `target` expressed in this translator's locale.

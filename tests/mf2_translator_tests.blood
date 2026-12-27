@@ -255,7 +255,12 @@ test "scoped Translator handle formats messages, parts, HTML, numbers, currency,
     assert tr.currency(val, .EUR, CurrencyOptions.default()) == "1.234,56\u{00A0}€"
     assert tr.currency_minor(1999i64, .EUR, CurrencyOptions.default()) == "19,99\u{00A0}€"
     assert tr.bytes(2_500_000u64) == "2,5\u{00A0}MB"
-    assert tr.date(std.time.date(2026i32, 12u8, 26u8)?, .Long) == "26. Dezember 2026"
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    let tod = std.time.TimeOfDay { hour: 14u8, minute: 5u8, second: 0u8, nano: 0u32 }
+    assert tr.date(d, .Long) == "26. Dezember 2026"
+    assert tr.time(tod, .Short, .Auto) == "14:05"
+    assert tr.datetime(std.time.DateTime { date: d, time: tod }, .Short, .Short) == "26.12.2026, 14:05"
+    assert tr.endonym() == "Deutsch (Deutschland)"
     assert tr.relative(-1i64, .Day, .Auto) == "gestern"
     assert tr.relative(-2i64, .Week, .Always) == "vor 2 Wochen"
     assert tr.list(["PNG", "JPEG", "WebP"], .Conjunction) == "PNG, JPEG und WebP"
@@ -440,4 +445,55 @@ test "MF2 & ICU1 edge cases: missing args, fraction-aware plurals, .local chains
     c_untr.add_locale(en, [("p", "{price, currency, USD}"), ("b", "{size, bytes}")])
     c_untr.add_locale(de, [("p", "{price, currency, USD}"), ("b", "{size, bytes}")])
     CatalogAudit.new(AuditOptions { check_untranslated: true, ..AuditOptions.default() }).assert_clean(c_untr)
+}
+
+test "MF2 strict lowercase plural keys, compact and percent ratio operands, and numeric audit parity" {
+    let en = Locale.parse("en-US")?
+    let fr = Locale.parse("fr-FR")?
+    let es = Locale.parse("es-ES")?
+    let it = Locale.parse("it-IT")?
+    let pt_br = Locale.parse("pt-BR")?
+    let pl = Locale.parse("pl")?
+
+    // LDML Part 9: plural category keys are strictly lowercase; uppercase ONE/Few never match.
+    assert format_mf2(en, r#".input {$n :number} .match $n ONE {{upper}} * {{fallback}}"#, [arg_i64("n", 1i64)])? == "fallback"
+    assert format_mf2(pl, r#".input {$n :number} .match $n Few {{upper}} * {{fallback}}"#, [arg_i64("n", 2i64)])? == "fallback"
+    let audit_pl = CatalogAudit.new(AuditOptions { check_plural_branches: true, ..AuditOptions.default() })
+    let c_upper = Catalog.new(en)
+    c_upper.add_locale(en, [("u", r#".input {$n :number} .match $n ONE {{1}} * {{n}}"#)])
+    assert !audit_pl.verify(c_upper).is_clean()
+
+    // Audit numeric selector classification matches runtime (:percent flagged unless select=exact).
+    let c_pct = Catalog.new(en)
+    c_pct.add_locale(en, [("p", r#".input {$r :percent input=ratio} .match $r one {{1%}} * {{{$r}}}"#)])
+    c_pct.add_locale(pl, [("p", r#".input {$r :percent input=ratio} .match $r 0 {{0%}} * {{{$r}}}"#)])
+    assert !audit_pl.verify(c_pct).is_clean()
+
+    // :compact and :number style=compact compute exact compact (scaled, c) operands with tier promotion.
+    let fr_compact = r#".input {$n :compact} .match $n 1 {{exact-one}} one {{{$n} fichier}} many {{{$n} de fichiers}} * {{{$n} fichiers}}"#
+    assert format_mf2(fr, fr_compact, [arg_i64("n", 1_200_000i64)])? == "1,2\u{00A0}M de fichiers"
+    assert format_mf2(fr, fr_compact, [arg_i64("n", 1_000_000i64)])? == "1\u{00A0}M de fichiers"
+    assert format_mf2(fr, fr_compact, [arg_i64("n", 999_960i64)])? == "1\u{00A0}M de fichiers"
+    assert format_mf2(fr, fr_compact, [arg_i64("n", 1_000i64)])? == "1\u{00A0}k fichiers"
+    assert format_mf2(fr, fr_compact, [arg_i64("n", 1i64)])? == "exact-one"
+
+    let style_compact = r#".input {$n :number style=compact} .match $n one {{one: {$n}}} many {{many: {$n}}} * {{other: {$n}}}"#
+    assert format_mf2(es, style_compact, [arg_i64("n", 1_200_000i64)])? == "many: 1,2\u{00A0}M"
+    assert format_mf2(it, style_compact, [arg_i64("n", 1_200_000i64)])? == "many: 1,2\u{00A0}Mln"
+    assert format_mf2(it, style_compact, [arg_decimal("n", decimal.Decimal.parse("999999.96")?)])? == "many: 1\u{00A0}Mln"
+    assert format_mf2(pt_br, style_compact, [arg_i64("n", 1_200_000i64)])? == "many: 1,2\u{00A0}mi"
+    assert format_mf2(en, style_compact, [arg_decimal("n", decimal.Decimal.parse("1.00")?)])? == "one: 1"
+    assert format_mf2(en, style_compact, [arg_i64("n", 1_000i64)])? == "other: 1K"
+
+    // :percent input=ratio scales by 100 before exact key and CLDR plural operand extraction.
+    let pct_tpl = r#".input {$r :percent input=ratio} .match $r one {{{$r} point}} * {{{$r} points}}"#
+    assert format_mf2(en, pct_tpl, [arg_decimal("r", decimal.Decimal.parse("0.01")?)])? == "1% point"
+    assert format_mf2(en, pct_tpl, [arg_decimal("r", decimal.Decimal.parse("0.010")?)])? == "1.0% points"
+    assert format_mf2(en, pct_tpl, [arg_decimal("r", decimal.Decimal.parse("0.02")?)])? == "2% points"
+    assert format_mf2(en, r#".input {$r :percent input=ratio maxFractionDigits=0} .match $r 1 {{exact-1}} * {{other}}"#, [arg_decimal("r", decimal.Decimal.parse("0.0099")?)])? == "exact-1"
+    assert format_mf2(en, r#".input {$r :percent input=ratio minFractionDigits=2} .match $r one {{{$r} pt}} * {{{$r} pts}}"#, [arg_decimal("r", decimal.Decimal.parse("0.01")?)])? == "1.00% pts"
+    let pl_pct = r#".input {$r :percent input=ratio} .match $r one {{one}} few {{few}} many {{many}} * {{other}}"#
+    assert format_mf2(pl, pl_pct, [arg_decimal("r", decimal.Decimal.parse("0.01")?)])? == "one"
+    assert format_mf2(pl, pl_pct, [arg_decimal("r", decimal.Decimal.parse("0.02")?)])? == "few"
+    assert format_mf2(pl, pl_pct, [arg_decimal("r", decimal.Decimal.parse("0.05")?)])? == "many"
 }

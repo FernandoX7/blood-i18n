@@ -111,7 +111,7 @@ priv fn extract_mf2_plural_specs(template: str) -> Vec<PluralSpec> fails { Error
                     let present: Vec<PluralCategory> = [.Other]
                     for u in msg.variants {
                         if variant_covers_context(v, u, si) && !is_catchall_key(u.keys[si], u.key_quoted[si]) {
-                            if PluralCategory.parse(u.keys[si]) is .Some(cat) {
+                            if parse_plural_category_exact(u.keys[si]) is .Some(cat) {
                                 if !present.contains(cat) { present.push(cat) }
                             }
                         }
@@ -171,11 +171,7 @@ priv fn classify_mf2_selector_decl(
                 let opts = decls[i].expr.options.view_of()
                 if has_static_option_eq(opts, "select", "exact") { return (false, false) }
                 let ord = f == .Some("ordinal") || has_static_option_eq(opts, "select", "ordinal")
-                let num = match f {
-                    .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") => true
-                    _ => false
-                }
-                if num { return (true, ord) }
+                if is_numeric_mf2_selector_func(f) { return (true, ord) }
                 if f == .Some("string") { return (false, false) }
                 return (false, false)
             }
@@ -282,6 +278,21 @@ priv fn ranks_greater(a: [u8], b: [u8]) -> bool {
     false
 }
 
+priv fn parse_plural_category_exact(s: str) -> Option<PluralCategory> {
+    match s {
+        "zero" => .Some(.Zero), "one" => .Some(.One), "two" => .Some(.Two)
+        "few" => .Some(.Few), "many" => .Some(.Many), "other" => .Some(.Other)
+        _ => .None
+    }
+}
+
+priv fn is_numeric_mf2_selector_func(func: Option<str>) -> bool {
+    match func {
+        .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") | .Some("percent") | .Some("currency") | .Some("bytes") => true
+        _ => false
+    }
+}
+
 priv fn score_selector_key(
     locale: Locale,
     sel_name: str,
@@ -306,20 +317,16 @@ priv fn score_selector_key(
         .None => []
     }
     let is_ord = sel_func == .Some("ordinal") || has_option_eq(sel_opts.view_of(), "select", "ordinal", env, args)
-    let is_num = match sel_func {
-        .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") | .Some("percent") | .Some("currency") | .Some("bytes") => true
-        .Some("string") => false
-        _ => is_numeric_arg(raw_arg)
-    }
+    let is_num = if is_numeric_mf2_selector_func(sel_func) { true } else if sel_func == .Some("string") { false } else { is_numeric_arg(raw_arg) }
 
     if is_num {
-        let .Some((dec, op)) = selector_decimal_and_operands(raw_arg, sel_func, sel_opts.view_of(), env, args) else {
+        let .Some((dec, op)) = selector_decimal_and_operands(locale, raw_arg, sel_func, sel_opts.view_of(), env, args) else {
             return 0u8
         }
         let key_dec: Option<decimal.Decimal> = try decimal.Decimal.parse(key)
         if key_dec == .Some(dec) { return 3u8 }
         if !has_option_eq(sel_opts.view_of(), "select", "exact", env, args) {
-            if PluralCategory.parse(key) is .Some(want_cat) {
+            if parse_plural_category_exact(key) is .Some(want_cat) {
                 let got_cat = if is_ord { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
                 if got_cat == want_cat { return 2u8 }
             }

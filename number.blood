@@ -154,13 +154,28 @@ pub fn format_compact(locale: Locale, value: i64) -> str {
     format_compact_decimal(locale, decimal.Decimal.from_i64(value))
 }
 
-/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
-/// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
-pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
+priv struct CompactResolved {
+    scaled: decimal.Decimal
+    exact: decimal.Decimal
+    max_dp: u8
+    exp_c: u32
+    suffix: str
+}
+
+priv fn divisor_exp10(divisor: u64) -> u32 {
+    let e = 0u32
+    let d = divisor
+    while d >= 10u64 {
+        d = d / 10u64
+        e = e + 1u32
+    }
+    e
+}
+
+priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> CompactResolved {
     let tiers = compact_tiers(locale)
     let neg = value.is_negative()
     let mag = value.abs()
-    let syms = number_symbols(locale)
 
     // Find highest tier where mag >= tier.divisor (tiers are ordered descending).
     let chosen_idx: Option<u64> = .None
@@ -188,7 +203,13 @@ pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
     }
 
     let .Some(mut_idx) = chosen_idx else {
-        return format_decimal(locale, value, NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 1u8, use_grouping: true, rounding: .HalfEven })
+        let rounded = if value.scale() > 1u8 {
+            (try value.round_dp_with(1u8, .HalfEven)).ok() ?? value
+        } else {
+            value
+        }
+        let norm = rounded.normalize()
+        return CompactResolved { scaled: norm, exact: norm, max_dp: 1u8, exp_c: 0u32, suffix: "" }
     }
 
     // Single-pass rounding + promotion loop: choose 1 dp below 100, 0 dp at 100+,
@@ -215,10 +236,27 @@ pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
     }
 
     let signed_scaled = if neg && !scaled.is_zero() { scaled.neg() } else { scaled }
-    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
+    let norm_scaled = signed_scaled.normalize()
+    let divisor = tiers[tier_idx].divisor
+    let exact = (try norm_scaled.checked_mul(decimal.Decimal.from_u64(divisor))).ok() ?? value
+    CompactResolved {
+        scaled: norm_scaled
+        exact
+        max_dp: chosen_dp
+        exp_c: divisor_exp10(divisor)
+        suffix: tiers[tier_idx].suffix.clone()
+    }
+}
+
+/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
+/// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
+pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
+    let syms = number_symbols(locale)
+    let c = resolve_compact_decimal(locale, value)
+    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: c.max_dp, use_grouping: true, rounding: .HalfEven }
     let out = std.bytes.Bytes.with_capacity(40u64)
-    format_decimal_with_symbols_into(signed_scaled, opts, syms, mut out)
-    out.push_str(tiers[tier_idx].suffix)
+    format_decimal_with_symbols_into(c.scaled, opts, syms, mut out)
+    out.push_str(c.suffix)
     (try out.into_str()).ok() ?? ""
 }
 

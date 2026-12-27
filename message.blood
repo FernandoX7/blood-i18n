@@ -36,12 +36,11 @@ pub fn arg_decimal(name: str, value: decimal.Decimal) -> ArgEntry { ArgEntry { n
 /// Auto-dispatches to Unicode MessageFormat 2.0 when `template` uses `.input`, `.local`,
 /// `.match`, `{$var}`, or `{#tag}`; otherwise evaluates ICU1 `{name}`, typed inline
 /// formatters (`{price, currency, USD}`, `{pct, number, percent}`, `{size, bytes}`),
-/// `plural`, `selectordinal`, `select`, and `{{`/`}}`/`\{`/`\}` escapes.
+/// `plural`, `selectordinal`, `select`, and `{{`/`}}`/`\{`/`\}` escapes (use `\{` and
+/// `\}` for unpaired literal braces inside ICU1 plural/select branch bodies).
 pub fn format_message(locale: Locale, template: str, args: [ArgEntry]) -> str fails { Error } {
     check_template_len(template)?
-    if is_mf2_template(template) {
-        return format_mf2(locale, template, args)?
-    }
+    if is_mf2_template(template) { return format_mf2(locale, template, args)? }
     let out = std.bytes.Bytes.with_capacity(template.len() + 32u64)
     let raw: [u8] = template
     let names: Vec<str> = []

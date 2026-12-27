@@ -1,4 +1,4 @@
-/// Unit tests for MF2-inspired message formatting, XSS-safe HTML rendering, and CatalogAudit.
+/// Unit tests for ICU1 message formatting, XSS-safe HTML rendering, Catalog, and CatalogAudit.
 namespace i18n
 
 test "format_message supports named placeholders, escapes, plural, selectordinal, and select" {
@@ -279,4 +279,28 @@ test "CatalogAudit check_untranslated recognizes backslash-escaped literal brace
     assert report.issues[2u64].key == "esc_word" && report.issues[2u64].kind == .UntranslatedValue
     assert !summary.contains("] esc_slash_ph:")
     assert !summary.contains("] esc_digits:")
+}
+
+test "ICU1 plural and select branch bodies require backslash escapes for unpaired literal braces" {
+    let en = Locale.parse("en-US")?
+    let p_tpl = "{n, plural, one {open \\{ #} other {close \\} #}}"
+    assert format_message(en, p_tpl, [arg_i64("n", 1i64)])? == "open { 1"
+    assert format_message(en, p_tpl, [arg_i64("n", 3i64)])? == "close } 3"
+    assert format_message_html_str(en, p_tpl, [arg_i64("n", 1i64)])? == "open { 1"
+    assert extract_placeholders(p_tpl)? == ["n"]
+
+    let s_tpl = "{kind, select, open {prefix \\{ {v}} close {{v} \\} suffix} pair {{{ok}}} other {plain}}"
+    assert format_message(en, s_tpl, [arg_str("kind", "open"), arg_str("v", "x")])? == "prefix { x"
+    assert format_message(en, s_tpl, [arg_str("kind", "close"), arg_str("v", "x")])? == "x } suffix"
+    assert format_message(en, s_tpl, [arg_str("kind", "pair"), arg_str("v", "x")])? == "{ok}"
+    assert extract_placeholders(s_tpl)? == ["kind", "v"]
+
+    let o_tpl = "{rank, selectordinal, one {#st \\{} other {#th \\}}}"
+    assert format_message(en, o_tpl, [arg_i64("rank", 1i64)])? == "1st {"
+    assert format_message(en, o_tpl, [arg_i64("rank", 4i64)])? == "4th }"
+
+    // Unpaired double-braces inside branch bodies break brace balancing and are rejected; use \{ / \}.
+    assert (try validate_template("{n, plural, one {open {{} other {#}}")).is_err()
+    assert (try validate_template("{n, plural, one {close }}} other {#}}")).is_err()
+    assert (try validate_template("{k, select, a {x {{} other {y}}")).is_err()
 }
