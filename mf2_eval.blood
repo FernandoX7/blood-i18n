@@ -95,6 +95,8 @@ priv fn validate_and_extract_mf2(template: str) -> Vec<str> fails { Error } {
 }
 
 /// Extracts plural branch coverage specs from an MF2 `.match` message for `CatalogAudit`.
+/// Multi-selector aware: checks every catch-all context `(..., *, ...)` so shadowed
+/// fallback branches (e.g. `female *` shadowing `* few` / `* many`) are flagged accurately.
 priv fn extract_mf2_plural_specs(template: str) -> Vec<PluralSpec> fails { Error } {
     let msg = parse_mf2_message(template)?
     let specs: Vec<PluralSpec> = []
@@ -104,25 +106,42 @@ priv fn extract_mf2_plural_specs(template: str) -> Vec<PluralSpec> fails { Error
         let sel_name = msg.selectors[si]
         let (is_plural, is_ordinal) = classify_mf2_selector_decl(sel_name, msg.decls.view_of(), msg.variants.view_of(), si)
         if is_plural {
-            let present: Vec<PluralCategory> = []
             for v in msg.variants {
-                if si < v.keys.len() {
-                    let k = v.keys[si]
-                    let q = v.key_quoted[si]
-                    if !q && k == "*" {
-                        if !present.contains(.Other) { present.push(.Other) }
-                    } else if !q {
-                        if PluralCategory.parse(k) is .Some(cat) {
-                            if !present.contains(cat) { present.push(cat) }
+                if si < v.keys.len() && is_catchall_key(v.keys[si], v.key_quoted[si]) {
+                    let present: Vec<PluralCategory> = [.Other]
+                    for u in msg.variants {
+                        if variant_covers_context(v, u, si) && !is_catchall_key(u.keys[si], u.key_quoted[si]) {
+                            if PluralCategory.parse(u.keys[si]) is .Some(cat) {
+                                if !present.contains(cat) { present.push(cat) }
+                            }
                         }
                     }
+                    specs.push(PluralSpec { var_name: sel_name.clone(), ordinal: is_ordinal, present: move present })
                 }
             }
-            specs.push(PluralSpec { var_name: sel_name.clone(), ordinal: is_ordinal, present: move present })
         }
         si = si + 1u64
     }
     specs
+}
+
+priv fn variant_covers_context(base: Mf2Variant, cand: Mf2Variant, sel_idx: u64) -> bool {
+    if base.keys.len() != cand.keys.len() { return false }
+    let j = 0u64
+    while j < base.keys.len() {
+        if j != sel_idx {
+            let b_star = is_catchall_key(base.keys[j], base.key_quoted[j])
+            let c_star = is_catchall_key(cand.keys[j], cand.key_quoted[j])
+            let exact_same = cand.keys[j] == base.keys[j] && c_star == b_star
+            if j < sel_idx {
+                if !exact_same { return false }
+            } else {
+                if !c_star && !exact_same { return false }
+            }
+        }
+        j = j + 1u64
+    }
+    true
 }
 
 priv fn classify_mf2_selector_decl(
@@ -131,22 +150,42 @@ priv fn classify_mf2_selector_decl(
     variants: [Mf2Variant],
     sel_idx: u64,
 ) -> (bool, bool) {
-    let i = 0u64
-    while i < decls.len() {
-        if decls[i].name == sel_name {
-            let f = decls[i].expr.func
-            let ord = f == .Some("ordinal") || has_option_eq(decls[i].expr.options.view_of(), "select", "ordinal")
-            let num = match f {
-                .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") => true
-                _ => false
+    let cur_name = sel_name.clone()
+    let hops = 0u64
+    while hops < MAX_MF2_DECLS {
+        let found = false
+        let i = 0u64
+        while i < decls.len() {
+            if decls[i].name == cur_name {
+                found = true
+                let f = decls[i].expr.func
+                if f.is_none() {
+                    if decls[i].expr.operand is .Var(next_var) {
+                        if next_var != cur_name {
+                            cur_name = next_var.clone()
+                            break
+                        }
+                    }
+                    return (false, false)
+                }
+                let opts = decls[i].expr.options.view_of()
+                if has_static_option_eq(opts, "select", "exact") { return (false, false) }
+                let ord = f == .Some("ordinal") || has_static_option_eq(opts, "select", "ordinal")
+                let num = match f {
+                    .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") => true
+                    _ => false
+                }
+                if num { return (true, ord) }
+                if f == .Some("string") { return (false, false) }
+                return (false, false)
             }
-            if num { return (true, ord) }
-            if f == .Some("string") { return (false, false) }
+            i = i + 1u64
         }
-        i = i + 1u64
+        if !found { break }
+        hops = hops + 1u64
     }
     for v in variants {
-        if sel_idx < v.keys.len() && !v.key_quoted[sel_idx] {
+        if sel_idx < v.keys.len() && !is_catchall_key(v.keys[sel_idx], v.key_quoted[sel_idx]) {
             match v.keys[sel_idx] {
                 "zero" | "one" | "two" | "few" | "many" => return (true, false)
                 _ => ()
@@ -170,13 +209,23 @@ priv fn eval_mf2_decls(locale: Locale, decls: [Mf2Decl], args: [ArgEntry]) -> Ve
     for d in decls {
         let raw_arg = resolve_expr_raw_arg(d.expr.operand, env.view_of(), args)
         let formatted = format_mf2_expr(locale, d.expr, env.view_of(), args)
+        let eff_func = d.expr.func.clone()
+        let eff_opts = d.expr.options.clone()
+        if eff_func.is_none() {
+            if d.expr.operand is .Var(vn) {
+                if lookup_binding(vn, env.view_of()) is .Some(prev) {
+                    eff_func = prev.func.clone()
+                    eff_opts = prev.options.clone()
+                }
+            }
+        }
         env.push(Mf2Binding {
             name: d.name.clone()
             is_local: d.is_local
             raw_arg: move raw_arg
             formatted: move formatted
-            func: d.expr.func.clone()
-            options: d.expr.options.clone()
+            func: move eff_func
+            options: move eff_opts
         })
     }
     env
@@ -241,33 +290,35 @@ priv fn score_selector_key(
     env: [Mf2Binding],
     args: [ArgEntry],
 ) -> u8 {
-    if !quoted && key == "*" { return 1u8 }
+    if is_catchall_key(key, quoted) { return 1u8 }
     let binding = lookup_binding(sel_name, env)
     let raw_arg = match binding {
         .Some(b) => b.raw_arg.clone()
         .None => lookup_arg(sel_name, args)
     }
-    let (is_num, is_ord) = match binding {
-        .Some(b) => {
-            let ord = b.func == .Some("ordinal") || has_option_eq(b.options.view_of(), "select", "ordinal")
-            let num = match b.func {
-                .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") | .Some("percent") | .Some("currency") | .Some("bytes") => true
-                .Some("string") => false
-                _ => is_numeric_arg(raw_arg)
-            }
-            (num, ord)
-        }
-        .None => (is_numeric_arg(raw_arg), false)
+    let sel_func: Option<str> = match binding {
+        .Some(b) => b.func.clone()
+        .None => .None
+    }
+    let sel_opts: Vec<Mf2Option> = match binding {
+        .Some(b) => b.options.clone()
+        .None => []
+    }
+    let is_ord = sel_func == .Some("ordinal") || has_option_eq(sel_opts.view_of(), "select", "ordinal", env, args)
+    let is_num = match sel_func {
+        .Some("number") | .Some("integer") | .Some("decimal") | .Some("ordinal") | .Some("compact") | .Some("percent") | .Some("currency") | .Some("bytes") => true
+        .Some("string") => false
+        _ => is_numeric_arg(raw_arg)
     }
 
     if is_num {
-        if arg_to_decimal(raw_arg) is .Some(d) {
-            let key_dec: Option<decimal.Decimal> = try decimal.Decimal.parse(key)
-            if key_dec == .Some(d) { return 3u8 }
+        let .Some((dec, op)) = selector_decimal_and_operands(raw_arg, sel_func, sel_opts.view_of(), env, args) else {
+            return 0u8
         }
-        if !quoted {
+        let key_dec: Option<decimal.Decimal> = try decimal.Decimal.parse(key)
+        if key_dec == .Some(dec) { return 3u8 }
+        if !has_option_eq(sel_opts.view_of(), "select", "exact", env, args) {
             if PluralCategory.parse(key) is .Some(want_cat) {
-                let op = arg_to_operands(raw_arg)
                 let got_cat = if is_ord { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
                 if got_cat == want_cat { return 2u8 }
             }
@@ -383,8 +434,10 @@ priv fn parse_mf2_open_markup(
         fail Error.InvalidTemplate { at: hash_pos, detail: "expected markup tag name after '#'" }
     }
     let name = src[ns..i].clone()
+    let prev_end = i
     let pos = skip_ws(raw, i, limit)
     let attrs: Vec<TagAttr> = []
+    let seen_names: Vec<str> = []
     let standalone = false
 
     while pos < limit && raw[pos] != 125u8 {
@@ -393,15 +446,23 @@ priv fn parse_mf2_open_markup(
             pos = skip_ws(raw, pos + 1u64, limit)
             break
         }
-        if attrs.len() >= 16u64 {
+        if pos == prev_end {
+            fail Error.InvalidTemplate { at: pos, detail: "expected whitespace before markup attribute" }
+        }
+        if seen_names.len() >= 16u64 {
             fail Error.InvalidTemplate { at: pos, detail: "too many attributes on markup tag" }
         }
         let (opt, after_opt) = parse_mf2_option(src, raw, pos, limit)?
+        if seen_names.contains(opt.name) {
+            fail Error.InvalidTemplate { at: pos, detail: "duplicate markup attribute name" }
+        }
+        seen_names.push(opt.name.clone())
         if opt.is_var { names.push(opt.value.clone()) }
         if emit {
             let resolved = resolve_option_str(opt, env, args)
             attrs.push(TagAttr { name: move opt.name, value: move resolved })
         }
+        prev_end = after_opt
         pos = skip_ws(raw, after_opt, limit)
     }
 

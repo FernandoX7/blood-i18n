@@ -389,7 +389,7 @@ priv fn select_branch(
     let found = lookup_arg(var_name, args)
     if is_plural || is_ordinal {
         let exact_dec = arg_to_decimal(found)
-        let op = arg_to_operands(found)
+        let .Some(op) = arg_to_operands_opt(found) else { return other_idx }
         if exact_dec is .Some(d) {
             let j = 0u64
             while j < branches.len() {

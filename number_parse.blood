@@ -200,7 +200,7 @@ priv fn match_group_sep_at(
 ) -> u64 {
     if ws_group {
         if raw[pos] == 32u8 { return 1u64 }
-        if pos + 1u64 < end && raw[pos] == 0xC2u8 && raw[pos + 1u8.to_u64()] == 0xA0u8 { return 2u64 }
+        if pos + 1u64 < end && raw[pos] == 0xC2u8 && raw[pos + 1u64] == 0xA0u8 { return 2u64 }
         if pos + 2u64 < end && raw[pos] == 0xE2u8 && raw[pos + 1u64] == 0x80u8 && raw[pos + 2u64] == 0xAFu8 { return 3u64 }
         return 0u64
     }

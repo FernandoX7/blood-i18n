@@ -135,50 +135,103 @@ priv fn emit_safe_open_tag(html_tag: str, attrs: [TagAttr], mut out: std.bytes.B
     out.push_byte(60u8) // '<'
     out.push_str(html_tag)
     let is_anchor = html_tag == "a"
-    let has_blank_target = false
-    let has_rel = false
+    let href_val: Option<str> = .None
+    let target_val: Option<str> = .None
+    let rel_val: Option<str> = .None
+    let class_val: Option<str> = .None
+    let title_val: Option<str> = .None
+    let lang_val: Option<str> = .None
+    let dir_val: Option<str> = .None
+
     let i = 0u64
     while i < attrs.len() {
         let aname = std.text.ascii_lower_str(attrs[i].name)
         let aval = attrs[i].value
-        if is_anchor && aname == "href" {
+        if is_anchor && aname == "href" && href_val.is_none() {
             if (try html.Url.parse(aval)).ok() is .Some(u) {
                 let u_str = u.as_str()
-                if !u_str.is_empty() {
-                    out.push_str(" href=\"")
-                    html.escape_attr_into(u_str.to_owned(), mut out)
-                    out.push_byte(34u8)
-                }
+                if !u_str.is_empty() { href_val = .Some(u_str.to_owned()) }
             }
-        } else if is_anchor && aname == "target" {
+        } else if is_anchor && aname == "target" && target_val.is_none() {
             if aval == "_blank" || aval == "_self" || aval == "_parent" || aval == "_top" {
-                out.push_str(" target=\"")
-                out.push_str(aval)
-                out.push_byte(34u8)
-                if aval == "_blank" { has_blank_target = true }
+                target_val = .Some(aval.clone())
             }
-        } else if is_anchor && aname == "rel" {
-            has_rel = true
-            out.push_str(" rel=\"")
-            html.escape_attr_into(aval, mut out)
-            out.push_byte(34u8)
-        } else if aname == "class" || aname == "title" || aname == "lang" {
-            out.push_byte(32u8)
-            out.push_str(aname)
-            out.push_str("=\"")
-            html.escape_attr_into(aval, mut out)
-            out.push_byte(34u8)
-        } else if aname == "dir" && (aval == "ltr" || aval == "rtl" || aval == "auto") {
-            out.push_str(" dir=\"")
-            out.push_str(aval)
-            out.push_byte(34u8)
+        } else if is_anchor && aname == "rel" && rel_val.is_none() {
+            rel_val = .Some(aval.clone())
+        } else if aname == "class" && class_val.is_none() {
+            class_val = .Some(aval.clone())
+        } else if aname == "title" && title_val.is_none() {
+            title_val = .Some(aval.clone())
+        } else if aname == "lang" && lang_val.is_none() {
+            lang_val = .Some(aval.clone())
+        } else if aname == "dir" && dir_val.is_none() {
+            if aval == "ltr" || aval == "rtl" || aval == "auto" {
+                dir_val = .Some(aval.clone())
+            }
         }
         i = i + 1u64
     }
-    if has_blank_target && !has_rel {
-        out.push_str(" rel=\"noopener noreferrer\"")
+
+    if href_val is .Some(v) { emit_escaped_attr("href", v, mut out) }
+    if target_val is .Some(v) { emit_escaped_attr("target", v, mut out) }
+    if is_anchor {
+        let is_blank = target_val == .Some("_blank")
+        if is_blank {
+            let safe_rel = harden_blank_rel(rel_val ?? "")
+            emit_escaped_attr("rel", safe_rel, mut out)
+        } else if rel_val is .Some(v) {
+            emit_escaped_attr("rel", v, mut out)
+        }
     }
+    if class_val is .Some(v) { emit_escaped_attr("class", v, mut out) }
+    if title_val is .Some(v) { emit_escaped_attr("title", v, mut out) }
+    if lang_val is .Some(v) { emit_escaped_attr("lang", v, mut out) }
+    if dir_val is .Some(v) { emit_escaped_attr("dir", v, mut out) }
     out.push_byte(62u8) // '>'
+}
+
+priv fn emit_escaped_attr(name: str, value: str, mut out: std.bytes.Bytes) {
+    out.push_byte(32u8)
+    out.push_str(name)
+    out.push_str("=\"")
+    html.escape_attr_into(value, mut out)
+    out.push_byte(34u8)
+}
+
+/// Ensures `target="_blank"` anchors always include both `noopener` and `noreferrer` tokens.
+priv fn harden_blank_rel(raw_rel: str) -> str {
+    let trimmed = raw_rel.trim()
+    if trimmed.is_empty() {
+        return "noopener noreferrer"
+    }
+    let has_noopener = has_ws_token_ci(trimmed, "noopener")
+    let has_noreferrer = has_ws_token_ci(trimmed, "noreferrer")
+    if has_noopener && has_noreferrer {
+        return trimmed.clone()
+    }
+    let b = std.text.into_bytes(move trimmed)
+    if !has_noopener {
+        b.push_str(" noopener")
+    }
+    if !has_noreferrer {
+        b.push_str(" noreferrer")
+    }
+    (try b.into_str()).ok() ?? "noopener noreferrer"
+}
+
+priv fn has_ws_token_ci(haystack: str, needle_lower: str) -> bool {
+    let raw: [u8] = haystack
+    let n = raw.len()
+    let i = 0u64
+    while i < n {
+        i = skip_ws(raw, i, n)
+        let s = i
+        while i < n && !is_ws(raw[i]) { i = i + 1u64 }
+        if i > s && std.text.ascii_lower_str(haystack[s..i].clone()) == needle_lower {
+            return true
+        }
+    }
+    false
 }
 
 /// Appends non-empty text into `parts`, coalescing adjacent `.Text` segments.

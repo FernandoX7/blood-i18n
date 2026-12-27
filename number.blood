@@ -92,16 +92,33 @@ pub fn format_percent_i64(locale: Locale, percent: i64) -> str {
 /// Formats a percentage value already in `0..100` scale (e.g. `78.5` with `1` dp -> `"78.5%"`).
 /// Rounds before sign evaluation so negative values rounding to zero format as `"0%"` (never `"-0%"`).
 pub fn format_percent_decimal(locale: Locale, percent: decimal.Decimal, fraction_digits: u8) -> str {
-    let syms = number_symbols(locale)
     let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
-    let rounded = if percent.scale() > dp {
-        (try percent.round_dp_with(dp, .HalfEven)).ok() ?? percent
+    format_percent_decimal_range(locale, percent, dp, dp)
+}
+
+/// Internal range-precision percentage formatter supporting distinct `min_dp..=max_dp`.
+priv fn format_percent_decimal_range(
+    locale: Locale,
+    percent: decimal.Decimal,
+    min_dp_in: u8,
+    max_dp_in: u8,
+) -> str {
+    let syms = number_symbols(locale)
+    let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
+    let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
+    let rounded = if percent.scale() > max_dp {
+        (try percent.round_dp_with(max_dp, .HalfEven)).ok() ?? percent
     } else {
         percent
     }
     let neg = rounded.is_negative() && !rounded.is_zero()
     let abs_val = rounded.abs()
-    let opts = NumberOptions.fixed(dp)
+    let opts = NumberOptions {
+        min_fraction_digits: min_dp
+        max_fraction_digits: max_dp
+        use_grouping: true
+        rounding: .HalfEven
+    }
     let out = std.bytes.Bytes.with_capacity(40u64)
 
     if neg {

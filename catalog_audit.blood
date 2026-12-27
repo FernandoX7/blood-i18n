@@ -319,9 +319,19 @@ priv fn has_translatable_text(tpl: str) -> bool {
                 continue
             }
             let j = i + 1u64
+            let comma_pos = n
             while j < n && raw[j] != 125u8 {
-                if raw[j] == 44u8 { return true }
+                if raw[j] == 44u8 && comma_pos == n { comma_pos = j }
                 j = j + 1u64
+            }
+            if comma_pos < j {
+                let ks = skip_ws(raw, comma_pos + 1u64, j)
+                let ke = ks
+                while ke < j && is_ascii_alpha(raw[ke]) { ke = ke + 1u64 }
+                let kind = tpl[ks..ke]
+                if kind == "plural" || kind == "selectordinal" || kind == "select" {
+                    return true
+                }
             }
             i = if j < n { j + 1u64 } else { n }
         } else {

@@ -77,37 +77,44 @@ priv fn format_mf2_builtin(
             _ => fallback.clone()
         }
     }
-    if fn_name == "compact" || has_option_eq(options, "style", "compact") {
+    if fn_name == "compact" || has_option_eq(options, "style", "compact", env, args) {
         return format_compact_decimal(locale, dec)
     }
     if fn_name == "integer" || fn_name == "ordinal" {
         return format_decimal(locale, dec, NumberOptions {
             min_fraction_digits: 0u8
             max_fraction_digits: 0u8
-            use_grouping: option_use_grouping(options, true)
+            use_grouping: option_use_grouping(options, true, env, args)
             rounding: .HalfEven
         })
     }
     if fn_name == "number" || fn_name == "decimal" {
-        let min_dp = option_u8(options, "minFractionDigits", "minimumFractionDigits") ?? 0u8
-        let max_dp = option_u8(options, "maxFractionDigits", "maximumFractionDigits") ?? std.num.max<u8>(min_dp, 3u8)
+        let min_dp = option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args) ?? 0u8
+        let max_dp = option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args) ?? std.num.max<u8>(min_dp, 3u8)
         return format_decimal(locale, dec, NumberOptions {
             min_fraction_digits: min_dp
             max_fraction_digits: max_dp
-            use_grouping: option_use_grouping(options, true)
+            use_grouping: option_use_grouping(options, true, env, args)
             rounding: .HalfEven
         })
     }
     if fn_name == "percent" {
-        let opt_dp = opt_or_u8(
-            option_u8(options, "minFractionDigits", "minimumFractionDigits"),
-            option_u8(options, "maxFractionDigits", "maximumFractionDigits"),
-        )
-        let dp = opt_dp ?? dec.scale()
-        if has_option_eq(options, "input", "ratio") {
-            return format_percent_ratio(locale, dec, dp)
+        let is_ratio = has_option_eq(options, "input", "ratio", env, args)
+        let min_opt = option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args)
+        let max_opt = option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args)
+        let nat_scale = if is_ratio {
+            if dec.scale() >= 2u8 { dec.scale() - 2u8 } else { 0u8 }
+        } else {
+            dec.scale()
         }
-        return format_percent_decimal(locale, dec, dp)
+        let min_dp = min_opt ?? (if max_opt.is_some() { 0u8 } else { nat_scale })
+        let max_dp = max_opt ?? std.num.max<u8>(min_dp, nat_scale)
+        let pct_val = if is_ratio {
+            (try dec.mul_rounded(decimal.Decimal.ONE_HUNDRED, max_dp, .HalfEven)).ok() ?? decimal.Decimal.ZERO
+        } else {
+            dec
+        }
+        return format_percent_decimal_range(locale, pct_val, min_dp, max_dp)
     }
     if fn_name == "currency" {
         let cur_code = default_currency(locale)
@@ -125,13 +132,16 @@ priv fn format_mf2_builtin(
             .Some("accounting") => .Accounting
             _ => .Standard
         }
-        let dp = opt_or_u8(
-            option_u8(options, "minFractionDigits", "minimumFractionDigits"),
-            option_u8(options, "maxFractionDigits", "maximumFractionDigits"),
-        )
-        return format_currency(locale, dec, cur_code, CurrencyOptions {
-            style: sty, display: disp, rounding: .HalfEven, fraction_digits: dp,
-        })
+        let meta = currency_meta(cur_code)
+        let min_opt = option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args)
+        let max_opt = option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args)
+        let min_dp = min_opt ?? (if max_opt.is_some() { std.num.min<u8>(meta.minor_units, max_opt ?? meta.minor_units) } else { meta.minor_units })
+        let max_dp = max_opt ?? std.num.max<u8>(min_dp, meta.minor_units)
+        let out = std.bytes.Bytes.with_capacity(48u64)
+        format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
+            style: sty, display: disp, rounding: .HalfEven, fraction_digits: .None,
+        }, min_dp, max_dp, mut out)
+        return (try out.into_str()).ok() ?? ""
     }
     if fn_name == "bytes" {
         let mag = match raw_arg {
@@ -139,8 +149,8 @@ priv fn format_mf2_builtin(
             .Some(.Int(v)) => v.unsigned_abs()
             _ => (try dec.abs().to_u64_trunc()).ok() ?? 0u64
         }
-        let base: ByteBase = if has_option_eq(options, "base", "binary") { .Binary } else { .Decimal }
-        if option_u8(options, "decimals", "minFractionDigits") is .Some(dp) {
+        let base: ByteBase = if has_option_eq(options, "base", "binary", env, args) { .Binary } else { .Decimal }
+        if option_u8(options, "decimals", "minFractionDigits", env, args) is .Some(dp) {
             return format_bytes_with(locale, mag, base, dp)
         }
         return format_bytes_auto(locale, mag, base)
@@ -239,22 +249,37 @@ priv fn find_option_val(options: [Mf2Option], name: str, env: [Mf2Binding], args
     }
 }
 
-priv fn has_option_eq(options: [Mf2Option], name: str, want: str) -> bool {
+priv fn has_option_eq(
+    options: [Mf2Option],
+    name: str,
+    want: str,
+    env: [Mf2Binding],
+    args: [ArgEntry],
+) -> bool {
+    match find_option(options, name) {
+        .Some(o) => resolve_option_str(o, env, args) == want
+        .None => false
+    }
+}
+
+priv fn has_static_option_eq(options: [Mf2Option], name: str, want: str) -> bool {
     match find_option(options, name) {
         .Some(o) => !o.is_var && o.value == want
         .None => false
     }
 }
 
-priv fn opt_or_u8(a: Option<u8>, b: Option<u8>) -> Option<u8> {
-    match a { .Some(v) => .Some(v), .None => b }
-}
-
-priv fn option_u8(options: [Mf2Option], k1: str, k2: str) -> Option<u8> {
+priv fn option_u8(
+    options: [Mf2Option],
+    k1: str,
+    k2: str,
+    env: [Mf2Binding],
+    args: [ArgEntry],
+) -> Option<u8> {
     let raw: Option<str> = match find_option(options, k1) {
-        .Some(o) => if !o.is_var { Option.Some(o.value) } else { Option.None }
+        .Some(o) => Option.Some(resolve_option_str(o, env, args))
         .None => match find_option(options, k2) {
-            .Some(o) => if !o.is_var { Option.Some(o.value) } else { Option.None }
+            .Some(o) => Option.Some(resolve_option_str(o, env, args))
             .None => Option.None
         }
     }
@@ -266,10 +291,13 @@ priv fn option_u8(options: [Mf2Option], k1: str, k2: str) -> Option<u8> {
     }
 }
 
-priv fn option_use_grouping(options: [Mf2Option], def: bool) -> bool {
+priv fn option_use_grouping(options: [Mf2Option], def: bool, env: [Mf2Binding], args: [ArgEntry]) -> bool {
     match find_option(options, "useGrouping") {
-        .Some(o) if !o.is_var => o.value != "false" && o.value != "never"
-        _ => def
+        .Some(o) => {
+            let val = resolve_option_str(o, env, args)
+            val != "false" && val != "never"
+        }
+        .None => def
     }
 }
 
@@ -287,14 +315,57 @@ priv fn arg_to_decimal(arg: Option<MessageArg>) -> Option<decimal.Decimal> {
     }
 }
 
-priv fn arg_to_operands(arg: Option<MessageArg>) -> PluralOperands {
+priv fn arg_to_operands_opt(arg: Option<MessageArg>) -> Option<PluralOperands> {
     match arg {
-        .Some(.Int(v)) => PluralOperands.from_i64(v)
-        .Some(.UInt(v)) => PluralOperands.from_u64(v)
-        .Some(.Decimal(d)) => PluralOperands.from_decimal(d)
-        .Some(.Text(s)) => (try PluralOperands.parse(s)).ok() ?? PluralOperands.from_u64(0u64)
-        .None => PluralOperands.from_u64(0u64)
+        .Some(.Int(v)) => .Some(PluralOperands.from_i64(v))
+        .Some(.UInt(v)) => .Some(PluralOperands.from_u64(v))
+        .Some(.Decimal(d)) => .Some(PluralOperands.from_decimal(d))
+        .Some(.Text(s)) => (try PluralOperands.parse(s)).ok()
+        .None => .None
     }
+}
+
+/// Computes the exact formatted-value `(Decimal, PluralOperands)` for an MF2 numeric selector,
+/// honoring `:integer`/`:ordinal` rounding and `:number`/`:decimal` fraction-digit options.
+priv fn selector_decimal_and_operands(
+    raw_arg: Option<MessageArg>,
+    func: Option<str>,
+    options: [Mf2Option],
+    env: [Mf2Binding],
+    args: [ArgEntry],
+) -> Option<(decimal.Decimal, PluralOperands)> {
+    let .Some(dec) = arg_to_decimal(raw_arg) else { return .None }
+    if func == .Some("integer") || func == .Some("ordinal") {
+        let rounded = (try dec.round_dp_with(0u8, .HalfEven)).ok() ?? dec
+        return .Some((rounded, PluralOperands.from_decimal(rounded)))
+    }
+    if func == .Some("number") || func == .Some("decimal") {
+        let min_opt = option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args)
+        let max_opt = option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args)
+        if min_opt.is_some() || max_opt.is_some() {
+            let min_dp = min_opt ?? 0u8
+            let max_dp = max_opt ?? std.num.max<u8>(min_dp, 3u8)
+            let rounded = if dec.scale() > max_dp {
+                (try dec.round_dp_with(max_dp, .HalfEven)).ok() ?? dec
+            } else {
+                dec
+            }
+            let ascii_syms = NumberSymbols {
+                decimal_sep: ".", group_sep: "", minus_sign: "-", percent_sign: "%",
+                percent_placement: .Suffix, percent_sep: "", grouping: GroupingSpec.western(),
+            }
+            let buf = std.bytes.Bytes.with_capacity(64u64)
+            format_decimal_with_symbols_into(rounded, NumberOptions {
+                min_fraction_digits: min_dp, max_fraction_digits: max_dp,
+                use_grouping: false, rounding: .HalfEven,
+            }, ascii_syms, mut buf)
+            if (try parse_operands_bytes_with_exp(buf.view_of(), 0u32)).ok() is .Some(op) {
+                return .Some((rounded, op))
+            }
+        }
+    }
+    let .Some(op) = arg_to_operands_opt(raw_arg) else { return .None }
+    .Some((dec, op))
 }
 
 priv fn arg_to_raw_str(arg: Option<MessageArg>) -> str {
@@ -316,6 +387,10 @@ priv fn str_slice_contains(xs: [str], needle: str) -> bool {
     false
 }
 
+priv fn is_catchall_key(key: str, quoted: bool) -> bool {
+    !quoted && key == "*"
+}
+
 priv fn collect_expr_external_vars(expr: Mf2Expr, locals: [str], mut names: Vec<str>) {
     if expr.operand is .Var(vn) {
         if !str_slice_contains(locals, vn) { names.push(vn.clone()) }
@@ -325,6 +400,32 @@ priv fn collect_expr_external_vars(expr: Mf2Expr, locals: [str], mut names: Vec<
             names.push(opt.value.clone())
         }
     }
+}
+
+priv fn parse_mf2_var(src: str, raw: [u8], pos: u64, limit: u64) -> (str, u64) fails { Error } {
+    if pos >= limit || raw[pos] != 36u8 {
+        fail Error.InvalidTemplate { at: pos, detail: "expected '$' variable name" }
+    }
+    let start = pos + 1u64
+    let i = start
+    while i < limit && is_ident_byte(raw[i], i == start) { i = i + 1u64 }
+    if i == start || i - start > 64u64 {
+        fail Error.InvalidTemplate { at: pos, detail: "invalid MF2 variable identifier" }
+    }
+    (src[start..i].clone(), i)
+}
+
+priv fn parse_mf2_nmtoken(src: str, raw: [u8], pos: u64, limit: u64) -> (str, u64) fails { Error } {
+    let i = pos
+    while i < limit && is_mf2_nmtoken_byte(raw[i]) { i = i + 1u64 }
+    if i == pos || i - pos > 64u64 {
+        fail Error.InvalidTemplate { at: pos, detail: "expected MF2 token or literal" }
+    }
+    (src[pos..i].clone(), i)
+}
+
+priv fn is_mf2_nmtoken_byte(b: u8) -> bool {
+    is_ascii_alnum(b) || b == 95u8 || b == 45u8 || b == 46u8 || b == 43u8
 }
 
 priv fn parse_mf2_option(src: str, raw: [u8], pos: u64, limit: u64) -> (Mf2Option, u64) fails { Error } {
@@ -365,7 +466,9 @@ priv fn has_duplicate_variant_keys(
             let same = true
             let j = 0u64
             while j < keys.len() {
-                if v.keys[j] != keys[j] || v.key_quoted[j] != quoted[j] {
+                let v_star = is_catchall_key(v.keys[j], v.key_quoted[j])
+                let k_star = is_catchall_key(keys[j], quoted[j])
+                if v.keys[j] != keys[j] || v_star != k_star {
                     same = false
                     break
                 }
