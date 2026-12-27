@@ -2,7 +2,7 @@
 namespace i18n
 
 test "version returns package semver" {
-    assert version() == "0.1.0"
+    assert version() == "0.2.0"
 }
 
 test "Locale.parse normalizes case, underscore separators, and legacy aliases" {
@@ -172,5 +172,38 @@ test "parse_posix_locale and detect_env_locale honor LC_ALL > LC_MESSAGES > LANG
         // Explicit "C" in LC_MESSAGES overrides LANG.
         std.sys.Env.Test.set("LC_MESSAGES", "C")
         assert detect_env_locale(std.sys.Env.snapshot()).is_none()
+    }
+}
+
+test "Locale.direction and is_rtl cover RTL languages, scripts, and explicit script overrides" {
+    assert TextDirection.Ltr.as_str() == "ltr"
+    assert TextDirection.Rtl.as_str() == "rtl"
+
+    // RTL default languages (including legacy alias iw -> he).
+    for tag in ["ar", "ar-SA", "ar-EG", "he", "iw", "he-IL", "fa", "fa-IR", "ur", "ur-PK", "ps", "sd", "ug", "yi", "dv", "ckb"] {
+        let loc = Locale.parse(tag)?
+        assert loc.direction() == .Rtl
+        assert loc.is_rtl()
+    }
+
+    // Explicit RTL script tags on any language.
+    for tag in ["en-Arab", "en-Hebr", "en-Syrc", "en-Thaa", "en-Nkoo", "ff-Adlm", "az-Arab", "pa-Arab", "uz-Arab"] {
+        let loc = Locale.parse(tag)?
+        assert loc.direction() == .Rtl
+        assert loc.is_rtl()
+    }
+
+    // Multi-script regions that imply Arab script.
+    for tag in ["az-IR", "pa-PK", "uz-AF"] {
+        let loc = Locale.parse(tag)?
+        assert loc.direction() == .Rtl
+        assert loc.is_rtl()
+    }
+
+    // Explicit LTR script overrides RTL language default!
+    for tag in ["ar-Latn", "he-Latn", "fa-Latn", "ur-Latn", "az", "az-Latn-AZ", "pa", "uz", "en-US", "ja", "zh-Hans", "ru", "cy", "sl", "lt"] {
+        let loc = Locale.parse(tag)?
+        assert loc.direction() == .Ltr
+        assert !loc.is_rtl()
     }
 }

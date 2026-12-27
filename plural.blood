@@ -1,6 +1,6 @@
-/// Unicode CLDR cardinal and ordinal plural rules across all 6 categories.
-/// Operates on exact `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) derived from
-/// integers, `decimal.Decimal` values, or decimal strings.
+/// Unicode CLDR v48 cardinal and ordinal plural rules across all 6 categories
+/// (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) for 28+ languages including
+/// Arabic (`ar`), Hebrew (`he`), Welsh (`cy`), Slovenian (`sl`), and Lithuanian (`lt`).
 namespace i18n
 
 /// The six Unicode CLDR plural categories.
@@ -40,79 +40,32 @@ pub fn PluralCategory.parse(s: str) -> Option<PluralCategory> {
     }
 }
 
-/// Exact Unicode LDML Part 3 §5.1.1 plural operands (`i`, `v`, `w`, `f`, `t`, `c`).
-@derive(Copy, Eq, Show)
-pub struct PluralOperands {
-    pub neg: bool
-    pub i: u64
-    pub v: u32
-    pub w: u32
-    pub f: u64
-    pub t: u64
-    pub c: u32
-    priv i_big: bool
-    priv i_mod_1m: u64
-    priv f_nonzero: bool
-}
-
-/// Builds exact plural operands from a signed 64-bit integer (overflow-safe for `i64.MIN`).
-pub fn PluralOperands.from_i64(n: i64) -> PluralOperands {
-    let mag = n.unsigned_abs()
-    PluralOperands {
-        neg: n < 0i64
-        i: mag
-        v: 0u32
-        w: 0u32
-        f: 0u64
-        t: 0u64
-        c: 0u32
-        i_big: false
-        i_mod_1m: mag % 1_000_000u64
-        f_nonzero: false
+/// Returns the ordered set of Unicode CLDR plural categories required for `locale`
+/// (cardinal when `ordinal == false`, ordinal when `ordinal == true`). Matches the exact
+/// category image of `plural_cardinal` and `plural_ordinal` (and CLDR v48 / ICU 78.3).
+pub fn required_plural_categories(locale: Locale, ordinal: bool) -> Vec<PluralCategory> {
+    let lang = locale.language
+    if ordinal {
+        return match lang {
+            "en" => [.One, .Two, .Few, .Other]
+            "hi" => [.One, .Two, .Few, .Many, .Other]
+            "cy" => [.Zero, .One, .Two, .Few, .Many, .Other]
+            "fr" | "vi" | "ro" | "sv" => [.One, .Other]
+            "it" => [.Many, .Other]
+            "uk" => [.Few, .Other]
+            _ => [.Other]
+        }
     }
-}
-
-/// Builds exact plural operands from an unsigned 64-bit integer.
-pub fn PluralOperands.from_u64(n: u64) -> PluralOperands {
-    PluralOperands {
-        neg: false
-        i: n
-        v: 0u32
-        w: 0u32
-        f: 0u64
-        t: 0u64
-        c: 0u32
-        i_big: false
-        i_mod_1m: n % 1_000_000u64
-        f_nonzero: false
+    match lang {
+        "zh" | "ja" | "ko" | "id" | "vi" | "th" | "yue" | "ms" | "jv" => [.Other]
+        "ar" | "cy" => [.Zero, .One, .Two, .Few, .Many, .Other]
+        "he" => [.One, .Two, .Other]
+        "sl" => [.One, .Two, .Few, .Other]
+        "pl" | "ru" | "uk" | "cs" | "sk" | "lt" => [.One, .Few, .Many, .Other]
+        "ro" => [.One, .Few, .Other]
+        "es" | "it" | "fr" | "pt" => [.One, .Many, .Other]
+        _ => [.One, .Other]
     }
-}
-
-/// Builds exact plural operands from a `decimal.Decimal`, preserving visible trailing
-/// fraction digits (`scale` -> `v`, `f`) with zero heap allocations.
-pub fn PluralOperands.from_decimal(d: decimal.Decimal) -> PluralOperands {
-    PluralOperands.from_decimal_compact(d, 0u32)
-}
-
-/// Builds exact plural operands from a `decimal.Decimal` and compact decimal exponent `c`.
-/// `d` is the significand before multiplying by `10^c` (e.g. `d = 1.2, c = 6` represents `1.2M`).
-pub fn PluralOperands.from_decimal_compact(d: decimal.Decimal, c: u32) -> PluralOperands {
-    let buf = [0u8; 64]
-    let n = (try d.format_into(mut buf)).ok() ?? 0u64
-    let parsed = (try parse_operands_bytes_with_exp(buf[0u64..n], c)).ok()
-    match parsed {
-        .Some(op) => op
-        .None => PluralOperands.from_u64(0u64)
-    }
-}
-
-/// Parses a decimal string (e.g. `"1"`, `"1.50"`, `"-2.0"`, `"1.2c6"`) into exact `PluralOperands`.
-pub fn PluralOperands.parse(s: str) -> PluralOperands fails { Error } {
-    if s.is_empty() || s.len() > 64u64 {
-        fail Error.InvalidTemplate { at: 0u64, detail: "invalid plural operand" }
-    }
-    let raw: [u8] = s
-    parse_operands_bytes_with_exp(raw, 0u32)?
 }
 
 /// Evaluates the Unicode CLDR cardinal plural category for `locale` and `op`.
@@ -120,8 +73,10 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
     let lang = locale.language
     let i_is_zero = !op.i_big && op.i == 0u64
     let i_is_one = !op.i_big && op.i == 1u64
+    let i_is_two = !op.i_big && op.i == 2u64
     let n_is_zero = i_is_zero && !op.f_nonzero
     let n_is_one = i_is_one && !op.f_nonzero
+    let n_is_two = i_is_two && !op.f_nonzero
     let m10 = op.i_mod_1m % 10u64
     let m100 = op.i_mod_1m % 100u64
     let romance_many = (op.c == 0u32 && !i_is_zero && op.i_mod_1m == 0u64 && op.v == 0u32) || op.c > 5u32
@@ -130,7 +85,84 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
         // East/Southeast Asian: single invariant plural category.
         "zh" | "ja" | "ko" | "id" | "vi" | "th" | "yue" | "ms" | "jv" => .Other
 
-        // English, German, Dutch, Swedish, Finnish, Norwegian, Greek, Estonian.
+        // Arabic (CLDR v48): all 6 categories (zero, one, two, few, many, other).
+        "ar" => {
+            if n_is_zero {
+                .Zero
+            } else if n_is_one {
+                .One
+            } else if n_is_two {
+                .Two
+            } else if !op.f_nonzero && m100 >= 3u64 && m100 <= 10u64 {
+                .Few
+            } else if !op.f_nonzero && m100 >= 11u64 && m100 <= 99u64 {
+                .Many
+            } else {
+                .Other
+            }
+        }
+
+        // Hebrew (CLDR v48): one = (i = 1 and v = 0) or (i = 0 and v != 0); two = i = 2 and v = 0.
+        "he" => {
+            if (i_is_one && op.v == 0u32) || (i_is_zero && op.v != 0u32) {
+                .One
+            } else if i_is_two && op.v == 0u32 {
+                .Two
+            } else {
+                .Other
+            }
+        }
+
+        // Welsh (CLDR v48): all 6 categories (zero=0, one=1, two=2, few=3, many=6, other).
+        "cy" => {
+            if n_is_zero {
+                .Zero
+            } else if n_is_one {
+                .One
+            } else if n_is_two {
+                .Two
+            } else if !op.i_big && op.i == 3u64 && !op.f_nonzero {
+                .Few
+            } else if !op.i_big && op.i == 6u64 && !op.f_nonzero {
+                .Many
+            } else {
+                .Other
+            }
+        }
+
+        // Slovenian (CLDR v48): one = v = 0 and i % 100 = 1; two = v = 0 and i % 100 = 2;
+        // few = v = 0 and i % 100 = 3..4 or v != 0.
+        "sl" => {
+            if op.v != 0u32 {
+                .Few
+            } else if m100 == 1u64 {
+                .One
+            } else if m100 == 2u64 {
+                .Two
+            } else if m100 == 3u64 || m100 == 4u64 {
+                .Few
+            } else {
+                .Other
+            }
+        }
+
+        // Lithuanian (CLDR v48):
+        // one: n % 10 = 1 and n % 100 != 11..19
+        // few: n % 10 = 2..9 and n % 100 != 11..19
+        // many: f != 0
+        "lt" => {
+            if op.f_nonzero {
+                .Many
+            } else if m10 == 1u64 && !(m100 >= 11u64 && m100 <= 19u64) {
+                .One
+            } else if m10 >= 2u64 && m10 <= 9u64 && !(m100 >= 11u64 && m100 <= 19u64) {
+                .Few
+            } else {
+                .Other
+            }
+        }
+
+        // English, German, Dutch, Swedish, Finnish, Norwegian, Greek, Estonian, Hungarian.
         "en" | "de" | "nl" | "sv" | "fi" | "nb" | "no" | "nn" | "el" | "et" | "hu" => {
             if i_is_one && op.v == 0u32 { .One } else { .Other }
         }
@@ -150,7 +182,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             if i_is_zero || n_is_one { .One } else { .Other }
         }
 
-        // Spanish (CLDR v45): one = n = 1; many = compact/exact millions.
+        // Spanish (CLDR v48): one = n = 1; many = compact/exact millions.
         "es" => {
             if n_is_one {
                 .One
@@ -161,7 +193,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Italian (CLDR v45): one = i = 1 and v = 0; many = compact/exact millions.
+        // Italian (CLDR v48): one = i = 1 and v = 0; many = compact/exact millions.
         "it" => {
             if i_is_one && op.v == 0u32 {
                 .One
@@ -172,7 +204,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // French (CLDR v45): one = i = 0,1; many = compact/exact millions.
+        // French (CLDR v48): one = i = 0,1; many = compact/exact millions.
         "fr" => {
             if i_is_zero || i_is_one {
                 .One
@@ -183,7 +215,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Portuguese (CLDR v45): pt-PT uses i = 1 and v = 0; pt / pt-BR uses i = 0..1.
+        // Portuguese (CLDR v48): pt-PT uses i = 1 and v = 0; pt / pt-BR uses i = 0..1.
         "pt" => {
             let is_pt_pt = locale.r#region == .Some("PT")
             if is_pt_pt {
@@ -205,7 +237,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Polish (CLDR v45):
+        // Polish (CLDR v48):
         // one: i = 1 and v = 0
         // few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14
         // many: v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
@@ -223,7 +255,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Russian & Ukrainian (CLDR v45):
+        // Russian & Ukrainian (CLDR v48):
         // one: v = 0 and i % 10 = 1 and i % 100 != 11
         // few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14
         // many: v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14
@@ -241,7 +273,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Czech & Slovak (CLDR v45): one = i = 1 and v = 0; few = i = 2..4 and v = 0; many = v != 0.
+        // Czech & Slovak (CLDR v48): one = i = 1 and v = 0; few = i = 2..4 and v = 0; many = v != 0.
         "cs" | "sk" => {
             if op.v != 0u32 {
                 .Many
@@ -254,7 +286,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Romanian (CLDR v45): one = i = 1 and v = 0; few = v != 0 or n = 0 or n != 1 and n % 100 = 1..19.
+        // Romanian (CLDR v48): one = i = 1 and v = 0; few = v != 0 or n = 0 or n != 1 and n % 100 = 1..19.
         "ro" => {
             if i_is_one && op.v == 0u32 {
                 .One
@@ -305,6 +337,24 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
+        // Welsh (CLDR v48): all 6 categories in ordinals too!
+        // zero = 0,7,8,9; one = 1; two = 2; few = 3,4; many = 5,6; other = 10+
+        "cy" => {
+            if is_small && (op.i == 0u64 || (op.i >= 7u64 && op.i <= 9u64)) {
+                .Zero
+            } else if is_small && op.i == 1u64 {
+                .One
+            } else if is_small && op.i == 2u64 {
+                .Two
+            } else if is_small && (op.i == 3u64 || op.i == 4u64) {
+                .Few
+            } else if is_small && (op.i == 5u64 || op.i == 6u64) {
+                .Many
+            } else {
+                .Other
+            }
+        }
+
         // French, Vietnamese, Romanian: one = n = 1.
         "fr" | "vi" | "ro" => {
             if is_small && op.i == 1u64 { .One } else { .Other }
@@ -348,7 +398,7 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             if m10 == 3u64 && m100 != 13u64 { .Few } else { .Other }
         }
 
-        // All other covered locales use `Other` only in CLDR ordinal rules.
+        // Arabic, Hebrew, Slovenian, Lithuanian, and other covered locales use `Other` only.
         _ => .Other
     }
 }
@@ -361,130 +411,4 @@ pub fn plural_ordinal_i64(locale: Locale, n: i64) -> PluralCategory {
 /// Evaluates the CLDR ordinal plural category for an exact `decimal.Decimal`.
 pub fn plural_ordinal_decimal(locale: Locale, d: decimal.Decimal) -> PluralCategory {
     plural_ordinal(locale, PluralOperands.from_decimal(d))
-}
-
-priv fn parse_operands_bytes_with_exp(raw: [u8], base_exp: u32) -> PluralOperands fails { Error } {
-    let n = raw.len()
-    if n == 0u64 {
-        fail Error.InvalidTemplate { at: 0u64, detail: "empty plural operand" }
-    }
-    let idx = 0u64
-    let neg = false
-    if raw[idx] == 45u8 {
-        neg = true
-        idx = idx + 1u64
-    } else if raw[idx] == 43u8 {
-        idx = idx + 1u64
-    }
-    if idx >= n {
-        fail Error.InvalidTemplate { at: idx, detail: "missing digits in plural operand" }
-    }
-
-    let int_start = idx
-    while idx < n && is_ascii_digit(raw[idx]) {
-        idx = idx + 1u64
-    }
-    let int_end = idx
-    if int_end == int_start {
-        fail Error.InvalidTemplate { at: idx, detail: "missing integer digits" }
-    }
-
-    let frac_start = idx
-    let frac_end = idx
-    if idx < n && raw[idx] == 46u8 {
-        idx = idx + 1u64
-        frac_start = idx
-        while idx < n && is_ascii_digit(raw[idx]) {
-            idx = idx + 1u64
-        }
-        frac_end = idx
-        if frac_end == frac_start {
-            fail Error.InvalidTemplate { at: idx, detail: "trailing decimal point" }
-        }
-    }
-
-    let parsed_c = 0u32
-    if idx < n && (raw[idx] == 99u8 || raw[idx] == 101u8 || raw[idx] == 67u8 || raw[idx] == 69u8) {
-        idx = idx + 1u64
-        if idx >= n || !is_ascii_digit(raw[idx]) {
-            fail Error.InvalidTemplate { at: idx, detail: "invalid compact exponent" }
-        }
-        while idx < n && is_ascii_digit(raw[idx]) {
-            let d = (raw[idx] - 48u8).to_u32()
-            if parsed_c > 100u32 {
-                fail Error.InvalidTemplate { at: idx, detail: "compact exponent overflow" }
-            }
-            parsed_c = parsed_c * 10u32 + d
-            idx = idx + 1u64
-        }
-    }
-    if idx != n {
-        fail Error.InvalidTemplate { at: idx, detail: "unexpected trailing bytes in plural operand" }
-    }
-
-    let c = if base_exp > std.u32.MAX - parsed_c { std.u32.MAX } else { base_exp + parsed_c }
-    let frac_len = frac_end - frac_start
-    let shift = std.num.min<u64>(c.to_u64(), frac_len)
-    let pad_zeros = c.to_u64() - shift
-
-    let acc = IntAcc { val: 0u64, big: false, mod_1m: 0u64 }
-    let p = int_start
-    while p < int_end { push_int_digit(mut acc, (raw[p] - 48u8).to_u64()); p = p + 1u64 }
-    let si = 0u64
-    while si < shift { push_int_digit(mut acc, (raw[frac_start + si] - 48u8).to_u64()); si = si + 1u64 }
-    if pad_zeros >= 20u64 {
-        if acc.big || acc.val > 0u64 { acc.big = true; acc.val = std.u64.MAX; acc.mod_1m = 0u64 }
-    } else {
-        let zi = 0u64
-        while zi < pad_zeros { push_int_digit(mut acc, 0u64); zi = zi + 1u64 }
-    }
-
-    // Remaining fraction digits [frac_start + shift .. frac_end].
-    let rem_start = frac_start + shift
-    let v = 0u32
-    let w = 0u32
-    let f = 0u64
-    let t = 0u64
-    let f_nonzero = false
-    let fp = rem_start
-    while fp < frac_end {
-        let d = (raw[fp] - 48u8).to_u64()
-        v = v + 1u32
-        if d != 0u64 {
-            f_nonzero = true
-            w = v
-        }
-        if f <= (std.u64.MAX - d) / 10u64 {
-            f = f * 10u64 + d
-        }
-        fp = fp + 1u64
-    }
-    let ti = 0u32
-    while ti < w {
-        let d = (raw[rem_start + ti.to_u64()] - 48u8).to_u64()
-        if t <= (std.u64.MAX - d) / 10u64 {
-            t = t * 10u64 + d
-        }
-        ti = ti + 1u32
-    }
-
-    PluralOperands {
-        neg, i: acc.val, v, w, f, t, c,
-        i_big: acc.big, i_mod_1m: acc.mod_1m, f_nonzero,
-    }
-}
-
-@derive(Copy)
-priv struct IntAcc { val: u64, big: bool, mod_1m: u64 }
-
-priv fn push_int_digit(mut acc: IntAcc, d: u64) {
-    acc.mod_1m = (acc.mod_1m * 10u64 + d) % 1_000_000u64
-    if !acc.big {
-        if acc.val > (std.u64.MAX - d) / 10u64 {
-            acc.big = true
-            acc.val = std.u64.MAX
-        } else {
-            acc.val = acc.val * 10u64 + d
-        }
-    }
 }

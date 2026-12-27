@@ -1,6 +1,21 @@
 /// BCP 47 / RFC 5646 locale tag parser, canonicalizer, likely subtags, and fallbacks.
 namespace i18n
 
+/// Writing direction of a locale's script (`Ltr` or `Rtl`).
+@derive(Copy, Eq, Hash, Show)
+pub enum TextDirection {
+    Ltr
+    Rtl
+}
+
+/// Returns the HTML/CSS `dir` attribute value (`"ltr"` or `"rtl"`).
+pub fn TextDirection.as_str(d: TextDirection) -> str {
+    match d {
+        .Ltr => "ltr"
+        .Rtl => "rtl"
+    }
+}
+
 /// Canonical BCP 47 locale tag (`language[-Script][-REGION][-variant]*`).
 /// Note: `region` is a reserved keyword in Blood, so the struct field is `r#region`
 /// and `Locale.region_code()` provides an ergonomic keyword-free accessor.
@@ -10,6 +25,27 @@ pub struct Locale {
     pub script: Option<str>
     pub r#region: Option<str>
     pub variants: Vec<str>
+}
+
+/// Returns the writing direction (`Ltr` or `Rtl`) for `l`, honoring explicit script
+/// overrides (e.g. `ar-Latn` -> `.Ltr`, `az-Arab` / `pa-PK` / `ff-Adlm` -> `.Rtl`)
+/// and CLDR default scripts for RTL languages (`ar`, `he`, `fa`, `ur`, `ps`, `sd`,
+/// `ug`, `yi`, `dv`, `ckb`). Zero heap allocations.
+pub fn Locale.direction(l: Locale) -> TextDirection {
+    if l.script is .Some(s) {
+        return if is_rtl_script(s) { .Rtl } else { .Ltr }
+    }
+    if l.r#region is .Some(r) {
+        if (l.language == "az" && r == "IR") || (l.language == "pa" && r == "PK") || (l.language == "uz" && r == "AF") {
+            return .Rtl
+        }
+    }
+    if is_rtl_language(l.language) { .Rtl } else { .Ltr }
+}
+
+/// Returns `true` when `l` uses a right-to-left script. Zero heap allocations.
+pub fn Locale.is_rtl(l: Locale) -> bool {
+    l.direction() == .Rtl
 }
 
 /// Parses and canonicalizes a BCP 47 / RFC 5646 locale tag (also accepting `_`
@@ -431,58 +467,4 @@ priv fn title_case_ascii(s: str) -> str {
         i = i + 1u64
     }
     b.finish()
-}
-
-priv fn is_ascii_alpha(b: u8) -> bool {
-    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
-}
-
-priv fn is_ascii_digit(b: u8) -> bool {
-    b >= 48u8 && b <= 57u8
-}
-
-priv fn is_ascii_alnum(b: u8) -> bool {
-    is_ascii_alpha(b) || is_ascii_digit(b)
-}
-
-priv fn all_ascii_alpha(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.is_empty() { return false }
-    let i = 0u64
-    while i < raw.len() {
-        if !is_ascii_alpha(raw[i]) { return false }
-        i = i + 1u64
-    }
-    true
-}
-
-priv fn all_ascii_digit(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.is_empty() { return false }
-    let i = 0u64
-    while i < raw.len() {
-        if !is_ascii_digit(raw[i]) { return false }
-        i = i + 1u64
-    }
-    true
-}
-
-priv fn all_ascii_alnum(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.is_empty() { return false }
-    let i = 0u64
-    while i < raw.len() {
-        if !is_ascii_alnum(raw[i]) { return false }
-        i = i + 1u64
-    }
-    true
-}
-
-priv fn is_variant_subtag(s: str) -> bool {
-    let raw: [u8] = s
-    let n = raw.len()
-    if n >= 5u64 && n <= 8u64 {
-        return true
-    }
-    n == 4u64 && is_ascii_digit(raw[0u64])
 }
