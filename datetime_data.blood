@@ -184,3 +184,118 @@ priv fn localized_weekdays_short(lang: str) -> [str; 7] {
         _ => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     }
 }
+
+priv fn auto_day_phrase(lang: str, value: i64) -> Option<str> {
+    let idx: u64 = if value < 0i64 { 0u64 } else if value == 0i64 { 1u64 } else { 2u64 }
+    let triple: [str; 3] = match lang {
+        "es" => ["ayer", "hoy", "mañana"]
+        "zh" => ["昨天", "今天", "明天"]
+        "hi" => ["कल", "आज", "कल"]
+        "fr" => ["hier", "aujourd’hui", "demain"]
+        "de" => ["gestern", "heute", "morgen"]
+        "ja" => ["昨日", "今日", "明日"]
+        "pt" => ["ontem", "hoje", "amanhã"]
+        "nl" => ["gisteren", "vandaag", "morgen"]
+        "ko" => ["어제", "오늘", "내일"]
+        "pl" => ["wczoraj", "dzisiaj", "jutro"]
+        "it" => ["ieri", "oggi", "domani"]
+        "ru" => ["вчера", "сегодня", "завтра"]
+        "uk" => ["учора", "сьогодні", "завтра"]
+        "tr" => ["dün", "bugün", "yarın"]
+        "id" => ["kemarin", "hari ini", "besok"]
+        "vi" => ["hôm qua", "hôm nay", "ngày mai"]
+        "sv" => ["i går", "i dag", "i morgon"]
+        "da" => ["i går", "i dag", "i morgen"]
+        "fi" => ["eilen", "tänään", "huomenna"]
+        "cs" => ["včera", "dnes", "zítra"]
+        "ro" => ["ieri", "azi", "mâine"]
+        "th" => ["เมื่อวาน", "วันนี้", "พรุ่งนี้"]
+        "ar" => ["أمس", "اليوم", "غدًا"]
+        "he" => ["אתמול", "היום", "מחר"]
+        _ => ["yesterday", "today", "tomorrow"]
+    }
+    .Some(triple[idx].clone())
+}
+
+priv fn auto_week_phrase(lang: str, is_hant: bool, value: i64) -> Option<str> {
+    let idx: u64 = if value < 0i64 { 0u64 } else if value == 0i64 { 1u64 } else { 2u64 }
+    if is_hant {
+        let t = ["上週", "本週", "下週"]
+        return .Some(t[idx].clone())
+    }
+    let triple: [str; 3] = match lang {
+        "es" => ["la semana pasada", "esta semana", "la próxima semana"]
+        "zh" => ["上周", "本周", "下周"]
+        "hi" => ["पिछला सप्ताह", "यह सप्ताह", "अगला सप्ताह"]
+        "fr" => ["la semaine dernière", "cette semaine", "la semaine prochaine"]
+        "de" => ["letzte Woche", "diese Woche", "nächste Woche"]
+        "ja" => ["先週", "今週", "来週"]
+        "pt" => ["semana passada", "esta semana", "próxima semana"]
+        "nl" => ["vorige week", "deze week", "volgende week"]
+        "ko" => ["지난주", "이번 주", "다음 주"]
+        "pl" => ["w zeszłym tygodniu", "w tym tygodniu", "w przyszłym tygodniu"]
+        "it" => ["settimana scorsa", "questa settimana", "settimana prossima"]
+        "ru" => ["на прошлой неделе", "на этой неделе", "на следующей неделе"]
+        "uk" => ["минулого тижня", "цього тижня", "наступного тижня"]
+        "tr" => ["geçen hafta", "bu hafta", "gelecek hafta"]
+        "id" => ["minggu lalu", "minggu ini", "minggu depan"]
+        "ar" => ["الأسبوع الماضي", "هذا الأسبوع", "الأسبوع القادم"]
+        "he" => ["השבוע שעבר", "השבוע", "השבוע הבא"]
+        _ => ["last week", "this week", "next week"]
+    }
+    .Some(triple[idx].clone())
+}
+
+priv fn auto_month_phrase(lang: str, is_hant: bool, value: i64) -> Option<str> {
+    let idx: u64 = if value < 0i64 { 0u64 } else if value == 0i64 { 1u64 } else { 2u64 }
+    if is_hant {
+        let t = ["上個月", "這個月", "下個月"]
+        return .Some(t[idx].clone())
+    }
+    let triple: [str; 3] = match lang {
+        "es" => ["el mes pasado", "este mes", "el próximo mes"]
+        "zh" => ["上个月", "本月", "下个月"]
+        "hi" => ["पिछला माह", "यह माह", "अगला माह"]
+        "fr" => ["le mois dernier", "ce mois-ci", "le mois prochain"]
+        "de" => ["letzten Monat", "diesen Monat", "nächsten Monat"]
+        "ja" => ["先月", "今月", "来月"]
+        "pt" => ["mês passado", "este mês", "próximo mês"]
+        "nl" => ["vorige maand", "deze maand", "volgende maand"]
+        "ko" => ["지난달", "이번 달", "다음 달"]
+        "pl" => ["w zeszłym miesiącu", "w tym miesiącu", "w przyszłym miesiącu"]
+        "it" => ["mese scorso", "questo mese", "mese prossimo"]
+        "ru" => ["в прошлом месяце", "в этом месяце", "в следующем месяце"]
+        "uk" => ["минулого місяця", "цього місяця", "наступного місяця"]
+        "tr" => ["geçen ay", "bu ay", "gelecek ay"]
+        "id" => ["bulan lalu", "bulan ini", "bulan depan"]
+        "ar" => ["الشهر الماضي", "هذا الشهر", "الشهر القادم"]
+        "he" => ["החודש שעבר", "החודש", "החודש הבא"]
+        _ => ["last month", "this month", "next month"]
+    }
+    .Some(triple[idx].clone())
+}
+
+priv fn auto_year_phrase(lang: str, value: i64) -> Option<str> {
+    let idx: u64 = if value < 0i64 { 0u64 } else if value == 0i64 { 1u64 } else { 2u64 }
+    let triple: [str; 3] = match lang {
+        "es" => ["el año pasado", "este año", "el próximo año"]
+        "zh" => ["去年", "今年", "明年"]
+        "hi" => ["पिछला वर्ष", "यह वर्ष", "अगला वर्ष"]
+        "fr" => ["l’année dernière", "cette année", "l’année prochaine"]
+        "de" => ["letztes Jahr", "dieses Jahr", "nächstes Jahr"]
+        "ja" => ["昨年", "今年", "来年"]
+        "pt" => ["ano passado", "este ano", "próximo ano"]
+        "nl" => ["vorig jaar", "dit jaar", "volgend jaar"]
+        "ko" => ["작년", "올해", "내년"]
+        "pl" => ["w zeszłym roku", "w tym roku", "w przyszłym roku"]
+        "it" => ["anno scorso", "quest’anno", "anno prossimo"]
+        "ru" => ["в прошлом году", "в этом году", "в следующем году"]
+        "uk" => ["торік", "цього року", "наступного року"]
+        "tr" => ["geçen yıl", "bu yıl", "gelecek yıl"]
+        "id" => ["tahun lalu", "tahun ini", "tahun depan"]
+        "ar" => ["السنة الماضية", "هذه السنة", "السنة القادمة"]
+        "he" => ["השנה שעברה", "השנה", "השנה הבאה"]
+        _ => ["last year", "this year", "next year"]
+    }
+    .Some(triple[idx].clone())
+}
