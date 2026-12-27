@@ -102,3 +102,65 @@ pub fn bench_format_message_plural_html(mut b: std.perf.Bencher) -> u64 {
     }
     acc
 }
+
+/// Benchmark 6-category Arabic, Welsh, Slovenian, and Lithuanian cardinal plural evaluation.
+pub fn bench_plural_arabic_slovenian(mut b: std.perf.Bencher) -> u64 {
+    let ar = Locale { language: "ar", script: .None, r#region: .None, variants: [] }
+    let sl = Locale { language: "sl", script: .None, r#region: .None, variants: [] }
+    let lt = Locale { language: "lt", script: .None, r#region: .None, variants: [] }
+    let acc = 0u64
+    let n = 0i64
+    while b.step() {
+        let c1 = plural_cardinal_i64(ar, n)
+        let c2 = plural_cardinal_i64(sl, n)
+        let c3 = plural_cardinal_i64(lt, n)
+        acc = acc.wrapping_add(if c1 == .Many { 1u64 } else { 0u64 })
+        acc = acc.wrapping_add(if c2 == .Two { 2u64 } else { 0u64 })
+        acc = acc.wrapping_add(if c3 == .Few { 4u64 } else { 0u64 })
+        n = (n + 1i64) % 1000i64
+    }
+    acc
+}
+
+/// Benchmark zero-allocation locale-aware decimal parsing (`"1.234.567,89"` in `de-DE`).
+pub fn bench_parse_decimal_de(mut b: std.perf.Bencher) -> u64 {
+    let de = Locale { language: "de", script: .None, r#region: .Some("DE"), variants: [] }
+    let acc = 0u64
+    while b.step() {
+        if (try parse_decimal(de, "1.234.567,89")).ok() is .Some(d) {
+            acc = acc.wrapping_add(d.mantissa_lo())
+        }
+    }
+    acc
+}
+
+/// Benchmark Unicode MessageFormat 2.0 `.input` + `.match` + inline markup HTML rendering.
+pub fn bench_mf2_match_markup(mut b: std.perf.Bencher) -> u64 {
+    let en = Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] }
+    let tpl = r#".input {$count :number}
+.match $count
+0 {{No files}}
+one {{Saved {#bold}{$count} file{/bold}}}
+* {{Saved {#bold}{$count} files{/bold} ({$size :bytes})}}"#
+    let args = [arg_i64("count", 42i64), arg_u64("size", 12_400_000u64)]
+    let acc = 0u64
+    while b.step() {
+        if (try format_mf2_html(en, tpl, args)).ok() is .Some(h) {
+            acc = acc.wrapping_add(h.as_str().len())
+        }
+    }
+    acc
+}
+
+/// Benchmark bounded nested-JSON catalog loading (`Catalog.from_json`).
+pub fn bench_catalog_from_json(mut b: std.perf.Bencher) -> u64 {
+    let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+    let payload = r#"{"nav":{"home":"Home","docs":"Docs","pricing":"Pricing"},"hero":{"title":"Compress images","cta":"Start now"},"status":{"saved":"{$count :number} files saved"}}"#
+    let acc = 0u64
+    while b.step() {
+        if (try Catalog.from_json(en, en, payload)).ok() is .Some(cat) {
+            acc = acc.wrapping_add(cat.locales().len())
+        }
+    }
+    acc
+}

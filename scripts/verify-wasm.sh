@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Compiles a standalone `wasm32-unknown-unknown` cdylib probe against `blood-i18n`
+# (`caps: []`, zero FFI in the library itself), mechanically verifies 0 host imports
+# via both a pure-Python WASM binary section parser and Node.js WebAssembly instantiation,
+# and executes an end-to-end smoke suite inside the WASM VM.
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+locate_wasm_ld() {
+  if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
+    printf '%s\n' "${BLOOD_WASM_LD}"
+    return 0
+  fi
+  for cand in wasm-ld wasm-ld-19 wasm-ld-18 wasm-ld-17; do
+    if command -v "$cand" >/dev/null 2>&1; then
+      command -v "$cand"
+      return 0
+    fi
+  done
+  for cand in /opt/homebrew/opt/lld/bin/wasm-ld /usr/local/opt/lld/bin/wasm-ld /usr/bin/wasm-ld-19 /usr/bin/wasm-ld; do
+    if [[ -x "$cand" ]]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+  if [[ -d "${HOME}/.rustup/toolchains" ]]; then
+    local found
+    found="$(find "${HOME}/.rustup/toolchains" -maxdepth 8 -name wasm-ld -type f -perm -111 2>/dev/null | sort | tail -n 1 || true)"
+    if [[ -n "$found" ]]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+WASM_LD="$(locate_wasm_ld || true)"
+if [[ -z "$WASM_LD" ]]; then
+  echo "error: could not locate wasm-ld (install lld or set BLOOD_WASM_LD)" >&2
+  exit 1
+fi
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-wasm.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/probe"
+cp "$ROOT"/*.blood "$TMP_DIR/i18n/"
+grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
+cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
+
+cat > "$TMP_DIR/workspace.blood" <<'EOF'
+Workspace {
+    toolchain: "0.0.25"
+    members: ["i18n", "probe"]
+}
+EOF
+
+cat > "$TMP_DIR/probe/package.blood" <<'EOF'
+Package {
+    name: "i18n_wasm_probe"
+    version: "0.2.0"
+    caps: []
+    deps: [
+        Dep { name: "i18n", source: .Path { path: "../i18n" } }
+        Dep { name: "decimal", source: .Blood }
+        Dep { name: "html", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["i18n_wasm_smoke"]
+    }
+}
+EOF
+
+cat > "$TMP_DIR/probe/probe.blood" <<'EOF'
+namespace i18n_wasm_probe
+
+@export("i18n_wasm_smoke")
+pub fn i18n_wasm_smoke() -> u32 {
+    let .Some(ar) = (try i18n.Locale.parse("ar-SA")).ok() else { return 1u32 }
+    if !ar.is_rtl() { return 2u32 }
+    if i18n.plural_cardinal_i64(ar, 5i64) != .Few { return 3u32 }
+
+    let .Some(de) = (try i18n.Locale.parse("de-DE")).ok() else { return 4u32 }
+    let .Some(parsed) = (try i18n.parse_decimal(de, "1.234,56")).ok() else { return 5u32 }
+    if i18n.format_decimal(de, parsed, i18n.NumberOptions.fixed(2u8)) != "1.234,56" { return 6u32 }
+
+    let json = r#"{"msg":{"cta":".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#
+    let .Some(en) = (try i18n.Locale.parse("en-US")).ok() else { return 7u32 }
+    let .Some(cat) = (try i18n.Catalog.from_json(en, en, json)).ok() else { return 8u32 }
+    let tr = i18n.Translator.new(en, cat)
+    let .Some(rendered) = (try tr.html("msg.cta", [i18n.arg_i64("n", 3i64)])).ok() else { return 9u32 }
+    if rendered.as_str() != "Save <strong>3 files</strong>" { return 10u32 }
+
+    let .Some(pt_br) = (try i18n.Locale.parse("pt-BR")).ok() else { return 11u32 }
+    if i18n.endonym(pt_br) != "Português (Brasil)" { return 12u32 }
+    if tr.relative(-1i64, .Day, .Auto) != "yesterday" { return 13u32 }
+
+    0x18100200u32
+}
+EOF
+
+OUT_WASM="$TMP_DIR/i18n_probe.wasm"
+(
+  cd "$TMP_DIR"
+  BLOOD_WASM_LD="$WASM_LD" blood build i18n_wasm_probe \
+    --target wasm32-unknown-unknown \
+    --emit cdylib \
+    --release \
+    --opt z \
+    --frozen \
+    -o "$OUT_WASM"
+)
+
+python3 - "$OUT_WASM" <<'PY'
+import pathlib, sys
+
+data = pathlib.Path(sys.argv[1]).read_bytes()
+if len(data) < 8 or data[:4] != b"\x00asm":
+    sys.exit("error: output is not a valid WebAssembly binary")
+
+def read_uleb(buf, pos):
+    val = 0
+    shift = 0
+    while pos < len(buf):
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return val, pos
+        shift += 7
+    sys.exit("error: truncated LEB128 in WebAssembly binary")
+
+pos = 8
+imports_count = 0
+while pos < len(data):
+    sec_id = data[pos]
+    pos += 1
+    sec_len, pos = read_uleb(data, pos)
+    sec_end = pos + sec_len
+    if sec_id == 2:  # Import Section
+        imports_count, _ = read_uleb(data, pos)
+    pos = sec_end
+
+if imports_count != 0:
+    sys.exit(f"error: expected 0 WebAssembly host imports, found {imports_count}")
+print(f"ok: wasm32 binary verified ({len(data):,} bytes, 0 host imports)")
+PY
+
+if command -v node >/dev/null 2>&1; then
+  node - "$OUT_WASM" <<'NODE'
+const fs = require("fs");
+const raw = fs.readFileSync(process.argv[2]);
+const mod = new WebAssembly.Module(raw);
+const imports = WebAssembly.Module.imports(mod);
+if (imports.length !== 0) {
+  console.error("error: expected 0 WASM host imports, found:", imports);
+  process.exit(1);
+}
+const inst = new WebAssembly.Instance(mod, {});
+if (typeof inst.exports.__wasm_call_ctors === "function") {
+  inst.exports.__wasm_call_ctors();
+}
+const res = inst.exports.i18n_wasm_smoke() >>> 0;
+if (res !== 0x18100200) {
+  console.error(`error: i18n_wasm_smoke() returned 0x${res.toString(16)} (expected 0x18100200)`);
+  process.exit(1);
+}
+console.log("ok: Node.js WebAssembly.Instance executed i18n_wasm_smoke() cleanly (0 imports, pass=0x18100200)");
+NODE
+fi

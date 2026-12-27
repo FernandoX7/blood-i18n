@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "==> [1/6] File-size modularity (<= 650 hard, <= 500 soft), em-dash, and local-path hygiene"
+echo "==> [1/7] File-size modularity (<= 650 hard, <= 500 soft), em-dash, and local-path hygiene"
 python3 - <<'PY'
 import pathlib
 import sys
@@ -50,25 +50,29 @@ for s in scripts/*.sh; do
   bash -n "$s"
 done
 
-echo "==> [2/6] blood check"
+echo "==> [2/7] blood check"
 blood check
 
-echo "==> [3/6] blood lint --dead"
+echo "==> [3/7] blood lint --dead"
 blood lint --dead \
   --entry i18n.bench_locale_parse \
   --entry i18n.bench_negotiate_lookup \
   --entry i18n.bench_plural_cardinal \
   --entry i18n.bench_format_number_indian \
   --entry i18n.bench_format_currency_decimal \
-  --entry i18n.bench_format_message_plural_html
+  --entry i18n.bench_format_message_plural_html \
+  --entry i18n.bench_plural_arabic_slovenian \
+  --entry i18n.bench_parse_decimal_de \
+  --entry i18n.bench_mf2_match_markup \
+  --entry i18n.bench_catalog_from_json
 
-echo "==> [4/6] blood test (dev + VM fuzz seeds)"
+echo "==> [4/7] blood test (dev + VM fuzz seeds)"
 blood test
 
-echo "==> [5/6] blood test --release --guard"
+echo "==> [5/7] blood test --release --guard"
 blood test --release --guard --skip-tag fuzz
 
-echo "==> [6/6] Verify zero FFI / caps: [] manifest contract"
+echo "==> [6/7] Verify zero FFI / caps: [] manifest contract"
 python3 - <<'PY'
 import pathlib, sys
 manifest = pathlib.Path("package.blood").read_text(encoding="utf-8")
@@ -78,5 +82,8 @@ if "allow_ffi" in manifest or "ffi:" in manifest:
     sys.exit("error: package.blood must remain pure Blood with zero FFI")
 print("ok: pure Blood caps: [] manifest verified")
 PY
+
+echo "==> [7/7] Mechanical zero-import wasm32-unknown-unknown verification"
+./scripts/verify-wasm.sh
 
 echo "All gates passed."
