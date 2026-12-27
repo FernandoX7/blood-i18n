@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 env:
-  BLOOD_VERSION: "0.0.23"
-  BLOOD_LINUX_X86_64_SHA256: "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
+  BLOOD_VERSION: "0.0.25"
+  BLOOD_LINUX_X86_64_SHA256: "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84"
   BLOOD_TOOLCHAIN_AUTO: "0"
 
 jobs:
@@ -24,12 +24,13 @@ jobs:
       - name: Configure Blood cache directory
         run: echo "BLOOD_CACHE_DIR=${RUNNER_TEMP}/blood-cache" >> "$GITHUB_ENV"
 
-      - name: Install Clang and LLD
+      - name: Install Clang and LLD (with wasm-ld)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld
           echo "CC=$(command -v clang)" >> "$GITHUB_ENV"
           clang --version
+          wasm-ld --version
 
       - name: Install verified Blood ${{ env.BLOOD_VERSION }} toolchain
         run: |
@@ -56,7 +57,7 @@ jobs:
           blood pkg fetch --frozen
           git diff --exit-code package.lock
 
-      - name: Run verification gate
+      - name: Run verification gate (hygiene, check, lint --dead, test, guard, 0-import wasm32)
         run: ./scripts/gate.sh
 
       - name: Run coverage-guided VM fuzzing

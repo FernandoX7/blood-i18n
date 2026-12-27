@@ -1,10 +1,13 @@
 /// Pure-Blood internationalization and localization (`i18n`, `caps: []`).
-/// Provides BCP 47 locale tags, RFC 4647 negotiation, CLDR plural rules,
-/// locale-aware numbers, ISO 4217 currencies, units, civil date/time, lists,
-/// MF2-inspired message formatting, HTML-safe rendering, and catalog auditing.
+/// Provides BCP 47 locale tags, RTL directionality, RFC 4647 negotiation,
+/// 6-category CLDR plural rules, locale-aware number formatting & parsing,
+/// ISO 4217 currencies, units, civil date/time, relative time, lists,
+/// Intl.DisplayNames, Unicode MessageFormat 2.0 (LDML Part 9) with rich
+/// inline markup (`MessagePart`), XSS-safe HTML rendering, JSON catalog
+/// loading, scoped `Translator` handles, and catalog auditing.
 namespace i18n
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.2.0"
 
 /// Maximum accepted byte length of a single BCP 47 locale tag.
 pub const MAX_LOCALE_TAG_LEN: u64 = 128u64
@@ -18,14 +21,32 @@ pub const MAX_ACCEPT_LANGUAGE_ITEMS: u64 = 64u64
 /// Maximum accepted byte length of a message format template.
 pub const MAX_TEMPLATE_LEN: u64 = 65536u64
 
-/// Maximum nesting depth of plural/select blocks in a message template.
+/// Maximum nesting depth of plural/select/markup blocks in a message template.
 pub const MAX_TEMPLATE_DEPTH: u64 = 16u64
 
-/// Maximum branches allowed inside a single plural/select expression.
+/// Maximum branches or MF2 variants allowed inside a single match/plural/select expression.
 pub const MAX_TEMPLATE_BRANCHES: u64 = 64u64
+
+/// Maximum declarations (`.input` / `.local`) allowed in a single MF2 message.
+pub const MAX_MF2_DECLS: u64 = 32u64
+
+/// Maximum selectors allowed in a single MF2 `.match` statement.
+pub const MAX_MF2_SELECTORS: u64 = 8u64
 
 /// Maximum variant subtags allowed on a single `Locale`.
 pub const MAX_VARIANT_COUNT: u64 = 8u64
+
+/// Maximum accepted byte length for locale-aware decimal parsing.
+pub const MAX_NUMBER_PARSE_LEN: u64 = 128u64
+
+/// Maximum accepted byte length for JSON catalog loading (4 MiB).
+pub const MAX_JSON_CATALOG_LEN: u64 = 4_194_304u64
+
+/// Maximum object nesting depth for JSON catalog flattening.
+pub const MAX_JSON_CATALOG_DEPTH: u64 = 16u64
+
+/// Maximum flattened translation entries accepted from a single JSON catalog payload.
+pub const MAX_JSON_CATALOG_KEYS: u64 = 65536u64
 
 /// Typed recoverable failure raised by parsers, formatters, and validators.
 @derive(Eq, Show)
@@ -33,6 +54,8 @@ pub enum Error {
     InvalidLocale { input: str }
     InputTooLong { len: u64, limit: u64 }
     InvalidCurrency { code: str }
+    InvalidNumber { input: str }
+    InvalidJson { at: u64, detail: str }
     InvalidTemplate { at: u64, detail: str }
     TemplateDepthExceeded { max_depth: u64 }
     MissingKey { locale: str, key: str }

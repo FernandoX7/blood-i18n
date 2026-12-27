@@ -24,7 +24,7 @@ pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u
     }
     let labels = byte_unit_labels(locale, base)
     if bytes < step {
-        return join_value_unit(format_u64(locale, bytes), labels[0u64])
+        return join_value_unit(move format_u64(locale, bytes), labels[0u64])
     }
     let (tier, divisor) = select_byte_tier(bytes, step)
     let dp = std.num.min<u8>(decimals, 6u8)
@@ -36,7 +36,7 @@ pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u
         scaled = scale_u64_div(bytes, divisor, dp)
     }
     let num_str = format_decimal(locale, scaled, NumberOptions.fixed(dp))
-    join_value_unit(num_str, labels[tier])
+    join_value_unit(move num_str, labels[tier])
 }
 
 /// Formats a byte count using `base` with single-pass adaptive precision (1 dp below 100,
@@ -48,7 +48,7 @@ pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
     }
     let labels = byte_unit_labels(locale, base)
     if bytes < step {
-        return join_value_unit(format_u64(locale, bytes), labels[0u64])
+        return join_value_unit(move format_u64(locale, bytes), labels[0u64])
     }
     let (tier, divisor) = select_byte_tier(bytes, step)
     let step_dec = decimal.Decimal.from_u64(step)
@@ -69,7 +69,7 @@ pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
     }
     let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
     let num_str = format_decimal(locale, scaled, opts)
-    join_value_unit(num_str, labels[tier])
+    join_value_unit(move num_str, labels[tier])
 }
 
 /// Formats megapixels (`"48.7\u{00A0}MP"`, `"48,7\u{00A0}Mpx"` in `fr`, `"48,7\u{00A0}МП"` in `ru`).
@@ -89,7 +89,7 @@ pub fn format_pixels(locale: Locale, pixels: u64) -> str {
         "uk" => "пікс."
         _ => "px"
     }
-    join_value_unit(format_u64(locale, pixels), unit)
+    join_value_unit(move format_u64(locale, pixels), unit)
 }
 
 /// Formats 2D pixel dimensions (`"4,032\u{00A0}×\u{00A0}3,024\u{00A0}px"`).
@@ -145,15 +145,14 @@ pub fn format_mp_per_sec(locale: Locale, rate: decimal.Decimal, decimals: u8) ->
 pub fn format_unit(locale: Locale, value: decimal.Decimal, decimals: u8, unit_label: str) -> str {
     let dp = std.num.min<u8>(decimals, decimal.Decimal.MAX_SCALE)
     let num_str = format_decimal(locale, value, NumberOptions.fixed(dp))
-    join_value_unit(num_str, unit_label)
+    join_value_unit(move num_str, unit_label)
 }
 
-priv fn join_value_unit(num_str: str, unit_label: str) -> str {
-    let b = std.text.Builder.with_capacity(num_str.len() + NBSP.len() + unit_label.len())
-    b.push_str(num_str)
+priv fn join_value_unit(move num_str: str, unit_label: str) -> str {
+    let b = std.text.into_bytes(move num_str)
     b.push_str(NBSP)
     b.push_str(unit_label)
-    b.finish()
+    (try b.into_str()).ok() ?? ""
 }
 
 priv fn select_byte_tier(bytes: u64, step: u64) -> (u64, u64) {
