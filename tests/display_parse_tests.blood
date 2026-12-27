@@ -191,5 +191,21 @@ test "extended RelativeUnit (Week, Month, Year) and RelativeStyle.Auto match CLD
     assert format_relative_time(pl, 5i64, .Month) == "za 5 miesięcy"
     assert format_relative_time(ar, -2i64, .Day) == "قبل 2 يومين"
     assert format_relative_time(ar, -5i64, .Day) == "قبل 5 أيام"
+    // Arabic CLDR v48 / ICU 78.3: .Many (11..99) takes accusative singular (يومًا / أسبوعًا / شهرًا),
+    // while .Zero (0) and .Other (100, 200, 1000) take genitive singular (يوم / أسبوع / شهر).
+    assert format_relative_time(ar, 0i64, .Day) == "خلال 0 يوم"
+    assert format_relative_time(ar, -11i64, .Day) == "قبل 11 يومًا"
+    assert format_relative_time(ar, 25i64, .Day) == "خلال 25 يومًا"
+    assert format_relative_time(ar, -100i64, .Day) == "قبل 100 يوم"
+    assert format_relative_time(ar, 100i64, .Day) == "خلال 100 يوم"
+    assert format_relative_time(ar, 0i64, .Week) == "خلال 0 أسبوع"
+    assert format_relative_time(ar, -11i64, .Week) == "قبل 11 أسبوعًا"
+    assert format_relative_time(ar, -100i64, .Week) == "قبل 100 أسبوع"
+    assert format_relative_time(ar, 0i64, .Month) == "خلال 0 شهر"
+    assert format_relative_time(ar, 11i64, .Month) == "خلال 11 شهرًا"
+    assert format_relative_time(ar, 100i64, .Month) == "خلال 100 شهر"
+    assert format_relative_time(ar, -11i64, .Year) == "قبل 11 سنة"
+    assert format_relative_time(ar, -100i64, .Year) == "قبل 100 سنة"
+    assert format_relative_time_with(ar, 0i64, .Year, .Auto) == "السنة الحالية"
     assert format_relative_time(he, 3i64, .Week) == "בעוד 3 שבועות"
 }

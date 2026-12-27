@@ -372,13 +372,13 @@ priv fn relative_unit_word(lang: str, is_hant: bool, cat: PluralCategory, unit: 
         ("th", .Month) => "เดือน"
         ("th", .Year) => "ปี"
 
-        ("ar", .Second) => match cat { .One => "ثانية", .Two => "ثانيتين", .Few => "ثوانٍ", _ => "ثانية" }
-        ("ar", .Minute) => match cat { .One => "دقيقة", .Two => "دقيقتين", .Few => "دقائق", _ => "دقيقة" }
-        ("ar", .Hour) => match cat { .One => "ساعة", .Two => "ساعتين", .Few => "ساعات", _ => "ساعة" }
-        ("ar", .Day) => match cat { .One => "يوم", .Two => "يومين", .Few => "أيام", _ => "يومًا" }
-        ("ar", .Week) => match cat { .One => "أسبوع", .Two => "أسبوعين", .Few => "أسابيع", _ => "أسبوعًا" }
-        ("ar", .Month) => match cat { .One => "شهر", .Two => "شهرين", .Few => "أشهر", _ => "شهرًا" }
-        ("ar", .Year) => match cat { .One => "سنة", .Two => "سنتين", .Few => "سنوات", _ => "سنة" }
+        ("ar", .Second) => match cat { .Two => "ثانيتين", .Few => "ثوانٍ", _ => "ثانية" }
+        ("ar", .Minute) => match cat { .Two => "دقيقتين", .Few => "دقائق", _ => "دقيقة" }
+        ("ar", .Hour) => match cat { .Two => "ساعتين", .Few => "ساعات", _ => "ساعة" }
+        ("ar", .Day) => match cat { .Two => "يومين", .Few => "أيام", .Many => "يومًا", _ => "يوم" }
+        ("ar", .Week) => match cat { .Two => "أسبوعين", .Few => "أسابيع", .Many => "أسبوعًا", _ => "أسبوع" }
+        ("ar", .Month) => match cat { .Two => "شهرين", .Few => "أشهر", .Many => "شهرًا", _ => "شهر" }
+        ("ar", .Year) => match cat { .Two => "سنتين", .Few => "سنوات", _ => "سنة" }
 
         ("he", .Second) => if one { "שנייה" } else { "שניות" }
         ("he", .Minute) => if one { "דקה" } else { "דקות" }

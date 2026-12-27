@@ -264,13 +264,27 @@ test "scoped Translator handle formats messages, parts, HTML, numbers, currency,
     assert tr.region_name("US") == .Some("Vereinigte Staaten")
     assert tr.parse_decimal("1.234,56")? == val
 
-    // Standalone Translator.for_locale on RTL locale.
+    // Standalone Translator.for_locale on RTL locales (Arabic and Hebrew).
     let tr_ar = Translator.for_locale(ar)
     assert tr_ar.direction() == .Rtl
     assert tr_ar.is_rtl()
+    assert tr_ar.date(std.time.date(2026i32, 12u8, 26u8)?, .Long) == "26 ديسمبر 2026"
+    assert tr_ar.date(std.time.date(2026i32, 12u8, 26u8)?, .Full) == "السبت، 26 ديسمبر 2026"
+    assert tr_ar.list(["أ", "ب", "ج"], .Conjunction) == "أ وب وج"
     assert tr_ar.relative(-1i64, .Day, .Auto) == "أمس"
+    assert tr_ar.relative(-11i64, .Day, .Always) == "قبل 11 يومًا"
+    assert tr_ar.relative(-100i64, .Day, .Always) == "قبل 100 يوم"
     assert tr_ar.language_name(Locale.parse("en")?) == "الإنجليزية"
     assert tr_ar.currency_name(.USD) == "دولار أمريكي"
+
+    let tr_he = Translator.for_locale(Locale.parse("he-IL")?)
+    assert tr_he.direction() == .Rtl
+    assert tr_he.is_rtl()
+    assert tr_he.date(std.time.date(2026i32, 12u8, 26u8)?, .Long) == "26 בדצמבר 2026"
+    assert tr_he.date(std.time.date(2026i32, 12u8, 26u8)?, .Full) == "יום שבת, 26 בדצמבר 2026"
+    assert tr_he.list(["א", "ב", "ג"], .Conjunction) == "א, ב וג"
+    assert tr_he.list(["PNG", "JPEG", "WebP"], .Conjunction) == "PNG, JPEG ו-WebP"
+    assert tr_he.relative(-1i64, .Day, .Auto) == "אתמול"
 }
 
 test "MF2 LDML Part 9 declaration ordering rejects forward references, duplicates, and self-references" {

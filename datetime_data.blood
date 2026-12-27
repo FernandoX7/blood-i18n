@@ -66,6 +66,14 @@ priv fn date_pattern_for(locale: Locale) -> DatePattern {
             order: .Dmy, short_sep: "-", pad_short: true, day_dot: false,
             hour12_default: false, am_label: "a.m.", pm_label: "p.m.", pm_prefix: false, cjk_style: 0u8,
         }
+        "ar" => DatePattern {
+            order: .Dmy, short_sep: "/", pad_short: false, day_dot: false,
+            hour12_default: true, am_label: "ص", pm_label: "م", pm_prefix: false, cjk_style: 0u8,
+        }
+        "he" => DatePattern {
+            order: .Dmy, short_sep: ".", pad_short: false, day_dot: false,
+            hour12_default: false, am_label: "AM", pm_label: "PM", pm_prefix: false, cjk_style: 0u8,
+        }
         _ => DatePattern {
             order: .Dmy, short_sep: "/", pad_short: true, day_dot: false,
             hour12_default: false, am_label: "AM", pm_label: "PM", pm_prefix: false, cjk_style: 0u8,
@@ -97,6 +105,8 @@ priv fn localized_months_long(lang: str) -> [str; 12] {
         "cs" => ["ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince"]
         "ro" => ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"]
         "th" => ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
+        "ar" => ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        "he" => ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
         _ => ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     }
 }
@@ -125,6 +135,8 @@ priv fn localized_months_short(lang: str) -> [str; 12] {
         "cs" => ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]
         "ro" => ["ian.", "feb.", "mar.", "apr.", "mai", "iun.", "iul.", "aug.", "sept.", "oct.", "nov.", "dec."]
         "th" => ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+        "ar" => ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        "he" => ["ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳"]
         _ => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     }
 }
@@ -153,6 +165,8 @@ priv fn localized_weekdays_long(lang: str) -> [str; 7] {
         "cs" => ["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"]
         "ro" => ["luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică"]
         "th" => ["วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์", "วันอาทิตย์"]
+        "ar" => ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+        "he" => ["יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "יום שבת", "יום ראשון"]
         _ => ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     }
 }
@@ -181,6 +195,8 @@ priv fn localized_weekdays_short(lang: str) -> [str; 7] {
         "cs" => ["po", "út", "st", "čt", "pá", "so", "ne"]
         "ro" => ["lun.", "mar.", "mie.", "joi", "vin.", "sâm.", "dum."]
         "th" => ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."]
+        "ar" => ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+        "he" => ["יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת", "יום א׳"]
         _ => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     }
 }
@@ -314,7 +330,7 @@ priv fn auto_year_phrase(lang: str, value: i64) -> Option<str> {
         "cs" => ["minulý rok", "tento rok", "příští rok"]
         "ro" => ["anul trecut", "anul acesta", "anul viitor"]
         "th" => ["ปีที่แล้ว", "ปีนี้", "ปีหน้า"]
-        "ar" => ["السنة الماضية", "هذه السنة", "السنة القادمة"]
+        "ar" => ["السنة الماضية", "السنة الحالية", "السنة القادمة"]
         "he" => ["השנה שעברה", "השנה", "השנה הבאה"]
         _ => ["last year", "this year", "next year"]
     }

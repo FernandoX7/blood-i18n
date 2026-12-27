@@ -118,6 +118,7 @@ pub fn format_datetime(
     let t_str = format_time(locale, dt.time, time_style, .Auto)
     let glue = match locale.language {
         "zh" | "ja" | "ko" => " "
+        "ar" => "، "
         _ => ", "
     }
     let b = std.text.into_bytes(move d_str)
@@ -191,7 +192,7 @@ priv fn format_date_named(
 
     if with_weekday {
         b.push_str(weekday_name(locale, std.time.weekday(date), false))
-        b.push_str(", ")
+        b.push_str(if locale.language == "ar" { "، " } else { ", " })
     }
     let m_str = month_name(locale, date.month, short_month)
     match pat.order {
@@ -215,6 +216,10 @@ priv fn format_date_named(
                 b.push_str(" de ")
                 b.push_str(m_str)
                 b.push_str(" de ")
+            } else if locale.language == "he" {
+                b.push_str(" ב")
+                b.push_str(m_str)
+                b.push_byte(32u8)
             } else {
                 b.push_byte(32u8)
                 b.push_str(m_str)
