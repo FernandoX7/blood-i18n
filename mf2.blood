@@ -146,7 +146,7 @@ priv fn parse_mf2_message(src: str) -> Mf2Message fails { Error } {
     let pos = skip_ws(raw, 0u64, n)
 
     let decls: Vec<Mf2Decl> = []
-    let declared_names: Vec<str> = []
+    let seen_vars: Vec<str> = []
 
     // 1. Parse optional `.input` and `.local` declarations.
     while pos < n {
@@ -163,10 +163,10 @@ priv fn parse_mf2_message(src: str) -> Mf2Message fails { Error } {
                 .Var(vn) => vn.clone()
                 _ => fail Error.InvalidTemplate { at: pos, detail: ".input expression must reference a $$variable" }
             }
-            if declared_names.contains(var_name) {
-                fail Error.InvalidTemplate { at: pos, detail: "duplicate MF2 variable declaration" }
+            if seen_vars.contains(var_name) {
+                fail Error.InvalidTemplate { at: pos, detail: "duplicate or forward-referenced MF2 variable declaration" }
             }
-            declared_names.push(var_name.clone())
+            record_mf2_decl_vars(expr, var_name, mut seen_vars)
             decls.push(Mf2Decl { is_local: false, name: move var_name, expr: move expr })
             pos = skip_ws(raw, after_expr, n)
             continue
@@ -179,8 +179,8 @@ priv fn parse_mf2_message(src: str) -> Mf2Message fails { Error } {
             pos = skip_ws(raw, kw_end, n)
             if pos == kw_end { fail Error.InvalidTemplate { at: pos, detail: "expected whitespace after .local" } }
             let (var_name, after_var) = parse_mf2_var(src, raw, pos, n)?
-            if declared_names.contains(var_name) {
-                fail Error.InvalidTemplate { at: pos, detail: "duplicate MF2 variable declaration" }
+            if seen_vars.contains(var_name) {
+                fail Error.InvalidTemplate { at: pos, detail: "duplicate or forward-referenced MF2 variable declaration" }
             }
             pos = skip_ws(raw, after_var, n)
             if pos >= n || raw[pos] != 61u8 {
@@ -191,7 +191,8 @@ priv fn parse_mf2_message(src: str) -> Mf2Message fails { Error } {
                 fail Error.InvalidTemplate { at: pos, detail: "expected '{' in .local expression" }
             }
             let (expr, after_expr) = parse_mf2_expr(src, raw, pos, n)?
-            declared_names.push(var_name.clone())
+            if mf2_expr_refs_var(expr, var_name) { fail Error.InvalidTemplate { at: pos, detail: "self-referential .local MF2 declaration" } }
+            record_mf2_decl_vars(expr, var_name, mut seen_vars)
             decls.push(Mf2Decl { is_local: true, name: move var_name, expr: move expr })
             pos = skip_ws(raw, after_expr, n)
             continue

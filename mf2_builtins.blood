@@ -391,6 +391,18 @@ priv fn is_catchall_key(key: str, quoted: bool) -> bool {
     !quoted && key == "*"
 }
 
+priv fn mf2_expr_refs_var(expr: Mf2Expr, var_name: str) -> bool {
+    if expr.operand is .Var(vn) { if vn == var_name { return true } }
+    for opt in expr.options { if opt.is_var && opt.value == var_name { return true } }
+    false
+}
+
+priv fn record_mf2_decl_vars(expr: Mf2Expr, var_name: str, mut seen: Vec<str>) {
+    if !seen.contains(var_name) { seen.push(var_name.clone()) }
+    if expr.operand is .Var(vn) { if !seen.contains(vn) { seen.push(vn.clone()) } }
+    for opt in expr.options { if opt.is_var && !seen.contains(opt.value) { seen.push(opt.value.clone()) } }
+}
+
 priv fn collect_expr_external_vars(expr: Mf2Expr, locals: [str], mut names: Vec<str>) {
     if expr.operand is .Var(vn) {
         if !str_slice_contains(locals, vn) { names.push(vn.clone()) }

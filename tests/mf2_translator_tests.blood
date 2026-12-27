@@ -273,6 +273,39 @@ test "scoped Translator handle formats messages, parts, HTML, numbers, currency,
     assert tr_ar.currency_name(.USD) == "دولار أمريكي"
 }
 
+test "MF2 LDML Part 9 declaration ordering rejects forward references, duplicates, and self-references" {
+    let en = Locale.parse("en-US")?
+    for bad in [
+        r#".local $a = {$x} .input {$x :number} {{{$a}}}"#,
+        r#".local $a = {$x} .local $x = {1} {{{$a}}}"#,
+        r#".local $x = {$x} {{{$x}}}"#,
+        r#".local $x = {1 :number minFractionDigits=$x} {{{$x}}}"#,
+        r#".local $a = {1 :number minFractionDigits=$x} .input {$x :integer} {{{$a}}}"#,
+        r#".local $a = {1 :number minFractionDigits=$x} .local $x = {2} {{{$a}}}"#,
+        r#".input {$n :number minFractionDigits=$dp} .input {$dp :integer} {{{$n}}}"#,
+        r#".input {$n :number minFractionDigits=$dp} .local $dp = {2} {{{$n}}}"#,
+        r#".local $a = {$x} .local $b = {$a} .input {$x :number} {{{$b}}}"#,
+        r#".input {$x :number} .input {$x :integer} {{{$x}}}"#,
+        r#".input {$x :number} .local $x = {1} {{{$x}}}"#,
+        r#".local $x = {1} .input {$x :number} {{{$x}}}"#,
+        r#".local $x = {1} .local $x = {2} {{{$x}}}"#,
+        r#".local $a = {$x} .input {$x :number} .match $x * {{{$a}}}"#,
+        r#".local $x = {$x} .match $x * {{{$x}}}"#,
+    ] {
+        assert (try validate_template(bad)).is_err()
+        assert (try format_mf2(en, bad, [arg_i64("x", 2i64), arg_i64("n", 1i64), arg_i64("dp", 2i64)])).is_err()
+    }
+
+    // Valid declaration orders: shared external input across two .locals, and prior-declared option var.
+    let shared_ext = r#".local $a = {$x :number} .local $b = {$x :integer} {{{$a} / {$b}}}"#
+    assert format_mf2(en, shared_ext, [arg_decimal("x", decimal.Decimal.parse("1234.5")?)])? == "1,234.5 / 1,234"
+    assert extract_placeholders(shared_ext)? == ["x"]
+
+    let ordered_opt = r#".input {$dp :integer} .input {$n :number minFractionDigits=$dp} {{{$n}}}"#
+    assert format_mf2(en, ordered_opt, [arg_i64("dp", 2i64), arg_decimal("n", decimal.Decimal.parse("1.5")?)])? == "1.50"
+    assert extract_placeholders(ordered_opt)? == ["dp", "n"]
+}
+
 test "MF2 & ICU1 edge cases: missing args, fraction-aware plurals, .local chains, var options, XSS rel, multi-selector audit" {
     let en = Locale.parse("en-US")?
     let fr = Locale.parse("fr-FR")?
