@@ -1,0 +1,44 @@
+---
+name: cldr-mf2-standards
+description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form plurals and PluralOperands, exact decimal.Decimal/ISO 4217 formatting, Unicode MF2 (LDML Part 9) semantics, XSS-safe allowlisted HTML, and CatalogAudit parity. Use when editing localization, messaging, or catalog modules."
+---
+
+# CLDR, RFC, ISO & MessageFormat 2.0 Verification Playbook
+
+## 1. Locale, Negotiation & Plural Standards
+
+- **BCP 47 / RFC 5646 (`locale.blood`, `locale_tables.blood`):** Preserve strict canonicalization, deprecated subtag aliasing, Chinese implied script rules, CLDR likely subtags, RTL directionality (`Locale.direction()`, `Locale.is_rtl()`), and `MAX_LOCALE_TAG_LEN` / `MAX_VARIANT_COUNT` caps.
+- **RFC 9110 / RFC 4647 (`negotiate.blood`):** Keep exact integer `q` thousandths (`0..=1000`), `;q=0` exclusions, script/region affinity, and `MAX_ACCEPT_LANGUAGE_LEN` / `MAX_ACCEPT_LANGUAGE_ITEMS` caps.
+- **CLDR v48 Plurals (`plural.blood`, `plural_operands.blood`):** Verify all 6 categories (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) on exact `PluralOperands` (`i, v, w, f, t, c`) across cardinal and ordinal rules, keeping `required_plural_categories` synchronized with the rule evaluators.
+
+## 2. Exact Numeric, Currency, Unit, Date & Display Standards
+
+- **Numbers & Parsing (`number.blood`, `number_parse.blood`, `locale_data.blood`):** Build all formatting and parsing on exact `decimal.Decimal` and `std.i64.unsigned_abs` with zero floating-point drift; verify Western `3,3` vs Indian `3,2` grouping and `MAX_NUMBER_PARSE_LEN`.
+- **Currencies & Units (`currency.blood`, `units.blood`):** Preserve ISO 4217 0/2/3 minor-unit precision, `Standard` vs `Accounting` negative styles, SI/IEC byte tiers, and `\u{00A0}` non-breaking space glue.
+- **Dates, Relative Time, Lists & DisplayNames (`datetime*.blood`, `relative_time.blood`, `list.blood`, `display_names*.blood`):** Keep proleptic Gregorian calendar math on `std.time`, CLDR-pluralized `RelativeStyle.Always` / `Auto`, CLDR `Conjunction`/`Disjunction`/`Unit` lists (including Hebrew conjunction hyphenation), and `Intl.DisplayNames` lookups tested in `tests/`.
+
+## 3. Unicode MessageFormat 2.0 (LDML Part 9), Rich Markup & CatalogAudit
+
+- **MF2 Semantics (`mf2.blood`, `mf2_eval.blood`, `mf2_builtins.blood`):**
+  - Enforce exact lowercase plural selector keys (`zero`, `one`, `two`, `few`, `many`, `other`).
+  - Reject forward-referenced and self-referential `.input`/`.local` declarations.
+  - Keep `:compact`, `:percent input=ratio`, `:currency`, and `:bytes` selector plural operands aligned with formatted output.
+  - Enforce `MAX_TEMPLATE_LEN`, `MAX_TEMPLATE_DEPTH`, `MAX_TEMPLATE_BRANCHES`, `MAX_MF2_DECLS`, and `MAX_MF2_SELECTORS`.
+- **XSS-Safe Rich Markup (`message_parts.blood`, `message.blood`):**
+  - Allow only the 16 allowlisted tags (`strong/bold`, `b`, `em/italic`, `i`, `u`, `del/s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a/link`, `br`, `wbr`).
+  - Validate every anchor `href` through `html.Url.parse` (allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while stripping `javascript:`, `data:`, `vbscript:`, and control bytes).
+  - Always enforce `rel="noopener noreferrer"` on `target="_blank"` links and escape text/attributes via `html`.
+- **Catalog & Audit (`catalog.blood`, `catalog_audit.blood`, `translator.blood`):**
+  - Enforce `MAX_JSON_CATALOG_LEN`, `MAX_JSON_CATALOG_DEPTH`, and `MAX_JSON_CATALOG_KEYS` with atomic failure on malformed JSON.
+  - Keep `CatalogAudit` aligned with `required_plural_categories` (`AuditIssueKind.MissingPluralBranch`), placeholder parity, and ICU1/MF2 syntax validation.
+
+## 4. Required Verification
+
+Run after any standards or parser change:
+
+```sh
+python3 scripts/check-arch.py
+blood test
+blood test --release --guard --skip-tag fuzz
+blood test --fuzz 10s --tag fuzz
+```

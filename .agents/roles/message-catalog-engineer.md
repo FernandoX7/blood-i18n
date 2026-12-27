@@ -24,6 +24,7 @@ reads:
   - relative_time.blood
   - display_names.blood
   - list.blood
+  - tests/AGENTS.md
 forbidden:
   - i18n.blood
   - locale.blood
@@ -47,8 +48,10 @@ forbidden:
   - scripts/
   - examples/
 required_skills:
-  - blood-i18n-contributor
+  - blood-ground-truth
+  - cldr-mf2-standards
 gate_commands:
+  - python3 scripts/check-arch.py
   - blood check
   - blood test
   - blood test --release --guard --skip-tag fuzz

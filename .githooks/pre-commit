@@ -5,13 +5,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 python3 scripts/check-harness.py
+python3 scripts/check-arch.py
 
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f"
 done
 
-STAGED="$(git diff --cached --name-only --diff-filter=ACMR || true)"
-if printf '%s\n' "$STAGED" | grep -Eq '(^package\.blood$|\.blood$)'; then
+STAGED="$(git diff --cached --name-only --diff-filter=ACMRD || true)"
+if printf '%s\n' "$STAGED" | grep -Eq '(^package\.(blood|lock)$|\.blood$)'; then
   blood check
   blood lint --dead \
     --entry i18n.bench_locale_parse \

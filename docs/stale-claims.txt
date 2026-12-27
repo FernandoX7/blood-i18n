@@ -1,0 +1,20 @@
+# Retired / stale claims mechanically forbidden across active docs, AGENTS.md,
+# .agents/, .github/, scripts/*.sh, and .githooks/ (historical CHANGELOG.md excluded).
+# Lines starting with `#` or blank lines are ignored.
+# Prefix a line with `re:` to match a Python regular expression; otherwise literal substring match.
+
+# Retired vendor-specific instruction files & singular typo (replaced by universal AGENTS.md)
+re:(?i)\bclaude(?:\.local)?\.md\b
+re:(?i)\bgemini(?:\.local)?\.md\b
+re:(?i)\b(?:agent|codex|cursor|copilot|opencode|antigravity|windsurf)\.md\b
+re:(?i)(?:^|[\s`"'(\[/])(?:\.(?:cursor|cline|windsurf|roo)rules|\.(?:claude|cursor|gemini|aider)ignore|\.aider\.conf\.yml|copilot-instructions\.md)\b
+re:(?i)(?:^|[\s`"'(\[/])(?:_agents?|\.github/(?:instructions|prompts|agents)|\.(?:claude|gemini|cursor|windsurf|cline|roo|codex|opencode|agent|antigravity|kilocode|continue|amazonq|trae|junie|kiro|augment|qoder))/
+
+# Deprecated Gemini CLI (replaced by Antigravity `agy`)
+re:(?i)\bgemini[\s-]+cli\b
+
+# Retired monolithic contributor skill (split into 3 progressive skills)
+blood-i18n-contributor
+
+# Superseded pre-0.0.25 Blood toolchain versions (prose and manifest pins)
+re:(?<![0-9.])0\.0\.2[0-4](?![0-9.])

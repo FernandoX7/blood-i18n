@@ -3,6 +3,16 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `scripts/check-arch.py` deterministic architecture sensor enforcing pure-Blood `caps: []`, zero FFI/`std.Unsafe`, core-to-message layering, `tests/bench_tests.blood` `--entry` lockstep, `@tag("fuzz")` tagging on VM tape fuzzers, DoS bounds constants, `html.Url.parse` validation, and `examples/` isolation.
+- `docs/stale-claims.txt` retired-claim registry blocking regressions to vendor instruction files, deprecated CLIs, monolithic skills, and superseded pre-`0.0.25` Blood toolchain versions.
+
+### Changed
+- Migrated the AI harness to a 100% agent-agnostic structure: replaced vendor-specific `CLAUDE.md` and `GEMINI.md` with an ultra-lean root `AGENTS.md` (`<= 100` lines), 6 path-scoped nested `AGENTS.md` files (`.agents/`, `tests/`, `examples/`, `docs/`, `scripts/`, `.github/`), and 3 progressive `.agents/skills/` (`blood-ground-truth`, `cldr-mf2-standards`, `release-docs-verification`).
+- Upgraded `scripts/check-harness.py`, `scripts/gate.sh`, `.githooks/pre-commit`, and `.agents/roles/` to mechanically enforce agent-agnostic paths, `AGENTS.md` line caps, YAML frontmatter (including multi-line block scalars), retired claims, and hardened CI workflow checks (job-level `timeout-minutes` scoping and block/flow write-permission bans).
+
 ## [0.2.2] - 2026-12-27
 
 ### Added

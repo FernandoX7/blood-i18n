@@ -1,0 +1,16 @@
+# `docs/` Agent Map
+
+Path-scoped rules for the 14 localized READMEs (`docs/i18n/README.<lang>.md`) and retired-claim registry (`docs/stale-claims.txt`).
+
+## Non-Discoverable Invariants
+
+1. **15-Language README Parity (`scripts/check-harness.py`):**
+   - Root `README.md` plus all 14 `docs/i18n/README.<lang>.md` files (`es`, `zh-hans`, `hi`, `fr`, `de`, `ja`, `pt-br`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`) must all cross-link each other.
+   - Every README must include `assets/blood-i18n-mark.svg`, link `https://tinyblood.com/` in Used in Production (zero private repo links), and pin the exact `toolchain` and `tag: "v<version>"` from `package.blood`.
+   - Keep relative links and `#anchor` fragments valid across all 15 files.
+2. **Factual Benchmarks Only:**
+   - Never invent or extrapolate timing numbers; update benchmark tables only from live `blood bench --samples 5` runs on the pinned Blood toolchain.
+3. **Retired Claims (`docs/stale-claims.txt`):**
+   - `scripts/check-harness.py` scans all active docs, harness files, workflows, hooks, and shell scripts against `docs/stale-claims.txt` (excluding `CHANGELOG.md` history).
+   - Add retired filenames, deprecated CLIs, superseded skill names, or old toolchain pins here whenever architecture changes so agents never regress to stale prose.
+   - Keep all files free of `U+2014` em dashes and local home paths.

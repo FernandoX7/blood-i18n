@@ -4,8 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "==> [1/8] Harness drift, ownership, modularity, hygiene & shell syntax"
+echo "==> [1/8] Harness drift, arch boundaries, ownership, hygiene & shell syntax"
 python3 scripts/check-harness.py
+python3 scripts/check-arch.py
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f"
 done
@@ -34,12 +35,14 @@ blood test --release --guard --skip-tag fuzz
 
 echo "==> [6/8] Verify zero FFI / caps: [] manifest contract"
 python3 - <<'PY'
-import pathlib, sys
-manifest = pathlib.Path("package.blood").read_text(encoding="utf-8")
-if "caps: []" not in manifest:
-    sys.exit("error: package.blood must declare caps: []")
-if "allow_ffi" in manifest or "ffi:" in manifest:
-    sys.exit("error: package.blood must remain pure Blood with zero FFI")
+import pathlib, re, sys
+raw = pathlib.Path("package.blood").read_text(encoding="utf-8")
+manifest = "\n".join(re.sub(r"//.*$", "", l) for l in raw.splitlines())
+caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", manifest)]
+if not caps or any(c != "" for c in caps):
+    sys.exit("error: package.blood must declare only caps: []")
+if re.search(r"\b(?:test_caps\s*:\s*\[\s*[^\]]+|grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", manifest):
+    sys.exit("error: package.blood must remain pure Blood with zero grants/FFI")
 print("ok: pure Blood caps: [] manifest verified")
 PY
 

@@ -29,6 +29,7 @@ reads:
   - package.blood
   - package.lock
   - message_parts.blood
+  - tests/AGENTS.md
   - tests/bench_tests.blood
   - tests/verify_fuzz_tests.blood
   - tests/verify_fuzz_v2_tests.blood
@@ -48,14 +49,16 @@ forbidden:
   - scripts/
   - examples/
 required_skills:
-  - blood-i18n-contributor
+  - blood-ground-truth
+  - cldr-mf2-standards
 gate_commands:
+  - python3 scripts/check-arch.py
   - blood check
   - blood test
   - blood test --release --guard --skip-tag fuzz
   - ./scripts/gate.sh
 handoff_contract:
-  - 'Keep `i18n` strictly `caps: []` with zero FFI, zero `unsafe`, and zero host capability leaks.'
+  - 'Keep `i18n` strictly `caps: []` with zero FFI, zero `std.Unsafe`, and zero host capability leaks.'
   - 'Keep `i18n.VERSION` synchronized with `package.blood` (`0.2.2`).'
   - 'Enforce explicit byte/item/depth bounds and overflow-safe arithmetic (`a > limit || b > limit - a`) on every parser (`Locale.parse`, `parse_accept_language`, `parse_decimal`, `PluralOperands.parse`).'
   - 'Keep every owned `.blood` file `<= 500` lines soft target (`<= 650` hard limit) and free of `U+2014` em dashes.'

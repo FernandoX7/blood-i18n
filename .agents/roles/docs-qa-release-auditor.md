@@ -4,8 +4,6 @@ owns:
   - package.blood
   - package.lock
   - AGENTS.md
-  - CLAUDE.md
-  - GEMINI.md
   - LICENSE
   - README.md
   - CONTRIBUTING.md
@@ -20,6 +18,7 @@ owns:
   - docs/
   - examples/
   - scripts/
+  - tests/AGENTS.md
   - tests/bench_tests.blood
   - tests/verify_fuzz_tests.blood
   - tests/verify_fuzz_v2_tests.blood
@@ -68,9 +67,11 @@ forbidden:
   - catalog_audit.blood
   - translator.blood
 required_skills:
-  - blood-i18n-contributor
+  - blood-ground-truth
+  - release-docs-verification
 gate_commands:
   - python3 scripts/check-harness.py
+  - python3 scripts/check-arch.py
   - ./scripts/gate.sh
   - ./scripts/verify-examples.sh
   - ./scripts/verify-wasm.sh
@@ -78,10 +79,10 @@ gate_commands:
   - blood test --asan --skip-tag fuzz
   - blood bench --samples 5
 handoff_contract:
-  - 'Enforce 100% file ownership across the 3 roles with zero overlaps, `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero local home paths, and zero private downstream repo links via `scripts/check-harness.py`.'
-  - 'Keep `package.blood` (`toolchain: "0.0.25"`, `version: "0.2.2"`, `caps: []`) synchronized with `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.25"`) and `i18n.VERSION`.'
+  - 'Enforce 100% file ownership across the 3 roles with zero overlaps, root `AGENTS.md <= 100` lines, nested `AGENTS.md <= 80` lines, zero vendor instruction files, zero retired claims (`docs/stale-claims.txt`), `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero local home paths, and zero private downstream repo links via `scripts/check-harness.py`.'
+  - 'Enforce pure-Blood `caps: []`, zero FFI/`std.Unsafe`, core-to-message layering, `bench_*` `--entry` lockstep, `@tag("fuzz")` coverage, and `examples/` isolation via `scripts/check-arch.py`.'
+  - 'Keep `package.blood` (`toolchain: "0.0.25"`, `version: "0.2.2"`, `caps: []`) synchronized with `examples/package.blood`, `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.25"`), and `i18n.VERSION`.'
   - 'Keep all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`), 5 runnable `examples/*.blood`, and `tests/bench_tests.blood` measurements 100% factual and mechanically verified.'
-  - 'Keep benchmarks inside `tests/bench_tests.blood` and examples inside `examples/` (with `examples/package.blood`) so external `caps: []` consumers never inherit host capabilities or `std.perf.Bencher`.'
 ---
 
 # Role: Docs, QA & Release Auditor

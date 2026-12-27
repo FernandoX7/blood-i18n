@@ -1,6 +1,6 @@
 # Contributing to blood-i18n
 
-Thank you for helping improve `blood-i18n`. Every contribution must preserve the library's core guarantees: zero FFI, zero `unsafe`, `caps: []`, deterministic Unicode/CLDR behavior, and bounded DoS-safe parsing.
+Thank you for helping improve `blood-i18n`. Every contribution must preserve the library's core guarantees: zero FFI, zero `std.Unsafe`, `caps: []`, deterministic Unicode/CLDR behavior, and bounded DoS-safe parsing.
 
 ## Prerequisites
 
@@ -26,15 +26,15 @@ blood map --sig 'std.<module>.*'
 blood show <symbol>
 ```
 
-See [.agents/skills/blood-i18n-contributor/SKILL.md](.agents/skills/blood-i18n-contributor/SKILL.md) for the full project checklist.
+See [AGENTS.md](AGENTS.md) and [.agents/skills/blood-ground-truth/SKILL.md](.agents/skills/blood-ground-truth/SKILL.md) for the agent-agnostic workflow and full compiler checklist.
 
 ## Engineering Rules
 
-1. **Zero Capabilities (`caps: []`):** Never add host capability requirements (`std.sys.Env`, `std.sys.Fs`, `ffi:`, or `unsafe`) to `package.blood` or any library module.
+1. **Zero Capabilities (`caps: []`):** Never add host capabilities (`std.sys.Env`, `std.sys.Fs`, etc.), FFI (`ffi:`, `extern service`, `std.ffi.*`, `std.os.*`), or `std.Unsafe` to `package.blood` or any library module.
 2. **Overflow & DoS Bounds:** All untrusted parsers must enforce explicit length/depth/item limits (`MAX_*` constants in `i18n.blood`) and overflow-safe bounds checks (`a > limit || b > limit - a`).
 3. **File-Size Modularity:** Keep `.blood`, `.py`, and `.sh` files at `<= 500` lines soft target (`<= 650` lines hard limit).
 4. **Hygiene:** Never include em dashes (`U+2014`) or local user home directory paths in code, scripts, or docs.
-5. **15-Language Documentation Parity:** If you update `README.md` features, badges, or benchmarks, keep all 14 translated READMEs under `docs/i18n/` synchronized and passing `python3 scripts/check-harness.py`.
+5. **15-Language Documentation Parity:** If you update `README.md` features, badges, or benchmarks, keep all 14 translated READMEs under `docs/i18n/` synchronized and passing `python3 scripts/check-harness.py` and `python3 scripts/check-arch.py`.
 
 ## Verification Gates
 
