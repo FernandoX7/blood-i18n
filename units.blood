@@ -15,43 +15,36 @@ pub fn format_bytes(locale: Locale, bytes: u64) -> str {
     format_bytes_auto(locale, bytes, .Decimal)
 }
 
-/// Formats a byte count with explicit `ByteBase` (`Decimal` or `Binary`) and fixed decimal places,
-/// promoting cleanly across tier boundaries when rounding reaches `step`.
-pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u8) -> str {
-    let step = match base {
-        .Decimal => 1000u64
-        .Binary => 1024u64
-    }
-    let labels = byte_unit_labels(locale, base)
-    if bytes < step {
-        return join_value_unit(move format_u64(locale, bytes), labels[0u64])
-    }
-    let (tier, divisor) = select_byte_tier(bytes, step)
-    let dp = std.num.min<u8>(decimals, 6u8)
-    let step_dec = decimal.Decimal.from_u64(step)
-    let scaled = scale_u64_div(bytes, divisor, dp)
-    if tier < 4u64 && scaled.ge(step_dec) {
-        tier = tier + 1u64
-        divisor = divisor * step
-        scaled = scale_u64_div(bytes, divisor, dp)
-    }
-    let num_str = format_decimal(locale, scaled, NumberOptions.fixed(dp))
-    join_value_unit(move num_str, labels[tier])
+@derive(Copy)
+priv struct BytesResolved {
+    scaled: decimal.Decimal
+    exact: decimal.Decimal
+    tier: u64
+    min_dp: u8
+    max_dp: u8
 }
 
-/// Formats a byte count using `base` with single-pass adaptive precision (1 dp below 100,
-/// 0 dp at 100+), promoting cleanly across tier boundaries without double rounding.
-pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
+priv fn resolve_bytes(bytes: u64, base: ByteBase, fixed_dp: Option<u8>) -> BytesResolved {
     let step = match base {
         .Decimal => 1000u64
         .Binary => 1024u64
     }
-    let labels = byte_unit_labels(locale, base)
+    let exact = decimal.Decimal.from_u64(bytes)
     if bytes < step {
-        return join_value_unit(move format_u64(locale, bytes), labels[0u64])
+        return BytesResolved { scaled: exact, exact, tier: 0u64, min_dp: 0u8, max_dp: 0u8 }
     }
     let (tier, divisor) = select_byte_tier(bytes, step)
     let step_dec = decimal.Decimal.from_u64(step)
+    if fixed_dp is .Some(raw_dp) {
+        let dp = std.num.min<u8>(raw_dp, 6u8)
+        let scaled = scale_u64_div(bytes, divisor, dp)
+        if tier < 4u64 && scaled.ge(step_dec) {
+            tier = tier + 1u64
+            divisor = divisor * step
+            scaled = scale_u64_div(bytes, divisor, dp)
+        }
+        return BytesResolved { scaled, exact, tier, min_dp: dp, max_dp: dp }
+    }
     let scaled = decimal.Decimal.ZERO
     let chosen_dp = 0u8
     loop {
@@ -67,9 +60,34 @@ pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
         chosen_dp = dp
         break ()
     }
-    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
-    let num_str = format_decimal(locale, scaled, opts)
-    join_value_unit(move num_str, labels[tier])
+    BytesResolved { scaled, exact, tier, min_dp: 0u8, max_dp: chosen_dp }
+}
+
+/// Formats a byte count with explicit `ByteBase` (`Decimal` or `Binary`) and fixed decimal places,
+/// promoting cleanly across tier boundaries when rounding reaches `step`.
+pub fn format_bytes_with(locale: Locale, bytes: u64, base: ByteBase, decimals: u8) -> str {
+    let labels = byte_unit_labels(locale, base)
+    let b = resolve_bytes(bytes, base, .Some(decimals))
+    let num_str = if b.tier == 0u64 {
+        format_u64(locale, bytes)
+    } else {
+        format_decimal(locale, b.scaled, NumberOptions.fixed(b.max_dp))
+    }
+    join_value_unit(move num_str, labels[b.tier])
+}
+
+/// Formats a byte count using `base` with single-pass adaptive precision (1 dp below 100,
+/// 0 dp at 100+), promoting cleanly across tier boundaries without double rounding.
+pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
+    let labels = byte_unit_labels(locale, base)
+    let b = resolve_bytes(bytes, base, .None)
+    let num_str = if b.tier == 0u64 {
+        format_u64(locale, bytes)
+    } else {
+        let opts = NumberOptions { min_fraction_digits: b.min_dp, max_fraction_digits: b.max_dp, use_grouping: true, rounding: .HalfEven }
+        format_decimal(locale, b.scaled, opts)
+    }
+    join_value_unit(move num_str, labels[b.tier])
 }
 
 /// Formats megapixels (`"48.7\u{00A0}MP"`, `"48,7\u{00A0}Mpx"` in `fr`, `"48,7\u{00A0}МП"` in `ru`).

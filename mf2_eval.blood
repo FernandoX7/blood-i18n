@@ -165,6 +165,8 @@ priv fn classify_mf2_selector_decl(
                             cur_name = next_var.clone()
                             break
                         }
+                        found = false
+                        break
                     }
                     return (false, false)
                 }

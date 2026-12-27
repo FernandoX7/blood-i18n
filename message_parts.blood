@@ -50,9 +50,10 @@ pub fn parts_to_plain_text(parts: [MessagePart]) -> str {
 ///   and standalone `br`/`wbr`) are emitted as HTML elements.
 /// - Non-allowlisted tags (e.g. `script`, `iframe`, `style`) are stripped while their
 ///   inner text remains safely escaped.
-/// - `href` on `a`/`link` is strictly validated with `html.Url.parse` (rejecting
-///   `javascript:`, `data:`, and control bytes), and `target="_blank"` automatically
-///   enforces `rel="noopener noreferrer"` when `rel` is omitted.
+/// - `href` on `a`/`link` is strictly validated with `html.Url.parse` (allowing relative
+///   references plus `http:`, `https:`, `mailto:`, and `tel:` schemes while rejecting
+///   `javascript:`, `data:`, `vbscript:`, and control bytes), and `target="_blank"`
+///   always enforces both `noopener` and `noreferrer` tokens in `rel`.
 pub fn parts_to_html(parts: [MessagePart]) -> html.Html {
     let out = std.bytes.Bytes.with_capacity(64u64)
     let stack: Vec<HtmlTagFrame> = []
