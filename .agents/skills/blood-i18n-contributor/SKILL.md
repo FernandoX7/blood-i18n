@@ -66,7 +66,7 @@ blood show decimal.Decimal
 ## 6. 15-Language README Parity & Full Release Gate
 
 Every change must pass `./scripts/gate.sh` (8 stages):
-1. `python3 scripts/check-harness.py` + `bash -n scripts/*.sh .githooks/*` (verifies 3-role 100% ownership, zero overlaps, `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero home paths, zero private downstream repo links, zero broken relative links/`#anchor` targets, 15-language README parity across `README.md` and 14 `docs/i18n/README.*.md` files, and `0.0.25`/`0.2.1` sync).
+1. `python3 scripts/check-harness.py` + `bash -n scripts/*.sh .githooks/*` (verifies 3-role 100% ownership, zero overlaps, `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero home paths, zero private downstream repo links, zero broken relative links/`#anchor` targets, 15-language README parity across `README.md` and 14 `docs/i18n/README.*.md` files, and `0.0.25`/`0.2.2` sync).
 2. `blood check`
 3. `blood lint --dead` (with all 10 `i18n.bench_*` `--entry` flags)
 4. `blood test`

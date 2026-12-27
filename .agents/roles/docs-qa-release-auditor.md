@@ -79,7 +79,7 @@ gate_commands:
   - blood bench --samples 5
 handoff_contract:
   - 'Enforce 100% file ownership across the 3 roles with zero overlaps, `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero local home paths, and zero private downstream repo links via `scripts/check-harness.py`.'
-  - 'Keep `package.blood` (`toolchain: "0.0.25"`, `version: "0.2.1"`, `caps: []`) synchronized with `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.25"`) and `i18n.VERSION`.'
+  - 'Keep `package.blood` (`toolchain: "0.0.25"`, `version: "0.2.2"`, `caps: []`) synchronized with `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.25"`) and `i18n.VERSION`.'
   - 'Keep all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`), 5 runnable `examples/*.blood`, and `tests/bench_tests.blood` measurements 100% factual and mechanically verified.'
   - 'Keep benchmarks inside `tests/bench_tests.blood` and examples inside `examples/` (with `examples/package.blood`) so external `caps: []` consumers never inherit host capabilities or `std.perf.Bencher`.'
 ---

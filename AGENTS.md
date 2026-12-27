@@ -2,13 +2,13 @@
 
 > **Live-Blood Ground-Truth Protocol:** Never guess Blood syntax, stdlib APIs, package names, or compiler flags. Always follow [.agents/skills/blood-i18n-contributor/SKILL.md](.agents/skills/blood-i18n-contributor/SKILL.md) and query the live compiler first (`blood --version`, `blood guide <topic>`, `blood map --sig 'std.<mod>.*'`, `blood show <symbol>`).
 
-`blood-i18n` (`Package { name: "i18n", version: "0.2.1", caps: [], toolchain: "0.0.25" }`) is a zero-FFI, zero-`unsafe`, 100% pure-Blood internationalization and localization library targeting native macOS/Linux, the Blood VM, and 0-import `wasm32-unknown-unknown`.
+`blood-i18n` (`Package { name: "i18n", version: "0.2.2", caps: [], toolchain: "0.0.25" }`) is a zero-FFI, zero-`unsafe`, 100% pure-Blood internationalization and localization library targeting native macOS/Linux, the Blood VM, and 0-import `wasm32-unknown-unknown`.
 
 ## Architecture & Module Map
 
 | File / Path | Responsibility |
 |---|---|
-| `i18n.blood` | Package constants (`VERSION = "0.2.1"`), bounds limits, `Error` enum, POSIX locale parsing (`parse_posix_locale`, `detect_locale_from_vars`, `detect_env_locale(env: std.sys.EnvMap)`). |
+| `i18n.blood` | Package constants (`VERSION = "0.2.2"`), bounds limits, `Error` enum, POSIX locale parsing (`parse_posix_locale`, `detect_locale_from_vars`, `detect_env_locale(env: std.sys.EnvMap)`). |
 | `locale.blood` | BCP 47 / RFC 5646 `Locale` type (`language`, `script`, `r#region`, `variants`), `TextDirection` (`Ltr`/`Rtl`), `Locale.direction()`, `Locale.is_rtl()`, strict parser + canonicalizer, likely subtags, `to_bcp47`, `to_og_locale`, `to_url_slug`, `fallback_chain`. |
 | `locale_tables.blood` | Grandfathered tag map, deprecated ISO 639 / ISO 3166 alias maps, Chinese implied script map, CLDR likely-subtag defaults, RTL script/language tables, and ASCII subtag validators. |
 | `negotiate.blood` | Bounded RFC 9110 `Accept-Language` parser (`q` in exact `0..=1000` thousandths) and RFC 4647 `negotiate_lookup` / `negotiate_filter` with `;q=0` exclusions and script/region affinity. |

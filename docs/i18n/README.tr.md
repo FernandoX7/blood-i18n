@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Yerel hedefler ve WebAssembly için saf Blood uluslararasılaştırma ve Unicode MessageFormat 2.0</b><br>
-  <i>FFI Yok · <code>unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 10.53 ns çoğullar</i>
+  <i>FFI Yok · <code>unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 10,53 ns çoğullar</i>
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.25 · <code>unsafe</code> Yok</sub></td>
     <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub>Doğrulanmış <code>wasm32-unknown-unknown</code></sub></td>
-    <td align="center" width="25%"><b>10.53 ns · 0 Ayırma</b><br><sub>CLDR v48 6 biçimli çoğullar</sub></td>
+    <td align="center" width="25%"><b>10,53 ns · 0 Ayırma</b><br><sub>CLDR v48 6 biçimli çoğullar</sub></td>
     <td align="center" width="25%"><b>15 Dil · MF2</b><br><sub>LDML Bölüm 9 ve tam Decimal</sub></td>
   </tr>
 </table>
@@ -74,7 +74,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.2" }
         }
     ]
 }
@@ -86,10 +86,10 @@ Package {
 let en = i18n.Locale.parse("en-US")?
 let de = i18n.Locale.parse("de-DE")?
 let cat = i18n.Catalog.from_json(en, en, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#)?
-cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Spare {#bold}{$n} Datei{/bold}}} * {{Spare {#bold}{$n} Dateien{/bold}}}"}}"#)?
+cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Speichere {#bold}{$n} Datei{/bold}}} * {{Speichere {#bold}{$n} Dateien{/bold}}}"}}"#)?
 
 let tr = i18n.Translator.new(de, cat)
-let html = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?   // "Spare <strong>3 Dateien</strong>"
+let cta = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?     // html.Html: cta.as_str() == "Speichere <strong>3 Dateien</strong>"
 let price = tr.currency_minor(1999i64, .EUR, i18n.CurrencyOptions.default())
 let size = tr.bytes(2_500_000u64)
 let rtl = tr.is_rtl()                                          // de-DE için false, ar-SA / he için true

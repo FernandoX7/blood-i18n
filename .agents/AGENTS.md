@@ -18,4 +18,4 @@ This directory defines `blood-i18n`'s zero-overlap 3-role AI harness targeting *
 Run `python3 scripts/check-harness.py` (invoked automatically by `.githooks/pre-commit` and stage `[1/8]` of `./scripts/gate.sh`) to verify:
 - 100% ownership of all tracked and non-ignored untracked files across the 3 roles with zero overlap.
 - Zero orphaned skills, zero broken relative Markdown links or `#anchor` targets, and 15-language README parity.
-- Zero em dashes (`U+2014`), zero local home paths, zero private downstream repo references, and synced `0.0.25` / `0.2.1` versions.
+- Zero em dashes (`U+2014`), zero local home paths, zero private downstream repo references, and synced `0.0.25` / `0.2.2` versions.

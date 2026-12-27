@@ -2,7 +2,7 @@
 namespace i18n
 
 test "version returns package semver" {
-    assert version() == "0.2.1"
+    assert version() == "0.2.2"
 }
 
 test "Locale.parse normalizes case, underscore separators, and legacy aliases" {

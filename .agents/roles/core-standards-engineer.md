@@ -56,7 +56,7 @@ gate_commands:
   - ./scripts/gate.sh
 handoff_contract:
   - 'Keep `i18n` strictly `caps: []` with zero FFI, zero `unsafe`, and zero host capability leaks.'
-  - 'Keep `i18n.VERSION` synchronized with `package.blood` (`0.2.1`).'
+  - 'Keep `i18n.VERSION` synchronized with `package.blood` (`0.2.2`).'
   - 'Enforce explicit byte/item/depth bounds and overflow-safe arithmetic (`a > limit || b > limit - a`) on every parser (`Locale.parse`, `parse_accept_language`, `parse_decimal`, `PluralOperands.parse`).'
   - 'Keep every owned `.blood` file `<= 500` lines soft target (`<= 650` hard limit) and free of `U+2014` em dashes.'
 ---

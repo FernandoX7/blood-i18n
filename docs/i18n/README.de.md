@@ -74,7 +74,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.2" }
         }
     ]
 }
@@ -86,10 +86,10 @@ Binde ein aufgelöstes `Locale` und einen JSON-`Catalog` einmalig mit `Translato
 let en = i18n.Locale.parse("en-US")?
 let de = i18n.Locale.parse("de-DE")?
 let cat = i18n.Catalog.from_json(en, en, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#)?
-cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Spare {#bold}{$n} Datei{/bold}}} * {{Spare {#bold}{$n} Dateien{/bold}}}"}}"#)?
+cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Speichere {#bold}{$n} Datei{/bold}}} * {{Speichere {#bold}{$n} Dateien{/bold}}}"}}"#)?
 
 let tr = i18n.Translator.new(de, cat)
-let html = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?   // "Spare <strong>3 Dateien</strong>"
+let cta = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?     // html.Html: cta.as_str() == "Speichere <strong>3 Dateien</strong>"
 let price = tr.currency_minor(1999i64, .EUR, i18n.CurrencyOptions.default())
 let size = tr.bytes(2_500_000u64)
 let rtl = tr.is_rtl()                                          // false für de-DE, true für ar-SA / he
@@ -127,7 +127,7 @@ Jedes Beispiel besteht aus eigenständigem Blood-`0.0.25`-Code und wird durch `.
 | [`examples/02_http_negotiation.blood`](../../examples/02_http_negotiation.blood) | `parse_accept_language`, `negotiate_lookup`, `negotiate_filter`, `parse_posix_locale`, `detect_locale_from_vars`. |
 | [`examples/03_mf2_rich_text.blood`](../../examples/03_mf2_rich_text.blood) | MF2 `.input` + Mehrfach-Selektor `.match`, `{#bold}` / `{#link}` `MessagePart`-Spans, XSS-Bereinigung von `javascript:`-URLs. |
 | [`examples/04_numbers_currency_dates.blood`](../../examples/04_numbers_currency_dates.blood) | Indische `3,2`-Gruppierung, `parse_decimal` (`de-DE`), `.Accounting` `USD`, relatives `yesterday`, ziviles Datum, `DisplayNames`. |
-| [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | Verschachteltes `Catalog.from_json` + `CatalogAudit` erkennt fehlendes `MissingPluralBranch` im Polnischen im Vergleich zu einem sauberen 4-Form-Katalog. |
+| [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | Verschachteltes `Catalog.from_json` + `CatalogAudit` meldet `MissingPluralBranch` im Polnischen im Vergleich zu einem sauberen 4-Form-Katalog. |
 
 ---
 

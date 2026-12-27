@@ -53,12 +53,12 @@
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.25 · Geen <code>unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM-imports</b><br><sub>Geverifieerd <code>wasm32-unknown-unknown</code></sub></td>
-    <td align="center" width="25%"><b>10.53 ns · 0 allocaties</b><br><sub>CLDR v48 6-vormige meervouden</sub></td>
+    <td align="center" width="25%"><b>10,53 ns · 0 allocaties</b><br><sub>CLDR v48 6-vormige meervouden</sub></td>
     <td align="center" width="25%"><b>15 talen · MF2</b><br><sub>LDML Deel 9 &amp; exacte Decimal</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatiebibliotheek voor Blood <code>0.0.25</code>. Ze combineert BCP 47-locales, RFC 4647-onderhandeling, CLDR v48-meervouden met 6 categorieen, Unicode MessageFormat 2.0, exacte valuta-opmaak met <code>decimal.Decimal</code> en XSS-veilige HTML-weergave in een begrensd, tegen DoS gehard <code>caps: []</code>-pakket.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatiebibliotheek voor Blood <code>0.0.25</code>. Ze combineert BCP 47-locales, RFC 4647-onderhandeling, CLDR v48-meervouden met 6 categorieën, Unicode MessageFormat 2.0, exacte valuta-opmaak met <code>decimal.Decimal</code> en XSS-veilige HTML-weergave in een begrensd, tegen DoS gehard <code>caps: []</code>-pakket.</sub></p>
 
 ---
 
@@ -74,7 +74,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.2.2" }
         }
     ]
 }
@@ -86,10 +86,10 @@ Koppel een opgeloste `Locale` en JSON-`Catalog` eenmaal met `Translator` en form
 let en = i18n.Locale.parse("en-US")?
 let de = i18n.Locale.parse("de-DE")?
 let cat = i18n.Catalog.from_json(en, en, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#)?
-cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Spare {#bold}{$n} Datei{/bold}}} * {{Spare {#bold}{$n} Dateien{/bold}}}"}}"#)?
+cat.merge_json(de, r#"{"hero": {"cta": ".input {$n :number} .match $n one {{Speichere {#bold}{$n} Datei{/bold}}} * {{Speichere {#bold}{$n} Dateien{/bold}}}"}}"#)?
 
 let tr = i18n.Translator.new(de, cat)
-let html = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?   // "Spare <strong>3 Dateien</strong>"
+let cta = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?     // html.Html: cta.as_str() == "Speichere <strong>3 Dateien</strong>"
 let price = tr.currency_minor(1999i64, .EUR, i18n.CurrencyOptions.default())
 let size = tr.bytes(2_500_000u64)
 let rtl = tr.is_rtl()                                          // false voor de-DE, true voor ar-SA / he
@@ -115,7 +115,7 @@ let rtl = tr.is_rtl()                                          // false voor de-
 <a id="examples"></a>
 ## Uitvoerbare voorbeelden
 
-Elk voorbeeld is zelfstandige Blood `0.0.25`-code die in een geisoleerde werkruimte wordt geverifieerd met `./scripts/verify-examples.sh`:
+Elk voorbeeld is zelfstandige Blood `0.0.25`-code die in een geïsoleerde werkruimte wordt geverifieerd met `./scripts/verify-examples.sh`:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -143,7 +143,7 @@ Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
 | `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `31.66` | `32.11` | `1.8 MiB` |
 | `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `33.93` | `34.63` | `1.8 MiB` |
 | `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `49.22` | `50.63` | `1.8 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanonialiseerd | `150.5` | `154.4` | `1.8 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd | `150.5` | `154.4` | `1.8 MiB` |
 | `i18n.bench_format_message_plural_html` | ICU1-meervoud + XSS-veilige `html.Html` | `357.0` | `361.8` | `1.9 MiB` |
 | `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `496.1` | `502.4` | `1.8 MiB` |
 | `i18n.bench_catalog_from_json` | Geneste JSON-catalogus parsen en afvlakken | `673.1` | `738.1` | `1.8 MiB` |
@@ -166,7 +166,7 @@ Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
 - **Verificatiesuite:**
 
 ```sh
-./scripts/gate.sh                      # Harness, hygiene, check, lint --dead, test, --release --guard, voorbeelden, 0-import wasm32
+./scripts/gate.sh                      # Harness, hygiëne, check, lint --dead, test, --release --guard, voorbeelden, 0-import wasm32
 blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 8 fuzz-doelen
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer-suite
 blood bench --samples 5                # Statistische microbenchmarks (-O3)

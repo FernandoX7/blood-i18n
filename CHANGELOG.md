@@ -3,11 +3,22 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-27
+
+### Added
+- `Translator.time`, `Translator.datetime`, and `Translator.endonym` convenience pass-throughs (`translator.blood`).
+- Targeted MF2 and ICU1 regression tests for strict lowercase plural keys, `:compact` / `style=compact` tier-promoted compact plural operands, `:percent input=ratio` scaling before operand extraction, numeric selector audit parity, and ICU1 branch-body backslash brace escapes (`tests/mf2_translator_tests.blood`, `tests/message_catalog_tests.blood`).
+
+### Fixed
+- **Strict lowercase MF2 plural keys (`mf2_eval.blood`):** Enforced exact-lowercase matching (`zero`, `one`, `two`, `few`, `many`, `other`) in `score_selector_key` and `extract_mf2_plural_specs` per LDML Part 9, and aligned numeric selector function classification across runtime evaluation and `CatalogAudit`.
+- **MF2 `:compact` & `:percent input=ratio` plural operands (`number.blood`, `mf2_builtins.blood`):** Shared exact single-pass compact tier-promotion logic for `PluralOperands.from_decimal_compact(scaled, exp_c)` (so French/Spanish/Italian/Portuguese `1,2 M` selects `many`), and scaled `:percent input=ratio` by `100` before operand extraction (`0.01 -> 1% -> one`).
+- **Docs, SVG & CI hardening:** Clarified ICU1 branch-body `\{`/`\}` escape rules (`message.blood`), aligned `SECURITY.md` with `html.Url.parse` allowed schemes, polished all 15 READMEs (`Speichere`, `let cta = tr.html(...)`, decimal separator consistency, Dutch/German copy), renamed SVG gradient IDs to `bi-crimson` / `bi-surface`, made `scripts/check-harness.py` derive expected README tags dynamically from `package.blood`, and SHA-pinned GitHub Actions (`actions/checkout`, `actions/cache`) with `persist-credentials: false`, `timeout-minutes: 15`, and `curl` retries.
+
 ## [0.2.1] - 2026-12-27
 
 ### Added
 - 5 runnable Blood `0.0.25` examples in `examples/` (`01_quickstart.blood`, `02_http_negotiation.blood`, `03_mf2_rich_text.blood`, `04_numbers_currency_dates.blood`, `05_json_catalog_audit.blood`) plus `scripts/verify-examples.sh` wired into `scripts/gate.sh` and CI.
-- Showcase `README.md` and 14 native translations in `docs/i18n/` covering all 15 Tiny Blood languages (`en`, `es`, `zh-Hans`, `hi`, `fr`, `de`, `ja`, `pt-BR`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`), highlighting production use in [Tiny Blood](https://tinyblood.com/).
+- Showcase `README.md` and 14 native translations in `docs/i18n/` covering 15 languages (`en`, `es`, `zh-Hans`, `hi`, `fr`, `de`, `ja`, `pt-BR`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`), highlighting production use in [Tiny Blood](https://tinyblood.com/).
 - Geometric SVG emblem at `assets/blood-i18n-mark.svg`.
 - Open-source community standards (`CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`).
 - Zero-overlap 3-role AI harness (`.agents/`), `CLAUDE.md`, `GEMINI.md`, `.githooks/`, and `scripts/check-harness.py`.
