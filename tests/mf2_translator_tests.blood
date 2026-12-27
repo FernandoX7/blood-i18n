@@ -305,6 +305,8 @@ test "MF2 LDML Part 9 declaration ordering rejects forward references, duplicate
         r#".local $x = {1} .local $x = {2} {{{$x}}}"#,
         r#".local $a = {$x} .input {$x :number} .match $x * {{{$a}}}"#,
         r#".local $x = {$x} .match $x * {{{$x}}}"#,
+        r#".input {$x :number minFractionDigits=$x} {{{$x}}}"#,
+        r#".input {$x :currency code=$x} {{{$x}}}"#,
     ] {
         assert (try validate_template(bad)).is_err()
         assert (try format_mf2(en, bad, [arg_i64("x", 2i64), arg_i64("n", 1i64), arg_i64("dp", 2i64)])).is_err()
@@ -333,7 +335,19 @@ test "MF2 & ICU1 edge cases: missing args, fraction-aware plurals, .local chains
     assert format_message(fr, "{n, plural, one {un} other {autre}}", [])? == "autre"
     assert format_message(ar, "{n, plural, zero {صفر} other {غير}}", [arg_str("n", "abc")])? == "غير"
 
-    // Formatting-aware MF2 plural operands (:number minFractionDigits=2, :integer rounding, select=exact).
+    // Unresolved string/.local selectors must NEVER match empty key `||` or fallback text `|{$x}|`.
+    assert format_mf2(en, r#".match $x || {{empty}} * {{fallback}}"#, [])? == "fallback"
+    assert format_mf2(en, r#".match $x || {{empty}} * {{fallback}}"#, [arg_str("x", "")])? == "empty"
+    assert format_mf2(en, r#".input {$x :string} .match $x || {{empty}} * {{fallback}}"#, [])? == "fallback"
+    assert format_mf2(en, r#".local $y = {$missing} .match $y |{$missing}| {{bad}} * {{fallback}}"#, [])? == "fallback"
+    assert format_mf2(en, r#".local $y = {||} .match $y || {{empty}} * {{fallback}}"#, [])? == "empty"
+
+    // Formatting-aware MF2 plural operands (default :number maxFractionDigits=3, trailing zeros, min>max clamp, :integer rounding, select=exact).
+    assert format_mf2(en, r#".input {$n :number} .match $n one {{{$n} file}} * {{{$n} files}}"#, [arg_decimal("n", decimal.Decimal.parse("1.00")?)])? == "1 file"
+    assert format_mf2(en, r#".input {$n :number} .match $n 1 {{exact}} one {{{$n} file}} * {{{$n} files}}"#, [arg_decimal("n", decimal.Decimal.parse("1.0001")?)])? == "exact"
+    assert format_mf2(en, r#".input {$n :number} .match $n one {{{$n} file}} * {{{$n} files}}"#, [arg_decimal("n", decimal.Decimal.parse("0.9999")?)])? == "1 file"
+    assert format_mf2(ar, r#".input {$n :number} .match $n 0 {{zero-exact}} zero {{zero-cat}} * {{{$n}}}"#, [arg_decimal("n", decimal.Decimal.parse("-0.0001")?)])? == "zero-exact"
+    assert format_mf2(en, r#".input {$n :number minFractionDigits=2 maxFractionDigits=1} .match $n 1.0 {{bad}} 1.04 {{{$n} ok}} * {{other}}"#, [arg_decimal("n", decimal.Decimal.parse("1.04")?)])? == "1.04 ok"
     assert format_mf2(en, r#".input {$n :number minFractionDigits=2} .match $n one {{{$n} file}} * {{{$n} files}}"#, [arg_i64("n", 1i64)])? == "1.00 files"
     assert format_mf2(en, r#".input {$n :integer} .match $n one {{{$n} file}} * {{{$n} files}}"#, [arg_decimal("n", decimal.Decimal.parse("1.2")?)])? == "1 file"
     assert format_mf2(en, r#".input {$n :number select=exact} .match $n one {{plural}} * {{fallback}}"#, [arg_i64("n", 1i64)])? == "fallback"
@@ -371,6 +385,9 @@ test "MF2 & ICU1 edge cases: missing args, fraction-aware plurals, .local chains
         r#".local$x = {1} {{y}}"#,
         r#"{$x :currency code=|USD|display=|code|}"#,
         r#"{#link href=|https://a.com|target=|_blank|}x{/link}"#,
+        r#"{$x:number}"#,
+        r#"{42:number}"#,
+        r#"{|hello|:string}"#,
     ] {
         assert (try validate_template(bad)).is_err()
     }

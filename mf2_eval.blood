@@ -296,6 +296,7 @@ priv fn score_selector_key(
         .Some(b) => b.raw_arg.clone()
         .None => lookup_arg(sel_name, args)
     }
+    if raw_arg.is_none() { return 0u8 }
     let sel_func: Option<str> = match binding {
         .Some(b) => b.func.clone()
         .None => .None

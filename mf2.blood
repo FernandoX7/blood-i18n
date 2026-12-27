@@ -163,7 +163,7 @@ priv fn parse_mf2_message(src: str) -> Mf2Message fails { Error } {
                 .Var(vn) => vn.clone()
                 _ => fail Error.InvalidTemplate { at: pos, detail: ".input expression must reference a $$variable" }
             }
-            if seen_vars.contains(var_name) {
+            if seen_vars.contains(var_name) || mf2_options_ref_var(expr.options.view_of(), var_name) {
                 fail Error.InvalidTemplate { at: pos, detail: "duplicate or forward-referenced MF2 variable declaration" }
             }
             record_mf2_decl_vars(expr, var_name, mut seen_vars)
@@ -448,11 +448,13 @@ priv fn parse_mf2_expr(src: str, raw: [u8], open_brace: u64, limit: u64) -> (Mf2
         pos = after_t
     }
 
+    let after_operand = pos
     pos = skip_ws(raw, pos, limit)
     let func: Option<str> = .None
     let options: Vec<Mf2Option> = []
 
     if pos < limit && raw[pos] == 58u8 {
+        if !(operand is .Empty) && pos == after_operand { fail Error.InvalidTemplate { at: pos, detail: "expected whitespace before MF2 function annotation" } }
         // Function annotation `:name` followed by optional `key=value` options.
         let fn_start = pos + 1u64
         let fi = fn_start

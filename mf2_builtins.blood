@@ -342,26 +342,25 @@ priv fn selector_decimal_and_operands(
     if func == .Some("number") || func == .Some("decimal") {
         let min_opt = option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args)
         let max_opt = option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args)
-        if min_opt.is_some() || max_opt.is_some() {
-            let min_dp = min_opt ?? 0u8
-            let max_dp = max_opt ?? std.num.max<u8>(min_dp, 3u8)
-            let rounded = if dec.scale() > max_dp {
-                (try dec.round_dp_with(max_dp, .HalfEven)).ok() ?? dec
-            } else {
-                dec
-            }
-            let ascii_syms = NumberSymbols {
-                decimal_sep: ".", group_sep: "", minus_sign: "-", percent_sign: "%",
-                percent_placement: .Suffix, percent_sep: "", grouping: GroupingSpec.western(),
-            }
-            let buf = std.bytes.Bytes.with_capacity(64u64)
-            format_decimal_with_symbols_into(rounded, NumberOptions {
-                min_fraction_digits: min_dp, max_fraction_digits: max_dp,
-                use_grouping: false, rounding: .HalfEven,
-            }, ascii_syms, mut buf)
-            if (try parse_operands_bytes_with_exp(buf.view_of(), 0u32)).ok() is .Some(op) {
-                return .Some((rounded, op))
-            }
+        let min_dp = min_opt ?? 0u8
+        if dec.scale() == 0u8 && min_dp == 0u8 { return .Some((dec, PluralOperands.from_decimal(dec))) }
+        let max_dp = std.num.max<u8>(max_opt ?? std.num.max<u8>(min_dp, 3u8), min_dp)
+        let rounded = if dec.scale() > max_dp {
+            (try dec.round_dp_with(max_dp, .HalfEven)).ok() ?? dec
+        } else {
+            dec
+        }
+        let ascii_syms = NumberSymbols {
+            decimal_sep: ".", group_sep: "", minus_sign: "-", percent_sign: "%",
+            percent_placement: .Suffix, percent_sep: "", grouping: GroupingSpec.western(),
+        }
+        let buf = std.bytes.Bytes.with_capacity(64u64)
+        format_decimal_with_symbols_into(rounded, NumberOptions {
+            min_fraction_digits: min_dp, max_fraction_digits: max_dp,
+            use_grouping: false, rounding: .HalfEven,
+        }, ascii_syms, mut buf)
+        if (try parse_operands_bytes_with_exp(buf.view_of(), 0u32)).ok() is .Some(op) {
+            return .Some((rounded, op))
         }
     }
     let .Some(op) = arg_to_operands_opt(raw_arg) else { return .None }
@@ -391,10 +390,14 @@ priv fn is_catchall_key(key: str, quoted: bool) -> bool {
     !quoted && key == "*"
 }
 
+priv fn mf2_options_ref_var(options: [Mf2Option], var_name: str) -> bool {
+    for opt in options { if opt.is_var && opt.value == var_name { return true } }
+    false
+}
+
 priv fn mf2_expr_refs_var(expr: Mf2Expr, var_name: str) -> bool {
     if expr.operand is .Var(vn) { if vn == var_name { return true } }
-    for opt in expr.options { if opt.is_var && opt.value == var_name { return true } }
-    false
+    mf2_options_ref_var(expr.options.view_of(), var_name)
 }
 
 priv fn record_mf2_decl_vars(expr: Mf2Expr, var_name: str, mut seen: Vec<str>) {
