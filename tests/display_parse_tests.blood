@@ -10,6 +10,11 @@ test "endonym returns native language and regional names across scripts and loca
     assert endonym(Locale.parse("en-US")?) == "English (United States)"
     assert endonym(Locale.parse("zh-Hans")?) == "简体中文"
     assert endonym(Locale.parse("zh-Hant")?) == "繁體中文"
+    assert endonym(Locale.parse("zh-TW")?) == "繁體中文 (台灣)"
+    assert endonym(Locale.parse("zh-HK")?) == "繁體中文 (香港)"
+    assert endonym(Locale.parse("sv-SE")?) == "Svenska (Sverige)"
+    assert endonym(Locale.parse("uk-UA")?) == "Українська (Україна)"
+    assert endonym(Locale.parse("ar-MA")?) == "العربية (المغرب)"
     assert endonym(Locale.parse("he")?) == "עברית"
     assert endonym(Locale.parse("hi")?) == "हिन्दी"
     assert endonym(Locale.parse("ko")?) == "한국어"
@@ -60,6 +65,8 @@ test "language_name, region_name, and currency_name localize across display loca
     assert region_name(pt, "BR") == .Some("Brasil")
     assert region_name(ja, "JP") == .Some("日本")
     assert region_name(zh, "CN") == .Some("中国")
+    assert region_name(Locale.parse("zh-Hant")?, "US") == .Some("美國")
+    assert region_name(en, "BU") == .Some("Myanmar")
     assert region_name(ru, "DE") == .Some("Германия")
     assert region_name(ar, "SA") == .Some("المملكة العربية السعودية")
     assert region_name(en, "ZZ").is_none()
@@ -167,6 +174,12 @@ test "extended RelativeUnit (Week, Month, Year) and RelativeStyle.Auto match CLD
     assert format_relative_time_with(ja, -1i64, .Year, .Auto) == "昨年"
     assert format_relative_time_with(zh_hans, 1i64, .Week, .Auto) == "下周"
     assert format_relative_time_with(zh_hant, 1i64, .Week, .Auto) == "下週"
+    assert format_relative_time_with(Locale.parse("sv")?, -1i64, .Week, .Auto) == "förra veckan"
+    assert format_relative_time_with(Locale.parse("vi")?, -1i64, .Year, .Auto) == "năm ngoái"
+    assert format_relative_time_with(Locale.parse("fi")?, 1i64, .Month, .Auto) == "ensi kuussa"
+    assert format_relative_time_with(Locale.parse("cs")?, 0i64, .Week, .Auto) == "tento týden"
+    assert format_relative_time_with(Locale.parse("ro")?, -1i64, .Month, .Auto) == "luna trecută"
+    assert format_relative_time_with(Locale.parse("th")?, 1i64, .Year, .Auto) == "ปีหน้า"
 
     // Numeric Week, Month, Year with CLDR plural rules (English, Slavic, Arabic, Hebrew).
     assert format_relative_time(en, -2i64, .Week) == "2 weeks ago"

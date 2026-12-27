@@ -50,7 +50,7 @@ pub fn region_name(display_locale: Locale, region_code: str) -> Option<str> {
     } else {
         trimmed
     }
-    if localized_region_name(display_locale.language, code) is .Some(loc_name) {
+    if localized_region_name(display_locale, code) is .Some(loc_name) {
         return .Some(loc_name)
     }
     english_region_name(code)
@@ -73,7 +73,30 @@ priv fn format_qualified_name(move base: str, qualifier: str) -> str {
     (try b.into_str()).ok() ?? ""
 }
 
-priv fn localized_region_name(display_lang: str, code: str) -> Option<str> {
+priv fn localized_region_name(display_locale: Locale, code: str) -> Option<str> {
+    let display_lang = display_locale.language
+    if display_lang == "zh" && display_locale.effective_script() == .Some("Hant") {
+        return match code {
+            "US" => .Some("美國")
+            "GB" => .Some("英國")
+            "DE" => .Some("德國")
+            "FR" => .Some("法國")
+            "ES" => .Some("西班牙")
+            "JP" => .Some("日本")
+            "CN" => .Some("中國")
+            "TW" => .Some("台灣")
+            "HK" => .Some("香港")
+            "MO" => .Some("澳門")
+            "SG" => .Some("新加坡")
+            "BR" => .Some("巴西")
+            "IN" => .Some("印度")
+            "RU" => .Some("俄羅斯")
+            "SA" => .Some("沙烏地阿拉伯")
+            "IL" => .Some("以色列")
+            "KR" => .Some("韓國")
+            _ => .None
+        }
+    }
     match (display_lang, code) {
         ("de", "US") => .Some("Vereinigte Staaten")
         ("de", "GB") => .Some("Vereinigtes Königreich")
@@ -205,6 +228,11 @@ priv fn localized_region_name(display_lang: str, code: str) -> Option<str> {
         ("ar", "EG") => .Some("مصر")
         ("ar", "AE") => .Some("الإمارات العربية المتحدة")
         ("ar", "IL") => .Some("إسرائيل")
+        ("ar", "MA") => .Some("المغرب")
+        ("ar", "TN") => .Some("تونس")
+        ("ar", "JO") => .Some("الأردن")
+        ("ar", "KW") => .Some("الكويت")
+        ("ar", "IQ") => .Some("العراق")
 
         ("he", "IL") => .Some("ישראל")
         ("he", "US") => .Some("ארצות הברית")
@@ -217,6 +245,22 @@ priv fn localized_region_name(display_lang: str, code: str) -> Option<str> {
         ("nl", "NL") => .Some("Nederland")
         ("nl", "BE") => .Some("België")
         ("tr", "TR") => .Some("Türkiye")
+        ("sv", "SE") => .Some("Sverige")
+        ("da", "DK") => .Some("Danmark")
+        ("fi", "FI") => .Some("Suomi")
+        ("nb", "NO") | ("nn", "NO") | ("no", "NO") => .Some("Norge")
+        ("cs", "CZ") => .Some("Česko")
+        ("ro", "RO") => .Some("România")
+        ("uk", "UA") => .Some("Україна")
+        ("vi", "VN") => .Some("Việt Nam")
+        ("th", "TH") => .Some("ไทย")
+        ("el", "GR") => .Some("Ελλάδα")
+        ("hu", "HU") => .Some("Magyarország")
+        ("sl", "SI") => .Some("Slovenija")
+        ("lt", "LT") => .Some("Lietuva")
+        ("fa", "IR") => .Some("ایران")
+        ("ur", "PK") => .Some("پاکستان")
+        ("cy", "GB") => .Some("Y Deyrnas Unedig")
         _ => .None
     }
 }
