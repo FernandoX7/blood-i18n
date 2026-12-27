@@ -161,6 +161,14 @@ test "CLDR list formatting handles Conjunction, Disjunction, and Unit" {
 
     assert format_list(he, he2, .Conjunction) == "א וב"
     assert format_list(he, he3, .Conjunction) == "א, ב וג"
+    assert format_list(he, ["א", "\u{FB2A}"], .Conjunction) == "א ו\u{FB2A}"
+    assert format_list(he, ["א", "\u{FB1D}"], .Conjunction) == "א ו\u{FB1D}"
+    assert format_list(he, ["א", "\u{FB4F}"], .Conjunction) == "א ו\u{FB4F}"
+    assert format_list(he, ["א", "\u{0590}"], .Conjunction) == "א ו-\u{0590}"
+    assert format_list(he, ["א", "\u{FB1C}"], .Conjunction) == "א ו-\u{FB1C}"
+    assert format_list(he, ["א", "\u{FB50}"], .Conjunction) == "א ו-\u{FB50}"
+    assert format_list(he, ["א", ""], .Conjunction) == "א ו"
+    assert format_list(he, ["א", "\u{200F}ב"], .Conjunction) == "א ו-\u{200F}ב"
     assert format_list(he, two, .Conjunction) == "PNG ו-WebP"
     assert format_list(he, three, .Conjunction) == "PNG, JPEG ו-WebP"
     assert format_list(he, he2, .Disjunction) == "א או ב"
@@ -209,4 +217,11 @@ test "Arabic and Hebrew civil dates, months, weekdays, and times match CLDR v48 
     assert format_time(he, afternoon, .Short, .Auto) == "15:30"
     assert format_datetime(ar, std.time.DateTime { date: dec26, time: afternoon }, .Long, .Short) == "26 ديسمبر 2026، 3:30\u{00A0}م"
     assert format_datetime(he, std.time.DateTime { date: dec26, time: afternoon }, .Medium, .Short) == "26 בדצמ׳ 2026, 15:30"
+
+    // Negative / BCE years never overflow or trap on Arabic and Hebrew formatters.
+    let bce = std.time.date(-44i32, 3u8, 15u8)?
+    assert format_date(ar, bce, .Short) == "15/3/-0044"
+    assert format_date(ar, bce, .Long) == "15 مارس -0044"
+    assert format_date(he, bce, .Short) == "15.3.-0044"
+    assert format_date(he, bce, .Long) == "15 במרץ -0044"
 }

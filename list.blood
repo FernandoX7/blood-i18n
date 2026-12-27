@@ -51,16 +51,26 @@ pub fn format_list(locale: Locale, items: [str], list_type: ListType) -> str {
     b.finish()
 }
 
-/// Returns true when `s` starts with a Unicode Hebrew block character (`U+0590..=U+05FF`),
-/// matching CLDR/ICU Hebrew conjunction prefix rules (`ו` before Hebrew, `ו-` otherwise).
-priv fn starts_with_hebrew(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.len() < 2u64 {
-        return false
+/// Returns true when Hebrew `Conjunction` omits the hyphen (`ו` instead of `ו-`):
+/// empty item or first scalar in Unicode `Script=Hebrew` (`U+0591..=U+05C7`,
+/// `U+05D0..=U+05EA`, `U+05EF..=U+05F4`, and Hebrew Alphabetic Presentation Forms
+/// `U+FB1D..=U+FB4F`), matching CLDR v48 / ICU 78.3 bit-for-bit.
+priv fn he_conjunction_omits_hyphen(s: str) -> bool {
+    if s.is_empty() {
+        return true
     }
-    let b0 = raw[0u64]
-    let b1 = raw[1u64]
-    (b0 == 0xD6u8 && b1 >= 0x90u8) || (b0 == 0xD7u8 && b1 >= 0x80u8 && b1 <= 0xBFu8)
+    let cp = std.text.scalar_at(s, 0u64)
+    (cp >= 0x0591u32 && cp <= 0x05C7u32)
+        || (cp >= 0x05D0u32 && cp <= 0x05EAu32)
+        || (cp >= 0x05EFu32 && cp <= 0x05F4u32)
+        || (cp >= 0xFB1Du32 && cp <= 0xFB36u32)
+        || (cp >= 0xFB38u32 && cp <= 0xFB3Cu32)
+        || cp == 0xFB3Eu32
+        || cp == 0xFB40u32
+        || cp == 0xFB41u32
+        || cp == 0xFB43u32
+        || cp == 0xFB44u32
+        || (cp >= 0xFB46u32 && cp <= 0xFB4Fu32)
 }
 
 priv fn list_pattern_for(locale: Locale, list_type: ListType, last_item: str) -> ListPattern {
@@ -98,7 +108,7 @@ priv fn list_pattern_for(locale: Locale, list_type: ListType, last_item: str) ->
             "ro" => ListPattern { pair: " și ", start: ", ", middle: ", ", end: " și " }
             "th" => ListPattern { pair: "และ", start: " ", middle: " ", end: " และ" }
             "ar" => ListPattern { pair: " و", start: " و", middle: " و", end: " و" }
-            "he" => if starts_with_hebrew(last_item) {
+            "he" => if he_conjunction_omits_hyphen(last_item) {
                 ListPattern { pair: " ו", start: ", ", middle: ", ", end: " ו" }
             } else {
                 ListPattern { pair: " ו-", start: ", ", middle: ", ", end: " ו-" }
