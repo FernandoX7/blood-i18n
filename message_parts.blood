@@ -1,0 +1,202 @@
+/// Framework-agnostic structured message parts (`MessagePart`, `TagAttr`) for rich
+/// inline markup rendering across `pkg/ui`, `pkg/tui`, and XSS-safe `pkg/html`.
+namespace i18n
+
+/// A key-value attribute on an inline markup tag (e.g. `href="https://..."`).
+@derive(Eq, Show)
+pub struct TagAttr {
+    pub name: str
+    pub value: str
+}
+
+/// A single structured piece of a formatted message, preserving inline markup spans
+/// (`{#bold}...{/bold}`, `{#link href=$url}...{/link}`, `{#br/}`) for UI/TUI/HTML renderers.
+@derive(Eq, Show)
+pub enum MessagePart {
+    Text(str)
+    OpenTag { name: str, attrs: Vec<TagAttr> }
+    CloseTag { name: str }
+    StandaloneTag { name: str, attrs: Vec<TagAttr> }
+}
+
+/// Concatenates all `.Text` parts of `parts` into a single plain-text string,
+/// stripping inline markup tag boundaries.
+pub fn parts_to_plain_text(parts: [MessagePart]) -> str {
+    if parts.is_empty() {
+        return ""
+    }
+    if parts.len() == 1u64 {
+        if parts[0u64] is .Text(s) {
+            return s.clone()
+        }
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let i = 0u64
+    while i < parts.len() {
+        if parts[i] is .Text(s) {
+            out.push_str(s)
+        }
+        i = i + 1u64
+    }
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Renders structured `MessagePart` elements into a sealed, XSS-safe `html.Html` value.
+///
+/// - All `.Text` segments are HTML-escaped via `html.escape_text_into`.
+/// - Only allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`,
+///   `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a`/`link`,
+///   and standalone `br`/`wbr`) are emitted as HTML elements.
+/// - Non-allowlisted tags (e.g. `script`, `iframe`, `style`) are stripped while their
+///   inner text remains safely escaped.
+/// - `href` on `a`/`link` is strictly validated with `html.Url.parse` (rejecting
+///   `javascript:`, `data:`, and control bytes), and `target="_blank"` automatically
+///   enforces `rel="noopener noreferrer"` when `rel` is omitted.
+pub fn parts_to_html(parts: [MessagePart]) -> html.Html {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let stack: Vec<HtmlTagFrame> = []
+    let i = 0u64
+    while i < parts.len() {
+        match parts[i] {
+            .Text(s) => html.escape_text_into(s, mut out)
+            .OpenTag { name, attrs } => {
+                let mapped = map_allowlisted_open_tag(name)
+                if !mapped.is_empty() {
+                    emit_safe_open_tag(mapped, attrs.view_of(), mut out)
+                }
+                stack.push(HtmlTagFrame { orig: name.clone(), html_tag: mapped })
+            }
+            .CloseTag { name } => {
+                if !stack.is_empty() {
+                    let top_idx = stack.len() - 1u64
+                    if stack[top_idx].orig == name {
+                        if (try stack.pop()).ok() is .Some(frame) {
+                            if !frame.html_tag.is_empty() {
+                                out.push_str("</")
+                                out.push_str(frame.html_tag)
+                                out.push_byte(62u8) // '>'
+                            }
+                        }
+                    }
+                }
+            }
+            .StandaloneTag { name, attrs: _ } => {
+                let lower = std.text.ascii_lower_str(name)
+                if lower == "br" {
+                    out.push_str("<br>")
+                } else if lower == "wbr" {
+                    out.push_str("<wbr>")
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    // Defense-in-depth: close any unclosed allowlisted tags on the stack.
+    while !stack.is_empty() {
+        if (try stack.pop()).ok() is .Some(frame) {
+            if !frame.html_tag.is_empty() {
+                out.push_str("</")
+                out.push_str(frame.html_tag)
+                out.push_byte(62u8)
+            }
+        }
+    }
+    let text = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move text)
+}
+
+priv struct HtmlTagFrame {
+    orig: str
+    html_tag: str
+}
+
+priv fn map_allowlisted_open_tag(name: str) -> str {
+    match std.text.ascii_lower_str(name) {
+        "b" => "b"
+        "bold" | "strong" => "strong"
+        "i" => "i"
+        "italic" | "em" => "em"
+        "u" => "u"
+        "s" | "del" => "del"
+        "code" => "code"
+        "kbd" => "kbd"
+        "mark" => "mark"
+        "small" => "small"
+        "sub" => "sub"
+        "sup" => "sup"
+        "span" => "span"
+        "a" | "link" => "a"
+        _ => ""
+    }
+}
+
+priv fn emit_safe_open_tag(html_tag: str, attrs: [TagAttr], mut out: std.bytes.Bytes) {
+    out.push_byte(60u8) // '<'
+    out.push_str(html_tag)
+    let is_anchor = html_tag == "a"
+    let has_blank_target = false
+    let has_rel = false
+    let i = 0u64
+    while i < attrs.len() {
+        let aname = std.text.ascii_lower_str(attrs[i].name)
+        let aval = attrs[i].value
+        if is_anchor && aname == "href" {
+            if (try html.Url.parse(aval)).ok() is .Some(u) {
+                let u_str = u.as_str()
+                if !u_str.is_empty() {
+                    out.push_str(" href=\"")
+                    html.escape_attr_into(u_str.to_owned(), mut out)
+                    out.push_byte(34u8)
+                }
+            }
+        } else if is_anchor && aname == "target" {
+            if aval == "_blank" || aval == "_self" || aval == "_parent" || aval == "_top" {
+                out.push_str(" target=\"")
+                out.push_str(aval)
+                out.push_byte(34u8)
+                if aval == "_blank" { has_blank_target = true }
+            }
+        } else if is_anchor && aname == "rel" {
+            has_rel = true
+            out.push_str(" rel=\"")
+            html.escape_attr_into(aval, mut out)
+            out.push_byte(34u8)
+        } else if aname == "class" || aname == "title" || aname == "lang" {
+            out.push_byte(32u8)
+            out.push_str(aname)
+            out.push_str("=\"")
+            html.escape_attr_into(aval, mut out)
+            out.push_byte(34u8)
+        } else if aname == "dir" && (aval == "ltr" || aval == "rtl" || aval == "auto") {
+            out.push_str(" dir=\"")
+            out.push_str(aval)
+            out.push_byte(34u8)
+        }
+        i = i + 1u64
+    }
+    if has_blank_target && !has_rel {
+        out.push_str(" rel=\"noopener noreferrer\"")
+    }
+    out.push_byte(62u8) // '>'
+}
+
+/// Appends non-empty text into `parts`, coalescing adjacent `.Text` segments.
+priv fn push_text_part(mut parts: Vec<MessagePart>, text: str) {
+    if text.is_empty() {
+        return
+    }
+    if !parts.is_empty() {
+        let last_idx = parts.len() - 1u64
+        if parts[last_idx] is .Text(_) {
+            if (try parts.pop()).ok() is .Some(.Text(prev)) {
+                let b = std.text.into_bytes(move prev)
+                b.push_str(text)
+                let merged = (try b.into_str()).ok() ?? ""
+                parts.push(.Text(move merged))
+                return
+            }
+        }
+    }
+    parts.push(.Text(text.clone()))
+}
