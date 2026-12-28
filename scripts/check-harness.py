@@ -36,7 +36,7 @@ LINE_SOFT_LIMIT = 500
 LINE_HARD_LIMIT = 650
 
 CODE_EXTS = {".blood", ".py", ".sh"}
-HYGIENE_EXTS = {".blood", ".py", ".sh", ".md", ".yml", ".yaml", ".svg", ".txt"}
+HYGIENE_EXTS = {".blood", ".py", ".sh", ".md", ".yml", ".yaml", ".svg", ".txt", ".json"}
 
 FORBIDDEN_VENDOR_FILES = {
     "agent.md", "claude.md", "claude.local.md", "gemini.md", "gemini.local.md", "codex.md",

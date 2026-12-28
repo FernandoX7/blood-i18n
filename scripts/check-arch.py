@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministic Blood 0.0.25 architecture, purity, layering, benchmark, fuzz-tag, and examples sensor."""
+"""Deterministic Blood 0.0.26 architecture, purity, lexicon, layering, benchmark, fuzz-tag, and examples sensor."""
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import sys
@@ -24,16 +25,21 @@ from blood_lexer import (  # noqa: E402
 )
 
 ROOT = SCRIPT_DIR.parent
+SKIP_LIB_DIRS = {"tests", "examples", ".git", ".blood", "dist"}
 
 CORE_MODULES = {
-    "i18n.blood", "locale.blood", "locale_tables.blood", "locale_data.blood", "negotiate.blood",
-    "plural.blood", "plural_operands.blood", "number.blood", "number_parse.blood", "currency.blood",
-    "units.blood", "datetime.blood", "datetime_data.blood", "relative_time.blood",
+    "i18n.blood",
+    "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood", "locale/negotiate.blood",
+    "plural.blood", "plural_operands.blood",
+    "number/number.blood", "number/number_parse.blood", "number/currency.blood",
+    "units.blood",
+    "datetime/datetime.blood", "datetime/datetime_data.blood", "datetime/relative_time.blood",
     "display_names.blood", "display_names_data.blood", "list.blood",
 }
 MESSAGE_MODULES = {
-    "message.blood", "message_parts.blood", "mf2.blood", "mf2_builtins.blood",
-    "mf2_eval.blood", "catalog.blood", "catalog_audit.blood", "translator.blood",
+    "message.blood", "message_parts.blood",
+    "mf2/mf2.blood", "mf2/mf2_builtins.blood", "mf2/mf2_eval.blood",
+    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/translator.blood",
 }
 
 FORBIDDEN_CORE_RE = re.compile(
@@ -70,6 +76,16 @@ TEST_DECL_RE = re.compile(
 BENCH_FN_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:(priv|pub)\s+)?fn\s+([a-zA-Z0-9_]+)\s*(?:<[^>]*>\s*)?\("
 )
+
+
+def _iter_library_blood_files(root: pathlib.Path) -> list[pathlib.Path]:
+    files: list[pathlib.Path] = []
+    for path in sorted(root.rglob("*.blood")):
+        rel = path.relative_to(root)
+        if rel.as_posix() == "package.blood" or any(part in SKIP_LIB_DIRS for part in rel.parts):
+            continue
+        files.append(path)
+    return files
 
 
 def _find_non_priv_bench(code: str) -> re.Match[str] | None:
@@ -115,7 +131,7 @@ def extract_lint_dead(path: pathlib.Path) -> tuple[list[str], list[str]] | None:
 
 
 def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> None:
-    """Verifies `caps: []` / zero-FFI manifest rules and version/toolchain sync."""
+    """Verifies `caps: []` / zero-FFI manifest rules, `blood-lint.json` lexicon opt-in, and version/toolchain sync."""
     pkg = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
     ex_pkg = strip_blood_comments_only((root / "examples" / "package.blood").read_text(encoding="utf-8"))
     i18n_src = strip_blood_comments_only((root / "i18n.blood").read_text(encoding="utf-8"))
@@ -137,6 +153,19 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
         errors.append("examples/package.blood must not declare `grants`, `ffi`, `allow_ffi`, or `allow_callbacks`")
     if not re.search(r'source\s*:\s*\.Path\s*\{\s*path\s*:\s*"\.\."\s*\}', ex_pkg):
         errors.append('examples/package.blood must depend on i18n via `source: .Path { path: ".." }`')
+
+    lint_cfg = root / "blood-lint.json"
+    if not lint_cfg.is_file():
+        errors.append('blood-lint.json is missing (must enable `{"lexicon": true}`)')
+    else:
+        try:
+            lint_data = json.loads(lint_cfg.read_text(encoding="utf-8"))
+            if not isinstance(lint_data, dict) or lint_data.get("lexicon") is not True:
+                errors.append('blood-lint.json must set `"lexicon": true`')
+            elif lint_data.get("allow"):
+                errors.append('blood-lint.json must not suppress lint rules via `"allow"`')
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"blood-lint.json is not valid JSON: {exc}")
 
     m_pkg_ver = re.search(r'version\s*:\s*"([^"]+)"', pkg)
     m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg)
@@ -161,32 +190,38 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
         ver_pin = f'version: "{m_pkg_ver.group(1)}"'
         if ver_pin not in verify_wasm:
             errors.append(f"scripts/verify-wasm.sh: missing synced `{ver_pin}`")
+    wasm_code = "\n".join(ln for ln in verify_wasm.splitlines() if not ln.lstrip().startswith("#"))
+    if not re.search(r'\bWASM_MAX_BYTES="\$\{WASM_MAX_BYTES:-[1-9]\d*\}"', wasm_code) or "len(data) > max_bytes" not in wasm_code:
+        errors.append("scripts/verify-wasm.sh: missing mechanical `WASM_MAX_BYTES` size budget")
 
 
 def check_library_purity_and_layering(errors: list[str], root: pathlib.Path = ROOT) -> None:
-    """Enforces zero FFI/std.Unsafe, downward core-to-message layering, DoS caps, and html.Url.parse."""
-    lib_files = [p for p in sorted(root.glob("*.blood")) if p.name != "package.blood"]
-    for path in lib_files:
-        if path.name not in CORE_MODULES and path.name not in MESSAGE_MODULES:
-            errors.append(f"{path.name}: unclassified root module (add to CORE_MODULES or MESSAGE_MODULES)")
+    """Enforces zero FFI/std.Unsafe, subfolder layout, downward core layering, DoS caps, and html.Url.parse."""
+    for path in _iter_library_blood_files(root):
+        rel = path.relative_to(root).as_posix()
+        if path.name == "package.blood":
+            errors.append(f"{rel}: internal library subfolders must not declare child package.blood manifests")
+            continue
+        if rel not in CORE_MODULES and rel not in MESSAGE_MODULES:
+            errors.append(f"{rel}: unclassified library module (add to CORE_MODULES or MESSAGE_MODULES)")
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
         if not re.search(r"(?m)^\s*namespace\s+i18n(?:\s*;|\s*$)", code):
-            errors.append(f"{path.name}: root library module must declare `namespace i18n`")
+            errors.append(f"{rel}: library module must declare flat `namespace i18n`")
         for pat, msg in FORBIDDEN_LIB_PATTERNS:
             m = pat.search(code)
             if m:
                 lineno = code.count("\n", 0, m.start()) + 1
-                errors.append(f"{path.name}:{lineno}: {msg}")
+                errors.append(f"{rel}:{lineno}: {msg}")
         bm = _find_non_priv_bench(code)
         if bm:
             lineno = code.count("\n", 0, bm.start()) + 1
-            errors.append(f"{path.name}:{lineno}: benchmarks allowed only in tests/bench_tests.blood")
-        if path.name in CORE_MODULES:
+            errors.append(f"{rel}:{lineno}: benchmarks allowed only in tests/bench_tests.blood")
+        if rel in CORE_MODULES:
             m = FORBIDDEN_CORE_RE.search(code)
             if m:
                 lineno = code.count("\n", 0, m.start()) + 1
                 errors.append(
-                    f"{path.name}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)"
+                    f"{rel}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)"
                 )
 
     i18n_code = strip_blood_comments_and_strings((root / "i18n.blood").read_text(encoding="utf-8"))
@@ -232,6 +267,10 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         return
     if gate_lint != hook_lint:
         errors.append("`scripts/gate.sh` and `.githooks/pre-commit` differ in `blood lint --dead` flags")
+    for sp in (root / "scripts" / "gate.sh", root / ".githooks" / "pre-commit"):
+        stext = "\n".join(ln for ln in sp.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#"))
+        if not re.search(r'"blood"\s*,\s*"lint"\s*,\s*"--json"|blood\s+lint\s+--json', stext):
+            errors.append(f"{sp.relative_to(root).as_posix()}: missing `blood lint --json` lexicon zero-findings check")
 
     gate_entries = gate_lint[0]
     if len(gate_entries) != len(set(gate_entries)):
@@ -289,9 +328,7 @@ def _has_fuzz_tag(attrs: list[tuple[int, str, int, int]], no_comments: str) -> b
 
 def check_fuzz_tags(errors: list[str], root: pathlib.Path = ROOT) -> None:
     """Requires every `(..., std.Tape)` VM fuzz test to carry `@tag("fuzz")`."""
-    blood_files = [p for p in sorted(root.glob("*.blood")) if p.name != "package.blood"] + sorted(
-        (root / "tests").glob("*.blood")
-    )
+    blood_files = _iter_library_blood_files(root) + sorted((root / "tests").glob("*.blood"))
     for path in blood_files:
         no_comments, masked = mask_blood_for_fuzz_scan(path.read_text(encoding="utf-8"))
         rel = path.relative_to(root).as_posix()
@@ -337,7 +374,10 @@ def main(root: pathlib.Path = ROOT) -> int:
             print(f"[check-arch] error: {e}", file=sys.stderr)
         return 1
 
-    print('[check-arch] ok (caps: [], 0 FFI/std.Unsafe, core layering, bench --entry sync, @tag("fuzz"), examples isolation)')
+    print(
+        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, subfolder core layering, '
+        'WASM budget, bench --entry sync, @tag("fuzz"), examples isolation)'
+    )
     return 0
 
 

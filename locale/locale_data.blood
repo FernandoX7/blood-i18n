@@ -114,6 +114,28 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: western_min2()
         }
     }
+    if lang == "ar" && (reg == .Some("MA") || reg == .Some("DZ") || reg == .Some("TN") || reg == .Some("LY") || reg == .Some("LB") || reg == .Some("MR")) {
+        return NumberSymbols {
+            decimal_sep: ","
+            group_sep: "."
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: GroupingSpec.western()
+        }
+    }
+    if lang == "ar" && (reg == .Some("SA") || reg == .Some("SO")) {
+        return NumberSymbols {
+            decimal_sep: "."
+            group_sep: ","
+            minus_sign: "-"
+            percent_sign: "٪"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: GroupingSpec.western()
+        }
+    }
 
     match lang {
         // Dot decimal, comma thousands, suffix `%`.
@@ -237,6 +259,18 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: western_min2()
         }
 
+        // Arabic (default Mashriq/international latn), Hebrew, Persian (latn), and Urdu:
+        // dot decimal, comma thousands, suffix `%`, Western 3,3 grouping (CLDR v48).
+        "ar" | "he" | "fa" | "ur" => NumberSymbols {
+            decimal_sep: "."
+            group_sep: ","
+            minus_sign: "-"
+            percent_sign: "%"
+            percent_placement: .Suffix
+            percent_sep: ""
+            grouping: GroupingSpec.western()
+        }
+
         // Fallback to international English symbols.
         _ => NumberSymbols {
             decimal_sep: "."
@@ -266,6 +300,7 @@ priv fn compact_tiers(locale: Locale) -> Vec<CompactStep> {
     let crore = 10_000_000u64
     let hun_m = 100_000_000u64
     let b = 1_000_000_000u64
+    let kharab = 100_000_000_000u64
     let t = 1_000_000_000_000u64
 
     match locale.language {
@@ -399,6 +434,31 @@ priv fn compact_tiers(locale: Locale) -> Vec<CompactStep> {
             CompactStep { divisor: b, suffix: "\u{00A0}mld." }
             CompactStep { divisor: m, suffix: "\u{00A0}mil." }
             CompactStep { divisor: k, suffix: "\u{00A0}K" }
+        ]
+        "ar" => [
+            CompactStep { divisor: t, suffix: "\u{00A0}ترليون" }
+            CompactStep { divisor: b, suffix: "\u{00A0}مليار" }
+            CompactStep { divisor: m, suffix: "\u{00A0}مليون" }
+            CompactStep { divisor: k, suffix: "\u{00A0}ألف" }
+        ]
+        "he" => [
+            CompactStep { divisor: t, suffix: "T" }
+            CompactStep { divisor: b, suffix: "B" }
+            CompactStep { divisor: m, suffix: "M" }
+            CompactStep { divisor: k, suffix: "K" }
+        ]
+        "fa" => [
+            CompactStep { divisor: t, suffix: "\u{00A0}تریلیون" }
+            CompactStep { divisor: b, suffix: "\u{00A0}میلیارد" }
+            CompactStep { divisor: m, suffix: "\u{00A0}میلیون" }
+            CompactStep { divisor: k, suffix: "\u{00A0}هزار" }
+        ]
+        "ur" => [
+            CompactStep { divisor: kharab, suffix: "\u{00A0}کھرب" }
+            CompactStep { divisor: b, suffix: "\u{00A0}ارب" }
+            CompactStep { divisor: crore, suffix: "\u{00A0}کروڑ" }
+            CompactStep { divisor: lakh, suffix: "\u{00A0}لاکھ" }
+            CompactStep { divisor: k, suffix: "\u{00A0}ہزار" }
         ]
         _ => [
             CompactStep { divisor: t, suffix: "T" }

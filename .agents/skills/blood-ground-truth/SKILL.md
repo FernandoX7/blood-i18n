@@ -1,18 +1,20 @@
 ---
 name: blood-ground-truth
-description: "Query live Blood 0.0.25 compiler ground truth (guide, map, show) and enforce caps: [] zero-FFI, overflow-safe bounds, unsigned_abs, zero-alloc *_into, and @tag(fuzz) idioms. Use before writing or modifying any .blood code or package manifests."
+description: "Check for the latest Blood release (update --check, UPGRADE.md, api-diff.txt), query live Blood 0.0.26+ compiler ground truth (guide, map, show, lexicon lint), and enforce caps: [] zero-FFI, subfolder pkg/ layout, overflow-safe bounds, zero-alloc *_into, and @tag(fuzz) idioms."
 ---
 
-# Blood `0.0.25` Live Ground-Truth & Safety Protocol
+# Blood Live Ground-Truth, Toolchain Freshness & Safety Protocol
 
-## 1. Live Compiler Ground Truth (Mandatory Before Editing `.blood`)
+## 1. Latest Toolchain Check & Live Compiler Ground Truth (Mandatory First Step)
 
-Never guess Blood syntax, stdlib APIs, package manifests, or compiler flags. Query the pinned `blood 0.0.25` toolchain first:
+Blood is a fast-moving pre-alpha language with breaking changes between releases. Never guess syntax, stdlib APIs, package manifests, or compiler flags. At the start of every session, check for a newer Blood toolchain and query live compiler ground truth before editing `.blood`:
 
 ```sh
 blood --version
-blood guide list
-blood guide overview
+blood update --check   # 0 current, 1 newer Blood release available, 2 error
+blood guide upgrading
+blood guide naming
+blood guide style
 blood guide std
 blood guide bytes
 blood guide ownership
@@ -20,33 +22,39 @@ blood guide effects
 blood guide testing
 blood guide packages
 blood guide perf
-blood guide style
 blood guide traps
 
+blood map --sig 'i18n.*'
 blood map --sig 'std.text.*'
-blood map --sig 'std.time.*'
-blood map --sig 'std.json.*'
 blood map --sig 'decimal.*'
 blood map --sig 'html.*'
 blood map --sig 'verify.*'
-blood show decimal.Decimal
+blood show std.Option.cloned std.NonEmptyVec std.bytes.Bytes.with_vec std.SecureMap.capacity_bytes
 ```
 
-Use `blood map --sig 'i18n.*'` to inspect live package exports rather than relying on prose inventories.
+When upgrading Blood to a newer `X.Y.Z` release: read `UPGRADE.md`, `api-diff.txt`, and `SHA256SUMS.txt` from the release assets, run `blood toolchain install X.Y.Z`, `blood toolchain use X.Y.Z`, `blood pkg update`, `blood rewrite --to X.Y.Z --from OLD [--apply]`, and `blood lint --json`, sync `package.blood`, `examples/package.blood`, `scripts/verify-*.sh`, `.github/workflows/ci.yml` (including SHA-256), and all 15 READMEs, and record superseded versions/removed APIs in `docs/stale-claims.txt`.
 
-## 2. `caps: []` Zero-FFI & Pure-Blood Discipline
+## 2. Blood `0.0.26` Idioms, Breaking-Change Guards & `lexicon: true`
+
+- **Official Lexicon (`blood-lint.json` `{"lexicon": true}`):** Keep zero warnings and zero advice findings under `blood lint --json` (no stutter, spell out `options`/`config`/`context`, `as_*` borrows / `to_*` copies / `into_*` consumes / `*_into` writes to destination).
+- **Blood `pkg/` Subfolder Layout:** Group 3+ related modules into internal subfolders (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`) under flat `namespace i18n` with zero child `package.blood` manifests.
+- **High-Value `0.0.26` Stdlib Primitives:**
+  - `std.Option.cloned(Option<view T>) -> Option<T>` for borrowed optional fields.
+  - `std.NonEmptyVec<T>` for guaranteed non-empty sequences (e.g. fallback chains, MF2 variants).
+  - `std.bytes.Bytes.with_vec` and `Vec<u8>` (replaces retired byte writer types) for zero-copy buffer mutations.
+  - `std.SecureMap.capacity_bytes<K, V>` for byte-level HashDoS budgeting on untrusted maps.
+  - `std.text.is_term_hazard` / `std.text.term_hazard_at` / `std.text.escape_term_hazards` for terminal-safe auditing/rendering.
+- **Breaking-Change Audit Rules (`0.0.26`):**
+  - Pattern binding (`#7118`): `{ CONST }` in `match`/`is`/`let`/`catch` binds a local variable; write `{ CONST: CONST }` to match a `const` or unit variant.
+  - Scalar views peel in patterns/`??`/`?` (`#9371`); `verify.Spec.refine*` requires `std.Storable`; non-prop `Tape` skips on `reject()`/`assume(false)` only on clean return (return early after rejecting).
+  - `blood bench --compare REF` exits `1` on 0 matching hits.
+
+## 3. `caps: []` Zero-FFI, Layering & Verified Safety Idioms
 
 - Root `package.blood` declares `caps: []` with pure-Blood dependencies `decimal`, `html`, and test dependency `verify`.
-- Never add `ffi:`, `allow_ffi`, `allow_callbacks`, `grants:`, `extern service`, `@export`, `@c_fn`, `c"..."`, `std.Unsafe`, `std.os.*`, `std.ffi.*`, `std.perf.Bencher`, or host services (`std.sys.*` other than pure data `std.sys.EnvMap`) to root library modules.
-- Pass host values explicitly as pure data (for example `detect_env_locale(env: std.sys.EnvMap)` accepts an already-captured `EnvMap`).
-- Keep benchmarks strictly in `tests/bench_tests.blood` and stdio demos strictly in `examples/` (`examples/package.blood`).
-- Preserve strict downward layering: core modules (`locale*`, `negotiate`, `plural*`, `number*`, `currency`, `units`, `datetime*`, `relative_time`, `display_names*`, `list`) must never reference upper-layer messaging, catalog, HTML, or JSON modules.
-
-## 3. Verified Safety & Performance Idioms
-
-1. **Overflow-Safe Bounds:** Default `@overflow(trap)` traps with exit `101` even in `--release`. On untrusted offsets/lengths, check `a > limit || b > limit - a` instead of `a + b > limit`.
-2. **Signed Extremes:** Call `std.i64.unsigned_abs(n)` before formatting signed integers so `std.i64.MIN` never traps.
-3. **Zero-Allocation Hot Paths:** Provide buffer-reusing `*_into(..., mut out: std.bytes.Bytes)` writers alongside string wrappers and guard them with `@budget(max_heap_allocs: 0)` tests.
-4. **ASCII Boundary Slicing:** Validate ASCII delimiters/subtags before slicing `str` so UTF-8 codepoints never split mid-sequence.
-5. **VM Fuzz Tagging:** Annotate every `(seed: u64, mut t: std.Tape)` fuzz test with `@tag("fuzz")` so `--release --guard --skip-tag fuzz` and `--asan --skip-tag fuzz` exclude it while `blood test --fuzz 10s --tag fuzz` drives coverage-guided search.
-6. **Module Size & Hygiene:** Keep every `.blood` file `<= 500` lines soft target (`<= 650` hard limit), zero `U+2014` em dashes, and zero `blood lint --dead` findings.
+- Never add `ffi:`, `allow_ffi`, `allow_callbacks`, `grants:`, `extern service`, `@export`, `@c_fn`, `c"..."`, `std.Unsafe`, `std.os.*`, `std.ffi.*`, `std.perf.Bencher`, or host services (`std.sys.*` other than pure data `std.sys.EnvMap`) to library modules.
+- Preserve strict downward layering: core modules (`i18n.blood`, `locale/`, `plural*.blood`, `number/`, `units.blood`, `datetime/`, `display_names*.blood`, `list.blood`) must never reference `message*`, `mf2/`, `catalog/`, `html`, or `std.json`.
+- **Overflow-Safe Bounds:** Default `@overflow(trap)` traps with exit `101` even in `--release`. Check `a > limit || b > limit - a` instead of `a + b > limit`.
+- **Signed Extremes:** Call `std.i64.unsigned_abs(n)` before formatting signed integers so `std.i64.MIN` never traps.
+- **Zero-Allocation Hot Paths:** Provide `*_into(..., mut out: std.bytes.Bytes)` writers guarded by `@budget(max_heap_allocs: 0)` tests.
+- **VM Fuzz Tagging & Hygiene:** Annotate every `(seed: u64, mut t: std.Tape)` test with `@tag("fuzz")`, keep `.blood` files `<= 500` lines soft (`<= 650` hard), zero `U+2014` em dashes, and zero `blood lint --dead` findings.

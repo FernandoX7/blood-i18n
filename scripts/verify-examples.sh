@@ -2,7 +2,7 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-# Compiles and executes all 5 standalone Blood 0.0.25 examples in an isolated
+# Compiles and executes all 5 standalone Blood 0.0.26 examples in an isolated
 # temporary workspace so the root `i18n` library keeps `caps: []` with zero stdio.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,7 +10,20 @@ TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-examples.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/examples"
-cp "$ROOT"/*.blood "$TMP_DIR/i18n/"
+python3 -B - "$ROOT" "$TMP_DIR/i18n" <<'PY'
+import pathlib, shutil, sys
+
+root = pathlib.Path(sys.argv[1])
+dst = pathlib.Path(sys.argv[2])
+skip_dirs = {"tests", "examples", ".git", ".blood", "dist"}
+for src in sorted(root.rglob("*.blood")):
+    rel = src.relative_to(root)
+    if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):
+        continue
+    out = dst / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, out)
+PY
 grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
 cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
@@ -26,7 +39,7 @@ PY
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     members: ["i18n", "examples"]
 }
 EOF

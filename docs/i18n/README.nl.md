@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>Puur-Blood internationalisatie &amp; Unicode MessageFormat 2.0 voor native en WebAssembly</b><br>
-  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · 10,53 ns meervouden</i>
+  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · 9,05 ns meervouden</i>
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.25-E11D48?style=flat" alt="Blood 0.0.25"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Geen FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 imports"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT-licentie"></a>
@@ -29,6 +29,7 @@
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#used-in-production">Productie</a> ·
   <a href="#compatibility">Compatibiliteit</a> ·
+  <a href="#roadmap">Roadmap</a> ·
   <a href="#license">Licentie</a>
 </p>
 
@@ -52,14 +53,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.25 · Geen <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.26 · Geen <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM-imports</b><br><sub>Geverifieerd <code>wasm32-unknown-unknown</code></sub></td>
-    <td align="center" width="25%"><b>10,53 ns · 0 allocaties</b><br><sub>CLDR v48 6-vormige meervouden</sub></td>
+    <td align="center" width="25%"><b>9,05 ns · 0 allocaties</b><br><sub>CLDR v48 6-vormige meervouden</sub></td>
     <td align="center" width="25%"><b>15 talen · MF2</b><br><sub>LDML Deel 9 &amp; exacte Decimal</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatiebibliotheek voor Blood <code>0.0.25</code>. Ze combineert BCP 47-locales, RFC 4647-onderhandeling, CLDR v48-meervouden met 6 categorieën, Unicode MessageFormat 2.0, exacte valuta-opmaak met <code>decimal.Decimal</code> en XSS-veilige HTML-weergave in een begrensd, tegen DoS gehard <code>caps: []</code>-pakket.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatiebibliotheek voor Blood <code>0.0.26</code>. Ze combineert BCP 47-locales, RFC 4647-onderhandeling, CLDR v48-meervouden met 6 categorieën, Unicode MessageFormat 2.0, exacte valuta-opmaak met <code>decimal.Decimal</code> en XSS-veilige HTML-weergave in een begrensd, tegen DoS gehard <code>caps: []</code>-pakket.</sub></p>
 
 ---
 
@@ -71,7 +72,7 @@ Voeg `blood-i18n` toe aan `package.blood` en vergrendel afhankelijkheden met `bl
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     deps: [
         Dep {
             name: "i18n"
@@ -103,20 +104,20 @@ let rtl = tr.is_rtl()                                          // false voor de-
 
 | Domein | Mogelijkheden | Modules |
 |---|---|---|
-| **BCP 47 &amp; RTL** | Strikte parser, canonisering naar `ll-Ssss-RR`, verouderde aliassen (`iw` naar `he`, `zh-CN` naar `zh-Hans-CN`), waarschijnlijke CLDR-subtags, Open Graph- en URL-slugs, `TextDirection` (`Ltr` / `Rtl`). | `locale.blood`, `locale_tables.blood` |
-| **HTTP &amp; POSIX-onderhandeling** | Begrensde RFC 9110 `Accept-Language`-parser (`q` in exacte duizendsten, `;q=0`-uitsluitingen), RFC 4647 Lookup en Filtering, detectie van `LC_ALL` / `LC_MESSAGES` / `LANG`. | `negotiate.blood`, `i18n.blood` |
+| **BCP 47 &amp; RTL** | Strikte parser, canonisering naar `ll-Ssss-RR`, verouderde aliassen (`iw` naar `he`, `zh-CN` naar `zh-Hans-CN`), waarschijnlijke CLDR-subtags, Open Graph- en URL-slugs, `TextDirection` (`Ltr` / `Rtl`). | `locale/locale.blood`, `locale/locale_tables.blood` |
+| **HTTP &amp; POSIX-onderhandeling** | Begrensde RFC 9110 `Accept-Language`-parser (`q` in exacte duizendsten, `;q=0`-uitsluitingen), RFC 4647 Lookup en Filtering, detectie van `LC_ALL` / `LC_MESSAGES` / `LANG`. | `locale/negotiate.blood`, `i18n.blood` |
 | **6-vormige CLDR-meervouden** | Exacte hoofd- en rangtelwoordregels over `Zero`, `One`, `Two`, `Few`, `Many`, `Other` op `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) voor 28+ talen. | `plural.blood`, `plural_operands.blood` |
-| **MF2, `MessagePart` &amp; HTML** | LDML Deel 9 `.input`, `.local`, meervoudige selector `.match`, inline `:number` / `:percent` / `:currency` / `:bytes`, ICU1-compatibiliteit, `MessagePart`-spans, XSS-veilige `html.Html` met `html.Url.parse`. | `mf2.blood`, `mf2_eval.blood`, `message_parts.blood`, `message.blood` |
-| **Exacte getallen &amp; valuta** | 96-bits `decimal.Decimal`-opmaak (Westers `3,3` en Indiaas `3,2`), allocatievrije `*_into` en `parse_decimal`, 39 ISO 4217-valuta's, stijlen `Standard` en `Accounting`. | `number.blood`, `number_parse.blood`, `currency.blood` |
-| **Eenheden, datums, lijsten &amp; namen** | SI/IEC-bytes, `MP`, `px`, `ms`, `dB`, `std.time`-kalenderdatums, `RelativeStyle.Auto` (`yesterday`), CLDR-lijsten `Conjunction` / `Disjunction` / `Unit`, `Intl.DisplayNames` (`endonym`, `language_name`, `region_name`, `currency_name`). | `units.blood`, `datetime.blood`, `relative_time.blood`, `list.blood`, `display_names.blood` |
-| **JSON `Catalog` &amp; `CatalogAudit`** | Begrensde geneste cataloguslader op `std.json.Cursor` (`Catalog.from_json`, `merge_json`), schriftveilige terugvalketens, `Translator`-handle en `CatalogAudit` voor `MissingPluralBranch` en ontbrekende placeholders. | `catalog.blood`, `catalog_audit.blood`, `translator.blood` |
+| **MF2, `MessagePart` &amp; HTML** | LDML Deel 9 `.input`, `.local`, meervoudige selector `.match`, inline `:number` / `:percent` / `:currency` / `:bytes`, ICU1-compatibiliteit, `MessagePart`-spans, XSS-veilige `html.Html` met `html.Url.parse`. | `mf2/mf2.blood`, `mf2/mf2_eval.blood`, `message_parts.blood`, `message.blood` |
+| **Exacte getallen &amp; valuta** | 96-bits `decimal.Decimal`-opmaak (Westers `3,3` en Indiaas `3,2`), allocatievrije `*_into` en `parse_decimal`, 39 ISO 4217-valuta's, stijlen `Standard` en `Accounting`. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood` |
+| **Eenheden, datums, lijsten &amp; namen** | SI/IEC-bytes, `MP`, `px`, `ms`, `dB`, `std.time`-kalenderdatums, `RelativeStyle.Auto` (`yesterday`), CLDR-lijsten `Conjunction` / `Disjunction` / `Unit`, `Intl.DisplayNames` (`endonym`, `language_name`, `region_name`, `currency_name`). | `units.blood`, `datetime/datetime.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **JSON `Catalog` &amp; `CatalogAudit`** | Begrensde geneste cataloguslader op `std.json.Cursor` (`Catalog.from_json`, `merge_json`), schriftveilige terugvalketens, `Translator`-handle en `CatalogAudit` voor `MissingPluralBranch` en ontbrekende placeholders. | `catalog/catalog.blood`, `catalog/catalog_audit.blood`, `catalog/translator.blood` |
 
 ---
 
 <a id="examples"></a>
 ## Uitvoerbare voorbeelden
 
-Elk voorbeeld is zelfstandige Blood `0.0.25`-code die in een geïsoleerde werkruimte wordt geverifieerd met `./scripts/verify-examples.sh`:
+Elk voorbeeld is zelfstandige Blood `0.0.26`-code die in een geïsoleerde werkruimte wordt geverifieerd met `./scripts/verify-examples.sh`:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -135,20 +136,20 @@ Elk voorbeeld is zelfstandige Blood `0.0.25`-code die in een geïsoleerde werkru
 <a id="benchmarks"></a>
 ## Gemeten prestaties
 
-Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
+Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Benchmark | Werkbelasting | Mediaan (ns/iter) | p95 (ns/iter) | Piek-RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `10.53` | `10.58` | `1.8 MiB` |
-| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `10.70` | `42.16` | `1.8 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `31.66` | `32.11` | `1.8 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `33.93` | `34.63` | `1.8 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `49.22` | `50.63` | `1.8 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd | `150.5` | `154.4` | `1.8 MiB` |
-| `i18n.bench_format_message_plural_html` | ICU1-meervoud + XSS-veilige `html.Html` | `357.0` | `361.8` | `1.9 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `496.1` | `502.4` | `1.8 MiB` |
-| `i18n.bench_catalog_from_json` | Geneste JSON-catalogus parsen en afvlakken | `673.1` | `738.1` | `1.8 MiB` |
-| `i18n.bench_mf2_match_markup` | Unicode MF2 `.input` + `.match` + `{#bold}` + `:bytes` HTML | `838.7` | `853.1` | `1.9 MiB` |
+| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `8.80` | `8.93` | `2.3 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `9.05` | `9.43` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `26.72` | `28.71` | `2.3 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `27.59` | `30.50` | `2.3 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `46.52` | `47.87` | `2.3 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd | `127.8` | `128.3` | `2.3 MiB` |
+| `i18n.bench_format_message_plural_html` | ICU1-meervoud + XSS-veilige `html.Html` | `292.9` | `315.3` | `2.3 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `427.5` | `440.7` | `2.3 MiB` |
+| `i18n.bench_catalog_from_json` | Geneste JSON-catalogus parsen en afvlakken | `491.9` | `503.3` | `2.3 MiB` |
+| `i18n.bench_mf2_match_markup` | Unicode MF2 `.input` + `.match` + `{#bold}` + `:bytes` HTML | `729.4` | `739.7` | `2.4 MiB` |
 
 ---
 
@@ -162,7 +163,7 @@ Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
 <a id="compatibility"></a>
 ## Compatibiliteit &amp; verificatie
 
-- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.25`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`./scripts/verify-wasm.sh`).
+- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`./scripts/verify-wasm.sh`).
 - **Beveiliging en DoS-grenzen:** Handhaaft strikte limieten op invoerbytes, nestdiepte, vertakkingen, declaraties en catalogussleutels met overflow-veilige rekenkunde (`a > limit || b > limit - a`); zie [SECURITY.md](../../SECURITY.md).
 - **Verificatiesuite:**
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 8 fuz
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer-suite
 blood bench --samples 5                # Statistische microbenchmarks (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## Roadmap &amp; pre-1.0-status
+
+`blood-i18n` wordt actief doorontwikkeld naar **eersteklas, officiële Blood `pkg/i18n`-kwaliteit** (`v1.0.0`): vooraf gecompileerde zero-clone-catalogi, zuivere algebraïsche effecten (`service i18n.Localizer`), datagedreven CLDR v48- en volledige MF2-conformiteit, Unicode-collatie, compile-time typeveilige codegeneratie (`i18n.gen`) en ecosysteemkoppelingen (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Zowel Blood (`0.0.x`) als `blood-i18n` (`0.x`) bevinden zich vóór 1.0 en ontwikkelen zich snel. Komende minor-releases kunnen op weg naar `v1.0.0` opzettelijke brekende API-wijzigingen bevatten. Bekijk de komende mijlpalen en ontwerpdoelen in [docs/ROADMAP.md](../ROADMAP.md).
 
 ---
 

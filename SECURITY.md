@@ -39,4 +39,4 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 
 ## Supported Versions
 
-Security fixes target the latest `0.2.x` release on Blood `0.0.25`.
+Security fixes target the latest `0.2.x` release on Blood `0.0.26`.

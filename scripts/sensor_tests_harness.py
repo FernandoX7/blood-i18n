@@ -173,6 +173,10 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 "Run gemini-cli now",
                 "Load blood-i18n-contributor skill",
                 'toolchain: "0.0.24"',
+                'toolchain: "0.0.25"',
+                "Start blood daemon before check",
+                "Set BLOOD_DAEMON_SOCK=/tmp/sock",
+                "Use std.bytes.Writer for buffers",
             ]
             for idx, line in enumerate(bad_lines):
                 rel = f"docs/case_{idx}.md"
@@ -182,10 +186,10 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 self.assertTrue(errs, f"stale claim not caught: {line!r}")
 
             (root / "docs" / "clean.md").write_text(
-                'Use AGENTS.md, .agents/skills/, toolchain: "0.0.25", version 10.0.240.\n',
+                'Use AGENTS.md, .agents/skills/, toolchain: "0.0.26", Vec<u8>, version 10.0.250.\n',
                 encoding="utf-8",
             )
-            (root / "CHANGELOG.md").write_text("Historical CLAUDE.md and 0.0.24 entry.\n", encoding="utf-8")
+            (root / "CHANGELOG.md").write_text("Historical CLAUDE.md, 0.0.25, and std.bytes.Writer entry.\n", encoding="utf-8")
             ok_errs: list[str] = []
             HARNESS.check_stale_claims(["docs/clean.md", "CHANGELOG.md"], ok_errs, root)
             self.assertEqual(ok_errs, [])

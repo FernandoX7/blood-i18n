@@ -4,7 +4,7 @@ Thank you for helping improve `blood-i18n`. Every contribution must preserve the
 
 ## Prerequisites
 
-- Blood `0.0.25` (automatically selected by `package.blood` via `toolchain: "0.0.25"`).
+- Blood `0.0.26` (automatically selected by `package.blood` via `toolchain: "0.0.26"`).
 - `python3` and `bash` for hygiene, harness, and WASM binary checks.
 - Optional: `wasm-ld` (LLVM `lld`) and `node` for the 0-import `wasm32-unknown-unknown` verification lane.
 

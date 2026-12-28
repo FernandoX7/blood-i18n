@@ -16,5 +16,9 @@ re:(?i)\bgemini[\s-]+cli\b
 # Retired monolithic contributor skill (split into 3 progressive skills)
 blood-i18n-contributor
 
-# Superseded pre-0.0.25 Blood toolchain versions (prose and manifest pins)
-re:(?<![0-9.])0\.0\.2[0-4](?![0-9.])
+# Superseded pre-0.0.26 Blood toolchain versions (prose and manifest pins)
+re:(?<![0-9.])0\.0\.2[0-5](?![0-9.])
+
+# Dropped in Blood 0.0.26: `blood daemon` / `BLOOD_DAEMON*` (#9314) and `std.bytes.Writer` (#8654)
+re:(?i)\b(?:blood\s+daemon|BLOOD_DAEMON\w*)\b
+re:\bstd\.bytes\.Writer\b

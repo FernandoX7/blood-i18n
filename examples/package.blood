@@ -1,7 +1,7 @@
 Package {
     name: "i18n_examples"
     version: "0.2.2"
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     caps: [.Stdio]
     entry: "i18n_examples.quickstart.main"
     deps: [
