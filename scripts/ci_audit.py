@@ -8,10 +8,11 @@ import re
 import shutil
 import subprocess
 
+from blood_lexer import strip_blood_comments_only
 from yaml_frontmatter import strip_yaml_comment_line
-from yaml_subset import parse_yaml_workflow_fallback
+from yaml_subset import parse_yaml_workflow_docs
 
-ACTION_SHA_RE = re.compile(r"@[0-9a-f]{40}$")
+ACTION_SHA_RE = re.compile(r"@[0-9a-f]{40}\Z")
 
 
 def _has_write_value(val: object) -> bool:
@@ -22,12 +23,13 @@ def _has_write_value(val: object) -> bool:
 
 def audit_workflow_ast(rel: str, doc: object, errors: list[str]) -> None:
     """Audits a parsed workflow document for permissions, timeouts, SHA pins, and checkout hygiene."""
-    if not isinstance(doc, dict):
-        return
-
     def add(msg: str) -> None:
         if msg not in errors:
             errors.append(msg)
+
+    if not isinstance(doc, dict):
+        add(f"{rel}: workflow must be a YAML mapping")
+        return
 
     jobs = doc.get("jobs")
     top_perms = doc.get("permissions")
@@ -58,21 +60,31 @@ def audit_workflow_ast(rel: str, doc: object, errors: list[str]) -> None:
                 continue
             if not ref.startswith("./") and not ACTION_SHA_RE.search(ref):
                 add(f"{rel}: action `{ref}` must be pinned to a 40-char commit SHA")
-            if ref.startswith("actions/checkout@"):
+            if ref.strip().lower().startswith("actions/checkout@"):
                 w = st.get("with")
                 if not (isinstance(w, dict) and w.get("persist-credentials") is False):
                     add(f"{rel}: `actions/checkout` must set `persist-credentials: false`")
 
 
+def _extract_ci_blood_version(ci_doc: object, ci_clean: str) -> str | None:
+    if isinstance(ci_doc, dict) and isinstance(env := ci_doc.get("env"), dict):
+        val = env.get("BLOOD_VERSION")
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    m = re.search(r"""BLOOD_VERSION\s*:\s*["']?([^"'\s#]+)["']?""", ci_clean)
+    return m.group(1) if m else None
+
+
 def check_ci_and_sync(errors: list[str], root: Path) -> None:
     """Checks `ci.yml` toolchain/checksum/gate sync and audits all workflows via pure-Python parser."""
-    pkg_text = (root / "package.blood").read_text(encoding="utf-8")
+    pkg_text = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
     ci_raw = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     ci_clean = "\n".join(strip_yaml_comment_line(line) for line in ci_raw.splitlines())
+    ci_docs = parse_yaml_workflow_docs(ci_raw)
 
     m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg_text)
-    m_ci_tc = re.search(r'BLOOD_VERSION\s*:\s*"([^"]+)"', ci_clean)
-    if not m_pkg_tc or not m_ci_tc or m_pkg_tc.group(1) != m_ci_tc.group(1):
+    ci_tc = _extract_ci_blood_version(ci_docs[0] if ci_docs else None, ci_clean)
+    if not m_pkg_tc or not ci_tc or m_pkg_tc.group(1) != ci_tc:
         errors.append("toolchain mismatch between package.blood and .github/workflows/ci.yml")
 
     for pat, desc in (
@@ -85,7 +97,16 @@ def check_ci_and_sync(errors: list[str], root: Path) -> None:
     wf_dir = root / ".github" / "workflows"
     for wf in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):
         rel_wf = wf.relative_to(root).as_posix()
-        audit_workflow_ast(rel_wf, parse_yaml_workflow_fallback(wf.read_text(encoding="utf-8")), errors)
+        docs = parse_yaml_workflow_docs(wf.read_text(encoding="utf-8"))
+        if len(docs) > 1:
+            msg = f"{rel_wf}: workflow must be a single YAML document"
+            if msg not in errors:
+                errors.append(msg)
+        if not docs:
+            audit_workflow_ast(rel_wf, None, errors)
+        else:
+            for doc in docs:
+                audit_workflow_ast(rel_wf, doc, errors)
 
 
 def check_yaml_syntax(
@@ -100,7 +121,10 @@ def check_yaml_syntax(
             'ARGV.each do |rel| p = File.join(root, rel); next unless File.file?(p); '
             't = File.read(p).gsub("\\r\\n", "\\n"); '
             'if rel.end_with?(".yml", ".yaml"); '
-            'begin d = YAML.safe_load(t, permitted_classes: [Date, Time], aliases: true); '
+            'begin stream = Psych.parse_stream(t); '
+            'if rel.start_with?(".github/workflows/") && stream.children.length > 1; '
+            'puts "WFMULTI\\t#{rel}"; end; '
+            'd = YAML.safe_load(t, permitted_classes: [Date, Time], aliases: true); '
             'puts "WFJSON\\t#{rel}\\t#{JSON.generate(d)}" if rel.start_with?(".github/workflows/"); '
             'rescue => e; puts "#{rel}: #{e.message}"; end; '
             'elsif t.start_with?("---\\n"); ps = t.split(/^---\\s*$/, 3); next if ps.length < 3; '
@@ -114,7 +138,12 @@ def check_yaml_syntax(
         if res.returncode != 0:
             errors.append(f"YAML check failed (exit {res.returncode}): {res.stderr.strip()}")
         for line in res.stdout.splitlines():
-            if line.startswith("WFJSON\t"):
+            if line.startswith("WFMULTI\t"):
+                rel = line.split("\t", 1)[1]
+                msg = f"{rel}: workflow must be a single YAML document"
+                if msg not in errors:
+                    errors.append(msg)
+            elif line.startswith("WFJSON\t"):
                 _, rel, payload = line.split("\t", 2)
                 audit_workflow_ast(rel, json.loads(payload), errors)
             elif line.strip():
@@ -137,6 +166,15 @@ def check_yaml_syntax(
             elif text.startswith("---\n"):
                 parts = re.split(r"(?m)^---\s*$", text, maxsplit=2)
                 if len(parts) >= 3:
-                    yaml.safe_load(parts[1])
+                    fm_doc = yaml.safe_load(parts[1])
+                    if isinstance(fm_doc, dict):
+                        for k, v in fm_doc.items():
+                            if isinstance(v, list):
+                                for i, x in enumerate(v):
+                                    if not isinstance(x, str):
+                                        errors.append(
+                                            f"YAML syntax error: {rel}: frontmatter {k}[{i}] parsed as "
+                                            f"{type(x).__name__} instead of String"
+                                        )
         except Exception as exc:  # noqa: BLE001
             errors.append(f"YAML syntax error: {rel}: {exc}")

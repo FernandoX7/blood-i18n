@@ -6,6 +6,39 @@ from pathlib import Path
 import re
 
 YAML_BLOCK_RE = re.compile(r"^([>|])(?:([+-])([1-9])?|([1-9])([+-])?)?(?:\s+#.*)?$")
+_YAML_DQ_ESC_RE = re.compile(r'\\(["\\/nrt0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})')
+_YAML_SIMPLE_ESC = {'"': '"', "\\": "\\", "/": "/", "n": "\n", "r": "\r", "t": "\t", "0": "\0"}
+
+
+def advance_quoted_yaml(text: str, start: int) -> int:
+    """Returns index after a single- or double-quoted YAML scalar starting at `start`."""
+    quote, i, n = text[start], start + 1, len(text)
+    while i < n:
+        if quote == '"' and text[i] == "\\" and i + 1 < n:
+            i += 2
+        elif quote == "'" and text[i] == "'" and i + 1 < n and text[i + 1] == "'":
+            i += 2
+        elif text[i] == quote:
+            return i + 1
+        else:
+            i += 1
+    return i
+
+
+def split_yaml_kv(content: str) -> tuple[str, str] | None:
+    """Splits a block mapping `key: value` line while respecting quoted keys with colons."""
+    if not content or content[0] in "{[":
+        return None
+    if content[0] in ("'", '"'):
+        end = advance_quoted_yaml(content, 0)
+        rest = content[end:].lstrip()
+        if rest.startswith(":") and (len(rest) == 1 or rest[1].isspace()):
+            return unquote_yaml(content[:end]), rest[1:].strip()
+        return None
+    for i, ch in enumerate(content):
+        if ch == ":" and (i + 1 == len(content) or content[i + 1].isspace()):
+            return content[:i].strip(), content[i + 1 :].strip()
+    return None
 
 
 def strip_yaml_comment_line(line: str) -> str:
@@ -31,21 +64,24 @@ def strip_yaml_comment_line(line: str) -> str:
     return line
 
 
+def _decode_dq_escape(match: re.Match[str]) -> str:
+    tok = match.group(1)
+    if tok in _YAML_SIMPLE_ESC:
+        return _YAML_SIMPLE_ESC[tok]
+    return chr(int(tok[1:], 16))
+
+
 def unquote_yaml(val: str) -> str:
     """Unquotes a single- or double-quoted YAML scalar string."""
     s = val.strip()
     if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
-        return re.sub(
-            r'\\(["\\nt])',
-            lambda m: {'"': '"', "\\": "\\", "n": "\n", "t": "\t"}[m.group(1)],
-            s[1:-1],
-        )
+        return _YAML_DQ_ESC_RE.sub(_decode_dq_escape, s[1:-1])
     if len(s) >= 2 and s[0] == "'" and s[-1] == "'":
         return s[1:-1].replace("''", "'")
     return s
 
 
-def _finish_yaml_block(
+def finish_yaml_block(
     style: str,
     chomp: str,
     raw_lines: list[str],
@@ -112,7 +148,7 @@ def _finish_yaml_block(
     return val + "\n" + ("\n" * trail if chomp == "+" else ""), None
 
 
-def _parse_block_header(match: re.Match[str]) -> tuple[str, str, int | None]:
+def parse_block_header(match: re.Match[str]) -> tuple[str, str, int | None]:
     style = match.group(1)
     chomp = match.group(2) or match.group(5) or ""
     ind_str = match.group(3) or match.group(4)
@@ -141,7 +177,7 @@ def parse_yaml_frontmatter(
             if not raw.strip(" ") or (len(raw) - len(raw.lstrip(" "))) > blk[6]:
                 blk[4].append(raw)
                 continue
-            val, err = _finish_yaml_block(blk[2], blk[3], blk[4], blk[5], blk[6], rel)
+            val, err = finish_yaml_block(blk[2], blk[3], blk[4], blk[5], blk[6], rel)
             if err is not None:
                 return None, err
             blk[0][blk[1]] = val
@@ -160,32 +196,28 @@ def parse_yaml_frontmatter(
             data[cur].append(unquote_yaml(lm.group(2)))  # type: ignore[union-attr]
             continue
 
-        if line.startswith(" ") and ":" in line and cur is not None:
+        if line.startswith(" ") and cur is not None and (sub_kv := split_yaml_kv(line.strip())) is not None:
             if data[cur] is None:
                 data[cur] = {}
             if not isinstance(data[cur], dict):
                 return None, f"{rel}: unexpected mapping entry: {line}"
             m_ind = len(line) - len(line.lstrip(" "))
-            mk, _, mv = line.strip().partition(":")
-            k_sub = unquote_yaml(mk)
-            vs_sub = mv.strip()
+            k_sub, vs_sub = sub_kv
             bm = YAML_BLOCK_RE.match(vs_sub)
             if bm:
-                style, chomp, exp_ind = _parse_block_header(bm)
+                style, chomp, exp_ind = parse_block_header(bm)
                 blk = (data[cur], k_sub, style, chomp, [], exp_ind, m_ind)  # type: ignore[arg-type]
             else:
                 data[cur][k_sub] = unquote_yaml(vs_sub)  # type: ignore[index]
             continue
 
-        if ":" in line and not line.startswith((" ", "\t")):
-            key, _, val_raw = line.partition(":")
-            k = unquote_yaml(key)
-            vs = val_raw.strip()
+        if not line.startswith((" ", "\t")) and (top_kv := split_yaml_kv(line)) is not None:
+            k, vs = top_kv
             if not vs:
                 data[k] = None
                 cur = k
             elif bm := YAML_BLOCK_RE.match(vs):
-                style, chomp, exp_ind = _parse_block_header(bm)
+                style, chomp, exp_ind = parse_block_header(bm)
                 blk = (data, k, style, chomp, [], exp_ind, 0)
                 cur = None
             else:
@@ -196,7 +228,7 @@ def parse_yaml_frontmatter(
         return None, f"{rel}: unsupported frontmatter line: {line}"
 
     if blk is not None:
-        val, err = _finish_yaml_block(blk[2], blk[3], blk[4], blk[5], blk[6], rel)
+        val, err = finish_yaml_block(blk[2], blk[3], blk[4], blk[5], blk[6], rel)
         if err is not None:
             return None, err
         blk[0][blk[1]] = val

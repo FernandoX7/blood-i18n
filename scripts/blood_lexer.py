@@ -67,9 +67,6 @@ def lex_raw_string(src: str, i: int, out: list[str] | None, str_mode: str) -> in
                 out.append(prefix + _space_preserving_newlines(src[j + 1 : stop]))
             else:
                 out.append(prefix + _space_preserving_newlines(src[j + 1 : end]) + closing)
-        elif str_mode == "single":
-            nl = chunk.count("\n")
-            out.append(chunk if nl == 0 else '""' + ("\n" * nl) + '""')
         else:
             out.append(" " + ("\n" * chunk.count("\n")))
     return stop
@@ -101,9 +98,6 @@ def _lex_prefixed_string(src: str, i: int, out: list[str], str_mode: str) -> int
             out.append(chunk[:2] + _space_preserving_newlines(chunk[2:-1]) + '"')
         else:
             out.append(chunk[:2] + _space_preserving_newlines(chunk[2:]))
-    elif str_mode == "single":
-        nl = chunk.count("\n")
-        out.append(chunk if nl == 0 else '""' + ("\n" * nl) + '""')
     else:
         marker = " __BLOOD_CSTR__ " if ch == "c" else " "
         out.append(marker + ("\n" * chunk.count("\n")))
@@ -113,77 +107,72 @@ def _lex_prefixed_string(src: str, i: int, out: list[str], str_mode: str) -> int
 def _lex_quoted_string(src: str, start: int, out: list[str], str_mode: str) -> int:
     """Consumes `"..."` including `${...}` and `$ident` interpolations."""
     n = len(src)
-    keep = str_mode in ("keep", "single", "keep_offsets")
+    keep = str_mode in ("keep", "keep_offsets")
     mask = str_mode == "mask"
-    target: list[str] = [] if str_mode == "single" else out
-    target.append('"' if (keep or mask) else " ")
+    out.append('"' if (keep or mask) else " ")
     i = start + 1
     while i < n:
         c = src[i]
         c_nxt = src[i + 1] if i + 1 < n else ""
         if c == "\\" and i + 1 < n:
             if keep:
-                target.append(src[i : i + 2])
+                out.append(src[i : i + 2])
             elif mask:
-                target.append(_space_preserving_newlines(src[i : i + 2]))
+                out.append(_space_preserving_newlines(src[i : i + 2]))
             elif c_nxt == "\n":
-                target.append("\n")
+                out.append("\n")
             i += 2
         elif c == '"':
-            target.append('"' if (keep or mask) else " ")
+            out.append('"' if (keep or mask) else " ")
             i += 1
             break
         elif c == "$" and c_nxt == "$":
             if keep:
-                target.append("$$")
+                out.append("$$")
             elif mask:
-                target.append("  ")
+                out.append("  ")
             i += 2
         elif c == "$" and c_nxt == "{":
             if keep:
-                target.append("${")
+                out.append("${")
                 nested_mode = "keep_offsets" if str_mode == "keep_offsets" else "keep"
-                i = _lex_blood_segment(src, i + 2, True, nested_mode, target)
-                if i > 0 and i <= n and src[i - 1] == "}":
-                    target.append("}")
+                i, closed = _lex_blood_segment(src, i + 2, True, nested_mode, out)
+                if closed:
+                    out.append("}")
             elif mask:
                 inner_start = i
-                i = _lex_blood_segment(src, i + 2, True, "discard", [])
-                target.append(_space_preserving_newlines(src[inner_start:i]))
+                i, _ = _lex_blood_segment(src, i + 2, True, "discard", [])
+                out.append(_space_preserving_newlines(src[inner_start:i]))
             else:
-                target.append(" ")
-                i = _lex_blood_segment(src, i + 2, True, "strip", target)
-                target.append(" ")
+                out.append(" ")
+                i, _ = _lex_blood_segment(src, i + 2, True, "strip", out)
+                out.append(" ")
         elif c == "$" and (c_nxt.isalpha() or c_nxt == "_"):
             j = i + 1
             while j < n and _is_ident_char(src[j]):
                 j += 1
             if keep:
-                target.append(src[i:j])
+                out.append(src[i:j])
             elif mask:
-                target.append(" " * (j - i))
+                out.append(" " * (j - i))
             else:
-                target.append(" " + src[i + 1 : j] + " ")
+                out.append(" " + src[i + 1 : j] + " ")
             i = j
         else:
             if keep:
-                target.append(c)
+                out.append(c)
             elif mask:
-                target.append("\n" if c == "\n" else " ")
+                out.append("\n" if c == "\n" else " ")
             elif c == "\n":
-                target.append("\n")
+                out.append("\n")
             i += 1
-    if str_mode == "single":
-        chunk = "".join(target)
-        nl = chunk.count("\n")
-        out.append(chunk if nl == 0 else '""' + ("\n" * nl) + '""')
     return i
 
 
 def _lex_blood_segment(
     src: str, start: int, stop_on_rbrace: bool, str_mode: str, out: list[str]
-) -> int:
-    """Lexes Blood source, handling comments, char literals, raw/byte/c/interpolated strings."""
+) -> tuple[int, bool]:
+    """Lexes Blood source, returning `(next_index, matched_closing_rbrace)`."""
     n = len(src)
     i = start
     brace_depth = 0
@@ -199,7 +188,7 @@ def _lex_blood_segment(
                 brace_depth += 1
             elif ch == "}":
                 if brace_depth == 0:
-                    return i + 1
+                    return i + 1, True
                 brace_depth -= 1
 
         if ch == "/" and nxt == "/":
@@ -263,7 +252,7 @@ def _lex_blood_segment(
         if emit:
             out.append(ch)
         i += 1
-    return i
+    return i, False
 
 
 def strip_blood_comments_and_strings(src: str) -> str:
@@ -280,13 +269,6 @@ def strip_blood_comments_only(src: str) -> str:
     return "".join(out)
 
 
-def strip_blood_comments_and_multiline_strings(src: str) -> str:
-    """Strips comments and multiline string bodies while keeping single-line strings."""
-    out: list[str] = []
-    _lex_blood_segment(src, 0, False, "single", out)
-    return "".join(out)
-
-
 def mask_blood_for_fuzz_scan(src: str) -> tuple[str, str]:
     """Returns `(no_comments, masked_strings)` with identical character offsets and newlines."""
     no_comments: list[str] = []
@@ -296,8 +278,8 @@ def mask_blood_for_fuzz_scan(src: str) -> tuple[str, str]:
     return "".join(no_comments), "".join(masked)
 
 
-def extract_balanced_parens(text: str, open_idx: int) -> str:
-    """Extracts the substring inside balanced `(...)` starting at `open_idx`."""
+def extract_balanced_parens_span(text: str, open_idx: int) -> tuple[int, int]:
+    """Returns `(inner_start, inner_end)` inside balanced `(...)` at `open_idx`, or `(-1, -1)`."""
     depth = 0
     j = open_idx
     n = len(text)
@@ -329,9 +311,15 @@ def extract_balanced_parens(text: str, open_idx: int) -> str:
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                return text[open_idx + 1 : j]
+                return open_idx + 1, j
         j += 1
-    return ""
+    return -1, -1
+
+
+def extract_balanced_parens(text: str, open_idx: int) -> str:
+    """Extracts the substring inside balanced `(...)` starting at `open_idx`."""
+    start, end = extract_balanced_parens_span(text, open_idx)
+    return "" if start == -1 else text[start:end]
 
 
 def preceding_attrs(masked: str, pos: int) -> tuple[int, int]:

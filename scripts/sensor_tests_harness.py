@@ -77,6 +77,14 @@ class YamlFrontmatterDifferentialTests(unittest.TestCase):
                 "reads:\n- c.blood\n"
                 "---\n",
             ),
+            (
+                "quoted_colon_keys_and_dq_escapes",
+                "---\n"
+                '"a:b": "line\\r\\x41"\n'
+                "metadata:\n"
+                '  "c:d": val\n'
+                "---\n",
+            ),
         ]
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

@@ -7,6 +7,8 @@ import re
 import unicodedata
 import urllib.parse
 
+from blood_lexer import strip_blood_comments_only
+
 README_LANGS = ("es", "zh-hans", "hi", "fr", "de", "ja", "pt-br", "nl", "ko", "pl", "it", "ru", "tr", "id")
 
 MD_LINK_RE = re.compile(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)]+)\)")
@@ -123,7 +125,7 @@ def check_readme_parity(
         return
     all_resolved = {p.resolve() for p in readmes}
     mark_path = (root / "assets" / "blood-i18n-mark.svg").resolve()
-    pkg_text = (root / "package.blood").read_text(encoding="utf-8")
+    pkg_text = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
     m_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg_text)
     m_ver = re.search(r'version\s*:\s*"([^"]+)"', pkg_text)
     expected_tc = f'toolchain: "{m_tc.group(1)}"' if m_tc else None

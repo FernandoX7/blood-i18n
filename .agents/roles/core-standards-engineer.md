@@ -52,7 +52,7 @@ required_skills:
   - blood-ground-truth
   - cldr-mf2-standards
 gate_commands:
-  - python3 scripts/check-arch.py
+  - python3 -B scripts/check-arch.py
   - blood check
   - blood test
   - blood test --release --guard --skip-tag fuzz

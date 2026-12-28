@@ -16,8 +16,8 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from ci_audit import audit_workflow_ast, check_ci_and_sync  # noqa: E402
-from yaml_subset import parse_yaml_workflow_fallback  # noqa: E402
+from ci_audit import audit_workflow_ast, check_ci_and_sync, check_yaml_syntax  # noqa: E402
+from yaml_subset import parse_yaml_workflow_docs, parse_yaml_workflow_fallback  # noqa: E402
 
 GOOD_SHA = "11bd71901bbe5b1630ceea73d27597364c9af683"
 SHORT_SHA = "11bd71901bbe5b1630ceea73d27597364c9af68"
@@ -102,6 +102,10 @@ class CiWorkflowParityTests(unittest.TestCase):
             ("flow_map_anchor_job_alias", "x-wp: &wp { contents: write }\npermissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 5\n    permissions: *wp\n    steps: []\n"),
             ("merge_key_block", f"x-wp: &wp\n  contents: write\npermissions:\n  <<: *wp\n  actions: read\n{base_job}"),
             ("merge_key_in_flow_jobs", "x-wp: &wp { contents: write }\npermissions: { contents: read }\njobs: { v: { timeout-minutes: 5, permissions: { <<: *wp }, steps: [] } }\n"),
+            ("doc_start_inline_flow", "--- { permissions: { contents: write }, jobs: { v: { timeout-minutes: 5, steps: [] } } }\n"),
+            ("aliased_key_permissions", "x-k: &k permissions\n*k:\n  contents: write\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n"),
+            ("explicit_question_key", "permissions:\n  contents: read\n  ? issues\n  : write\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n"),
+            ("multiline_quoted_write", 'permissions:\n  contents: read\n  issues: "wri\\\n    te"\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n'),
         ]
         for label, wf in cases:
             py_errs, ast_errs = _audit_both_paths(wf)
@@ -161,6 +165,21 @@ class CiWorkflowParityTests(unittest.TestCase):
                 "quoted_false_string",
                 "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
                 f'      - uses: actions/checkout@{GOOD_SHA}\n        with:\n          persist-credentials: "false"\n',
+            ),
+            (
+                "block_scalar_uses_missing_persist",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f"      - uses: |-\n          actions/checkout@{GOOD_SHA}\n",
+            ),
+            (
+                "uppercase_actions_checkout",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f"      - uses: Actions/Checkout@{GOOD_SHA}\n",
+            ),
+            (
+                "multiline_plain_scalar_uses",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                "      - uses: actions/checkout@\n          v4\n",
             ),
         ]
         for label, wf in bad_checkouts:
@@ -247,3 +266,73 @@ class CiWorkflowParityTests(unittest.TestCase):
             self.assertIn("skipped external YAML syntax pass", res_fail.stdout)
             self.assertIn("must not grant write permissions", res_fail.stderr)
             self.assertIn("timeout-minutes", res_fail.stderr)
+
+    def test_multi_doc_non_mapping_commented_pkg_and_pyyaml_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "package.blood").write_text(
+                '// toolchain: "0.0.25"\nPackage { toolchain: "0.0.24" }\n', encoding="utf-8"
+            )
+            (root / ".github" / "workflows" / "ci.yml").write_text(
+                'env:\n  BLOOD_VERSION: "0.0.25"\npermissions:\n  contents: read\n'
+                "jobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                "      - run: 'sha256sum -c - && ./scripts/gate.sh'\n"
+                "---\npermissions:\n  contents: write\n",
+                encoding="utf-8",
+            )
+            (root / ".github" / "workflows" / "bad.yml").write_text("just a string\n", encoding="utf-8")
+            (root / "bad_fm.md").write_text("---\nowns:\n  - 123\n---\n", encoding="utf-8")
+
+            errs: list[str] = []
+            check_ci_and_sync(errs, root)
+            self.assertTrue(any("toolchain mismatch" in e for e in errs), errs)
+            self.assertTrue(any("single YAML document" in e for e in errs), errs)
+            self.assertTrue(any("must not grant write permissions" in e for e in errs), errs)
+            self.assertTrue(any("bad.yml: workflow must be a YAML mapping" in e for e in errs), errs)
+
+            # Verify Ruby branch also catches multi-doc + non-mapping + non-string frontmatter
+            if shutil.which("ruby"):
+                rb_errs: list[str] = []
+                rb_warns: list[str] = []
+                check_yaml_syntax(
+                    [".github/workflows/ci.yml", ".github/workflows/bad.yml", "bad_fm.md"],
+                    rb_warns,
+                    rb_errs,
+                    root,
+                )
+                self.assertTrue(any("single YAML document" in e for e in rb_errs), rb_errs)
+                self.assertTrue(any("bad.yml: workflow must be a YAML mapping" in e for e in rb_errs), rb_errs)
+                self.assertTrue(any("frontmatter owns[0]" in e for e in rb_errs), rb_errs)
+
+            # Exercise the PyYAML `import yaml` branch with ruby hidden via stubbed yaml module
+            pyyaml_probe = (
+                "import pathlib, shutil, sys, types\n"
+                "shutil.which = lambda _x: None\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from yaml_subset import parse_yaml_workflow_docs\n"
+                "mod = types.ModuleType('yaml')\n"
+                "def _safe_load(t):\n"
+                "    docs = parse_yaml_workflow_docs(t)\n"
+                "    if len(docs) > 1:\n"
+                "        raise ValueError('multi-doc')\n"
+                "    return docs[0] if docs else None\n"
+                "mod.safe_load = _safe_load\n"
+                "sys.modules['yaml'] = mod\n"
+                "from ci_audit import check_yaml_syntax\n"
+                "w, e = [], []\n"
+                "check_yaml_syntax(['.github/workflows/ci.yml', '.github/workflows/bad.yml', 'bad_fm.md'], w, e, pathlib.Path(sys.argv[2]))\n"
+                "assert not w, w\n"
+                "assert any('multi-doc' in x for x in e), e\n"
+                "assert any('workflow must be a YAML mapping' in x for x in e), e\n"
+                "assert any('frontmatter owns[0]' in x for x in e), e\n"
+                "print('pyyaml_ok')\n"
+            )
+            res = subprocess.run(
+                [sys.executable, "-B", "-c", pyyaml_probe, str(SCRIPT_DIR), str(root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+            self.assertIn("pyyaml_ok", res.stdout)

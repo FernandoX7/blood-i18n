@@ -37,7 +37,7 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
 Run after any standards or parser change:
 
 ```sh
-python3 scripts/check-arch.py
+python3 -B scripts/check-arch.py
 blood test
 blood test --release --guard --skip-tag fuzz
 blood test --fuzz 10s --tag fuzz

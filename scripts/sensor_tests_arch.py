@@ -134,6 +134,12 @@ class BloodLexerAndPurityTests(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         self.assertEqual(strip_blood_comments_only("a // b\nc"), "a \nc")
 
+        # Unclosed `${` ending with `}` at EOF must never append a phantom brace
+        for eof_src in ('let s = "${{}', 'let s = "${foo', 'let s = r#"unclosed'):
+            nc, mk = mask_blood_for_fuzz_scan(eof_src)
+            self.assertEqual(len(nc), len(eof_src), f"offset mismatch on {eof_src!r}")
+            self.assertEqual(len(mk), len(eof_src), f"mask mismatch on {eof_src!r}")
+
     def test_purity_patterns_and_envmap_positive_control(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_minimal_arch_repo(Path(td))
@@ -148,6 +154,7 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 ("std.os.*", "pub fn f() { let _ = std.os.Libc }"),
                 ("@export", '@export("x")\npub fn f() {}'),
                 ("@c_fn", "@c_fn\npub fn f() {}"),
+                ("@objc_block", '@objc_block("once")\npub fn f() {}'),
                 ('c"..."', 'pub fn f() { let _ = c"abc" }'),
                 ("std.sys.Env", "pub fn f(e: std.sys.Env) {}"),
                 ("std.sys.EnvMapExtra", "pub fn f(e: std.sys.EnvMapExtra) {}"),
@@ -172,13 +179,19 @@ class BloodLexerAndPurityTests(unittest.TestCase):
     def test_core_layering_dos_bounds_and_url_parse(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_minimal_arch_repo(Path(td))
-            (root / "locale.blood").write_text(
-                "namespace i18n\npub fn bad() { let _ = html.Html; let _ = std.json.Cursor }\n",
-                encoding="utf-8",
-            )
-            errs: list[str] = []
+            for leak in (
+                "pub fn bad() { let _ = html.Html; let _ = std.json.Cursor }",
+                "pub fn bad() { let _ = format_message_html(); let _ = validate_template(); let _ = parse_mf2() }",
+            ):
+                (root / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                errs: list[str] = []
+                ARCH.check_library_purity_and_layering(errs, root)
+                self.assertTrue(any("core-layer violation" in e for e in errs), leak)
+
+            (root / "locale.blood").write_text("namespace i18n.evil\npub fn ok() {}\n", encoding="utf-8")
+            errs = []
             ARCH.check_library_purity_and_layering(errs, root)
-            self.assertTrue(any("core-layer violation" in e for e in errs))
+            self.assertTrue(any("must declare `namespace i18n`" in e for e in errs))
             (root / "locale.blood").unlink()
 
             (root / "orphan_mod.blood").write_text("namespace i18n\n", encoding="utf-8")
@@ -226,13 +239,20 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             self.assertEqual(errs, [])
 
             (root / "tests" / "fuzz_bad.blood").write_text(
-                'namespace i18n\n@tag("slow")\ntest "missing_tag" (seed: u64, mut t: std.Tape) {}\n',
+                "namespace i18n\n"
+                '@tag("slow")\n'
+                'test "missing_tag" (seed: u64, mut t: std.Tape) {}\n'
+                '@skip(r#"see @tag("fuzz")"#)\n'
+                'test "raw_attr_bypass" (seed: u64, mut t: std.Tape) {}\n'
+                '@tag("not \\"fuzz\\"")\n'
+                'test "escaped_substr_bypass" (seed: u64, mut t: std.Tape) {}\n'
+                'test "multiline\nname" (seed: u64, mut t: std.Tape) {}\n',
                 encoding="utf-8",
             )
             errs = []
             ARCH.check_fuzz_tags(errs, root)
-            self.assertEqual(len(errs), 1)
-            self.assertIn("missing `@tag(\"fuzz\")`", errs[0])
+            self.assertEqual(len(errs), 4, errs)
+            self.assertTrue(all('missing `@tag("fuzz")`' in e for e in errs))
 
     def test_benchmarks_priv_whitespace_bare_fn_and_duplicates(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -241,19 +261,26 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             ARCH.check_benchmarks_and_lint_sync(errs, root)
             self.assertEqual(errs, [])
 
-            # Bare `fn bench_bare` (no pub/priv) must be detected as missing from --entry
+            # Bare `fn bench_bare` and same-line `@inline pub fn bench_attr` must be detected
             (root / "tests" / "bench_tests.blood").write_text(
                 "namespace i18n\npriv  fn bench_helper() {}\n"
                 "pub fn bench_sample(mut b: std.perf.Bencher) {}\n"
-                "fn bench_bare(mut b: std.perf.Bencher) {}\n",
+                "fn bench_bare(mut b: std.perf.Bencher) {}\n"
+                "@inline pub fn bench_attr(mut b: std.perf.Bencher) {}\n",
                 encoding="utf-8",
             )
             errs = []
             ARCH.check_benchmarks_and_lint_sync(errs, root)
-            self.assertTrue(any("i18n.bench_bare" in e for e in errs))
+            self.assertTrue(any("i18n.bench_bare" in e and "i18n.bench_attr" in e for e in errs), errs)
 
             # Duplicate --entry flags must fail
-            dup = "#!/usr/bin/env bash\nblood lint --dead \\\n  --entry i18n.bench_sample \\\n  --entry i18n.bench_sample \\\n  --entry i18n.bench_bare\n"
+            dup = (
+                "#!/usr/bin/env bash\nblood lint --dead \\\n"
+                "  --entry i18n.bench_sample \\\n"
+                "  --entry i18n.bench_sample \\\n"
+                "  --entry i18n.bench_bare \\\n"
+                "  --entry i18n.bench_attr\n"
+            )
             (root / "scripts" / "gate.sh").write_text(dup, encoding="utf-8")
             (root / ".githooks" / "pre-commit").write_text(dup, encoding="utf-8")
             errs = []
@@ -280,6 +307,7 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             )
             (tmp / "scripts" / "noop.sh").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
             (tmp / "dummy.blood").write_text("namespace i18n\n", encoding="utf-8")
+            (tmp / "rename_me.blood").write_text("namespace i18n\npub fn x() -> u64 { 1u64 }\n", encoding="utf-8")
             (tmp / "notes.md").write_text("# ok\n", encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=tmp, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp, check=True)
@@ -306,6 +334,13 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             self.assertIn("check", logged)
             self.assertIn("lint --dead", logged)
             self.assertFalse(sensors_log.exists())
+
+            # Adversarial control 2: staged `git mv *.blood -> *.txt` MUST still invoke blood
+            subprocess.run(["git", "commit", "-q", "-m", "rm dummy"], cwd=tmp, check=True)
+            log_file.unlink()
+            subprocess.run(["git", "mv", "rename_me.blood", "rename_me.txt"], cwd=tmp, check=True)
+            subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
+            self.assertIn("lint --dead", log_file.read_text(encoding="utf-8"))
 
             # Staged sensor edit MUST invoke scripts/test-sensors.py
             (tmp / "scripts" / "check-arch.py").write_text("print('ok2')\n", encoding="utf-8")

@@ -15,6 +15,8 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from blood_lexer import (  # noqa: E402
     extract_balanced_parens,
+    extract_balanced_parens_span,
+    lex_raw_string,
     mask_blood_for_fuzz_scan,
     preceding_attrs,
     strip_blood_comments_and_strings,
@@ -35,8 +37,8 @@ MESSAGE_MODULES = {
 }
 
 FORBIDDEN_CORE_RE = re.compile(
-    r"\b(?:MessagePart|MessageArg|Catalog|CatalogAudit|Translator|"
-    r"format_message|format_mf2|parts_to_html)\b|"
+    r"\b(?:MessagePart|MessageArg|ArgEntry|Catalog|CatalogAudit|AuditOptions|AuditReport|AuditIssue|Translator|"
+    r"format_message\w*|format_mf2\w*|validate_template|parse_mf2\w*|parts_to_html)\b|"
     r"\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
 )
 FORBIDDEN_LIB_PATTERNS = (
@@ -44,9 +46,9 @@ FORBIDDEN_LIB_PATTERNS = (
     (
         re.compile(
             r"\bextern\s+service\b|\bffi\s*:|\bstd\s*\.\s*ffi\s*\.|\bstd\s*\.\s*os\s*\.|"
-            r"@\s*(?:export|c_fn)\b|\b__BLOOD_CSTR__\b"
+            r"@\s*(?:export|c_fn|objc(?:_block|_class|_super)?)\b|\b__BLOOD_CSTR__\b"
         ),
-        "forbidden FFI (`extern service`, `std.ffi.*`, `std.os.*`, `@export`, `@c_fn`, `c\"...\"`) in pure-Blood library",
+        "forbidden FFI (`extern service`, `std.ffi.*`, `std.os.*`, `@export`, `@c_fn`, `@objc*`, `c\"...\"`) in pure-Blood library",
     ),
     (re.compile(r"\bstd\s*\.\s*perf\s*\.\s*Bencher\b"), "benchmarks allowed only in tests/bench_tests.blood"),
     (
@@ -63,9 +65,11 @@ REQUIRED_DOS_CONSTANTS = (
 )
 
 TEST_DECL_RE = re.compile(
-    r'(?<![A-Za-z0-9_.])(?P<kw>test)\s+(?:"[^"\n]*"|r(#*)"[^"\n]*"\1)\s*\('
+    r'(?<![A-Za-z0-9_.])(?P<kw>test)\s+(?:"[^"]*"|r(#*)"[^"]*"\1)\s*\('
 )
-BENCH_FN_RE = re.compile(r"(?m)^\s*(?:(priv|pub)\s+)?fn\s+([a-zA-Z0-9_]+)\s*(?:<[^>]*>\s*)?\(")
+BENCH_FN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:(priv|pub)\s+)?fn\s+([a-zA-Z0-9_]+)\s*(?:<[^>]*>\s*)?\("
+)
 
 
 def _find_non_priv_bench(code: str) -> re.Match[str] | None:
@@ -166,7 +170,7 @@ def check_library_purity_and_layering(errors: list[str], root: pathlib.Path = RO
         if path.name not in CORE_MODULES and path.name not in MESSAGE_MODULES:
             errors.append(f"{path.name}: unclassified root module (add to CORE_MODULES or MESSAGE_MODULES)")
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
-        if not re.search(r"(?m)^\s*namespace\s+i18n\b", code):
+        if not re.search(r"(?m)^\s*namespace\s+i18n(?:\s*;|\s*$)", code):
             errors.append(f"{path.name}: root library module must declare `namespace i18n`")
         for pat, msg in FORBIDDEN_LIB_PATTERNS:
             m = pat.search(code)
@@ -240,10 +244,41 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         errors.append(f"stale `blood lint --dead --entry` flags not in tests/bench_tests.blood: {', '.join(extra)}")
 
 
-def _has_fuzz_tag(attrs: str) -> bool:
-    for tm in re.finditer(r"@tag\s*\(", attrs):
-        args = extract_balanced_parens(attrs, tm.end() - 1)
-        if re.search(r'(?<!\\)"fuzz"|r(#*)"fuzz"\1', args):
+def _args_contain_fuzz_literal(raw_args: str) -> bool:
+    i, n = 0, len(raw_args)
+    while i < n:
+        ch = raw_args[i]
+        if ch == "r" and i + 1 < n and raw_args[i + 1] in ("#", '"'):
+            end = lex_raw_string(raw_args, i, None, "keep")
+            if end != -1:
+                q = raw_args.index('"', i)
+                hashes = q - i - 1
+                if raw_args[q + 1 : end - 1 - hashes] == "fuzz":
+                    return True
+                i = end
+                continue
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if raw_args[j] == "\\" and j + 1 < n:
+                    j += 2
+                elif raw_args[j] == '"':
+                    if raw_args[i + 1 : j] == "fuzz":
+                        return True
+                    j += 1
+                    break
+                else:
+                    j += 1
+            i = j
+            continue
+        i += 1
+    return False
+
+
+def _has_fuzz_tag(masked_attrs: str, raw_attrs: str) -> bool:
+    for tm in re.finditer(r"@tag\s*\(", masked_attrs):
+        arg_start, arg_end = extract_balanced_parens_span(masked_attrs, tm.end() - 1)
+        if arg_start != -1 and _args_contain_fuzz_literal(raw_attrs[arg_start:arg_end]):
             return True
     return False
 
@@ -262,7 +297,7 @@ def check_fuzz_tags(errors: list[str], root: pathlib.Path = ROOT) -> None:
                 continue
             kw_start = m.start("kw")
             attr_start, attr_end = preceding_attrs(masked, kw_start)
-            if not _has_fuzz_tag(no_comments[attr_start:attr_end]):
+            if not _has_fuzz_tag(masked[attr_start:attr_end], no_comments[attr_start:attr_end]):
                 lineno = masked.count("\n", 0, kw_start) + 1
                 errors.append(f'{rel}:{lineno}: VM tape fuzz test missing `@tag("fuzz")` attribute')
 

@@ -38,8 +38,9 @@ blood test --release --guard --skip-tag fuzz
 echo "==> [6/8] Verify zero FFI / caps: [] manifest contract"
 python3 -B - <<'PY'
 import pathlib, re, sys
-raw = pathlib.Path("package.blood").read_text(encoding="utf-8")
-manifest = "\n".join(re.sub(r"//.*$", "", l) for l in raw.splitlines())
+sys.path.insert(0, "scripts")
+from blood_lexer import strip_blood_comments_only
+manifest = strip_blood_comments_only(pathlib.Path("package.blood").read_text(encoding="utf-8"))
 caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", manifest)]
 if not caps or any(c != "" for c in caps):
     sys.exit("error: package.blood must declare only caps: []")
