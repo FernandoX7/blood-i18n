@@ -56,6 +56,9 @@ test "verify.property proves format_decimal / parse_decimal exact roundtrip acro
         Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
         Locale { language: "es", script: .None, r#region: .Some("ES"), variants: [] },
         Locale { language: "pl", script: .None, r#region: .Some("PL"), variants: [] },
+        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
+        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
+        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
     ]
     verify.property(verify.TrialOptions { seed: 601u64, trials: 200u64, name: "decimal_parse_roundtrip" }) { mut t =>
         let loc = locales[t.pick(locales.len())]

@@ -225,3 +225,70 @@ test "Arabic and Hebrew civil dates, months, weekdays, and times match CLDR v48 
     assert format_date(he, bce, .Short) == "15.3.-0044"
     assert format_date(he, bce, .Long) == "15 במרץ -0044"
 }
+
+test "MonthForm distinguishes Standalone nominative headers from Format full-date inflections" {
+    let pl = Locale.parse("pl-PL")?
+    let ru = Locale.parse("ru-RU")?
+    let uk = Locale.parse("uk-UA")?
+    let cs = Locale.parse("cs-CZ")?
+    let fi = Locale.parse("fi-FI")?
+    let de = Locale.parse("de-DE")?
+    let en = Locale.parse("en-US")?
+
+    // Polish: standalone nominative vs format genitive across all 12 months.
+    let pl_stand = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
+    let pl_fmt = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
+    let ru_stand = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+    let ru_fmt = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+    let uk_stand = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"]
+    let uk_fmt = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"]
+    let cs_stand = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"]
+    let cs_fmt = ["ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince"]
+    let fi_stand = ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"]
+    let fi_fmt = ["tammikuuta", "helmikuuta", "maaliskuuta", "huhtikuuta", "toukokuuta", "kesäkuuta", "heinäkuuta", "elokuuta", "syyskuuta", "lokakuuta", "marraskuuta", "joulukuuta"]
+
+    for m in 1u8..=12u8 {
+        let month = std.time.Month(m)
+        let idx = (m - 1u8).to_u64()
+        assert month_name(pl, month, false) == pl_stand[idx]
+        assert month_name_with(pl, month, false, .Standalone) == pl_stand[idx]
+        assert month_name_with(pl, month, false, .Format) == pl_fmt[idx]
+
+        assert month_name(ru, month, false) == ru_stand[idx]
+        assert month_name_with(ru, month, false, .Format) == ru_fmt[idx]
+
+        assert month_name(uk, month, false) == uk_stand[idx]
+        assert month_name_with(uk, month, false, .Format) == uk_fmt[idx]
+
+        assert month_name(cs, month, false) == cs_stand[idx]
+        assert month_name_with(cs, month, false, .Format) == cs_fmt[idx]
+
+        assert month_name(fi, month, false) == fi_stand[idx]
+        assert month_name_with(fi, month, false, .Format) == fi_fmt[idx]
+    }
+
+    // Short standalone vs format distinctions (Russian & German per CLDR v48).
+    assert month_name(ru, 3u8, true) == "март"
+    assert month_name_with(ru, 3u8, true, .Format) == "мар."
+    assert month_name(ru, 5u8, true) == "май"
+    assert month_name_with(ru, 5u8, true, .Format) == "мая"
+    assert month_name(ru, 6u8, true) == "июнь"
+    assert month_name_with(ru, 6u8, true, .Format) == "июн."
+    assert month_name(de, 1u8, true) == "Jan"
+    assert month_name_with(de, 1u8, true, .Format) == "Jan."
+    assert month_name(de, 3u8, true) == "Mär"
+    assert month_name_with(de, 3u8, true, .Format) == "März"
+
+    // Non-inflected locales stay identical across Standalone and Format.
+    assert month_name(en, 1u8, false) == "January"
+    assert month_name_with(en, 1u8, false, .Format) == "January"
+
+    // Full civil dates (`format_date`) continue using `.Format` inflected month forms.
+    let jan15 = std.time.date(2026i32, 1u8, 15u8)?
+    assert format_date(pl, jan15, .Long) == "15 stycznia 2026"
+    assert format_date(ru, jan15, .Long) == "15 января 2026"
+    assert format_date(uk, jan15, .Long) == "15 січня 2026"
+    assert format_date(cs, jan15, .Long) == "15. ledna 2026"
+    assert format_date(fi, jan15, .Long) == "15. tammikuuta 2026"
+    assert format_date(de, jan15, .Medium) == "15. Jan. 2026"
+}

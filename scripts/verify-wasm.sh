@@ -113,6 +113,11 @@ pub fn i18n_wasm_smoke() -> u32 {
     if i18n.endonym(pt_br) != "Português (Brasil)" { return 12u32 }
     if tr.relative(-1i64, .Day, .Auto) != "yesterday" { return 13u32 }
 
+    let .Some(pl) = (try i18n.Locale.parse("pl-PL")).ok() else { return 14u32 }
+    if i18n.month_name(pl, std.time.Month(1u8), false) != "styczeń" { return 15u32 }
+    if i18n.month_name_with(pl, std.time.Month(1u8), false, .Format) != "stycznia" { return 16u32 }
+    if i18n.format_compact(ar, 1_200i64) != "1.2\u{00A0}ألف" { return 17u32 }
+
     0x18100200u32
 }
 EOF

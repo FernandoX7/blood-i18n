@@ -1,6 +1,6 @@
 /// Proleptic Gregorian civil date and time formatting built on `std.time`.
 /// Relative-time formatting (`RelativeUnit`, `RelativeStyle`, `format_relative_time*`)
-/// lives in `relative_time.blood`.
+/// lives in `datetime/relative_time.blood`.
 namespace i18n
 
 /// Verbosity style for localized civil dates.
@@ -27,13 +27,40 @@ pub enum ClockCycle {
     Hour24
 }
 
-/// Returns the localized month name (`1..=12`, short or long).
+/// Grammatical form for localized month names: `Format` for dates (`"26 stycznia 2026"`),
+/// `Standalone` for nominative calendar headers (`"styczeń"`).
+@derive(Copy, Eq, Show)
+pub enum MonthForm {
+    Format
+    Standalone
+}
+
+/// Returns the localized standalone month name (`1..=12`, short or long), suitable for
+/// calendar headers and month pickers (e.g. Polish `"styczeń"`, Russian `"январь"`).
 pub fn month_name(locale: Locale, month: std.time.Month, short: bool) -> str {
+    month_name_with(locale, month, short, .Standalone)
+}
+
+/// Returns the localized month name (`1..=12`, short or long) for the given grammatical
+/// `form` (`MonthForm.Format` inside full dates, `MonthForm.Standalone` for headers).
+pub fn month_name_with(
+    locale: Locale,
+    month: std.time.Month,
+    short: bool,
+    form: MonthForm,
+) -> str {
     let idx = (month - 1u8).to_u64()
-    if short {
-        localized_months_short(locale.language)[idx].clone()
-    } else {
-        localized_months_long(locale.language)[idx].clone()
+    match form {
+        .Format => if short {
+            localized_months_short(locale.language)[idx].clone()
+        } else {
+            localized_months_long(locale.language)[idx].clone()
+        }
+        .Standalone => if short {
+            localized_months_standalone_short(locale.language)[idx].clone()
+        } else {
+            localized_months_standalone_long(locale.language)[idx].clone()
+        }
     }
 }
 
@@ -194,7 +221,7 @@ priv fn format_date_named(
         b.push_str(weekday_name(locale, std.time.weekday(date), false))
         b.push_str(if locale.language == "ar" { "، " } else { ", " })
     }
-    let m_str = month_name(locale, date.month, short_month)
+    let m_str = month_name_with(locale, date.month, short_month, .Format)
     match pat.order {
         .Mdy => {
             b.push_str(m_str)
