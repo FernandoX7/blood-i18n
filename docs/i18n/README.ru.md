@@ -179,4 +179,6 @@ blood bench --samples 5                # Статистические микро
 
 Мы рады новым участникам. Перед отправкой pull request ознакомьтесь с [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md) и [CHANGELOG.md](../../CHANGELOG.md).
 
+Если `blood-i18n` помогает вашему проекту на Blood, поставьте звезду репозиторию или [поддержите разработку на GitHub Sponsors](https://github.com/sponsors/FernandoX7).
+
 Распространяется по [лицензии MIT](../../LICENSE).

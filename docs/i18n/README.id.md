@@ -179,4 +179,6 @@ blood bench --samples 5                # Tolok ukur mikro statistik (-O3)
 
 Kontribusi sangat diterima. Harap baca [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), dan [CHANGELOG.md](../../CHANGELOG.md) sebelum membuka pull request.
 
+Jika `blood-i18n` membantu proyek Blood Anda, pertimbangkan untuk memberi bintang pada repositori atau [mensponsori pengembangan di GitHub](https://github.com/sponsors/FernandoX7).
+
 Dilisensikan di bawah [Lisensi MIT](../../LICENSE).

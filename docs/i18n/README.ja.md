@@ -179,4 +179,6 @@ blood bench --samples 5                # 統計的マイクロベンチマーク
 
 コントリビュートを歓迎します。プルリクエストを送る前に [CONTRIBUTING.md](../../CONTRIBUTING.md)、[CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)、[SECURITY.md](../../SECURITY.md)、[CHANGELOG.md](../../CHANGELOG.md) をお読みください。
 
+`blood-i18n` があなたの Blood プロジェクトに役立ったら、リポジトリへのスターや [GitHub での開発スポンサー](https://github.com/sponsors/FernandoX7)をご検討ください。
+
 [MIT ライセンス](../../LICENSE) のもとで公開されています。

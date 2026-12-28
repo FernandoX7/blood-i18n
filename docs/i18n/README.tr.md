@@ -179,4 +179,6 @@ blood bench --samples 5                # İstatistiksel mikro kıyaslamalar (-O3
 
 Katkılarınızı bekliyoruz. Bir pull request açmadan önce lütfen [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md) ve [CHANGELOG.md](../../CHANGELOG.md) dosyalarını okuyun.
 
+`blood-i18n` Blood projenize yardımcı oluyorsa depoya yıldız verebilir veya [GitHub Sponsors üzerinden geliştirme sürecini destekleyebilirsiniz](https://github.com/sponsors/FernandoX7).
+
 [MIT Lisansı](../../LICENSE) ile lisanslanmıştır.

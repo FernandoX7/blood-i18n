@@ -179,4 +179,6 @@ blood bench --samples 5                # 통계적 마이크로벤치마크 (-O3
 
 기여를 환영합니다. 풀 리퀘스트를 열기 전에 [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md) 및 [CHANGELOG.md](../../CHANGELOG.md)를 읽어 주세요.
 
+`blood-i18n`이 Blood 프로젝트에 도움이 되었다면 저장소에 스타를 누르거나 [GitHub에서 개발을 후원](https://github.com/sponsors/FernandoX7)해 주세요.
+
 [MIT 라이선스](../../LICENSE)에 따라 배포됩니다.

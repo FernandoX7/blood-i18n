@@ -179,4 +179,6 @@ blood bench --samples 5                # सांख्यिकीय मा�
 
 योगदान का स्वागत है। पुल अनुरोध खोलने से पहले कृपया [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), और [CHANGELOG.md](../../CHANGELOG.md) पढ़ें।
 
+यदि `blood-i18n` आपके Blood प्रोजेक्ट में मदद करता है, तो रिपॉजिटरी को स्टार करें या [GitHub पर विकास को स्पॉन्सर करें](https://github.com/sponsors/FernandoX7)।
+
 [MIT लाइसेंस](../../LICENSE) के अंतर्गत लाइसेंस प्राप्त।

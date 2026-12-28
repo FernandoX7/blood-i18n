@@ -179,4 +179,6 @@ blood bench --samples 5                # 统计微基准测试 (-O3)
 
 欢迎贡献代码。在提交 Pull Request 之前，请先阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)、[CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)、[SECURITY.md](../../SECURITY.md) 和 [CHANGELOG.md](../../CHANGELOG.md)。
 
+如果 `blood-i18n` 帮助了你的 Blood 项目，欢迎为仓库点亮 Star 或在 [GitHub 上赞助开发](https://github.com/sponsors/FernandoX7)。
+
 基于 [MIT 许可证](../../LICENSE) 开源。

@@ -179,4 +179,6 @@ blood bench --samples 5                # Statistische Mikrobenchmarks (-O3)
 
 Beiträge sind willkommen. Bitte lies vor dem Öffnen eines Pull Requests [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md) und [CHANGELOG.md](../../CHANGELOG.md).
 
+Wenn `blood-i18n` deinem Blood-Projekt hilft, gib dem Repo gern einen Stern oder [unterstütze die Entwicklung auf GitHub Sponsors](https://github.com/sponsors/FernandoX7).
+
 Lizenziert unter der [MIT-Lizenz](../../LICENSE).
