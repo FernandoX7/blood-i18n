@@ -2,7 +2,7 @@
 
 Pure-Blood (`0.0.25`) i18n/l10n library (`Package { name: "i18n", version: "0.2.2", caps: [] }`) targeting native macOS/Linux, Blood VM, and 0-import `wasm32-unknown-unknown`.
 
-**Live-Blood Ground Truth:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version`, `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code.
+**Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. At the start of every session run `blood --version` and `blood update --check` (plus check the latest `anomalyco/blood` release `UPGRADE.md` / `api-diff.txt`), then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the public pre-1.0 roadmap.
 
 ## Boundaries
 

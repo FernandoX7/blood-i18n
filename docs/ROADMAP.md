@@ -1,0 +1,64 @@
+# blood-i18n Roadmap to `v1.0.0`
+
+`blood-i18n` is actively evolving toward **first-class, official Blood standard-package quality** (`Dep { name: "i18n", source: .Blood }`): ICU4X-grade zero-allocation performance, full Unicode CLDR v48 and MessageFormat 2.0 conformance, Blood-native algebraic effects (`service` / `provide`), compile-time type-safe message code generation (`i18n.gen`), and turnkey ecosystem bridges, while keeping the core `i18n` package strictly pure (`caps: []`, zero FFI, zero `std.Unsafe`, 0-import `wasm32-unknown-unknown`).
+
+> [!NOTE]
+> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.3.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
+
+---
+
+## Core Design Principles
+
+1. **Zero Host Capabilities (`caps: []`) & 0-Import WASM Core:** The core `i18n` package remains pure Blood with zero FFI, zero `std.Unsafe`, deterministic bounds on all untrusted inputs, and strict WebAssembly size budgets.
+2. **Blood-Idiomatic First-Party Standards:** Full compliance with Blood's official Lexicon (`blood-lint.json` `{"lexicon": true}`), `pkg/` module structure, `requires`/`ensures` contracts, trailing named struct options, and algebraic effects (`needs` / `provide`).
+3. **Data-Driven Unicode Conformance:** Mechanically generated Unicode CLDR v48 tables and automated conformance test suites (CLDR plurals & likely subtags, Unicode MessageFormat 2.0 WG test suite, and UCA collation test vectors).
+4. **Zero-Allocation Hot Paths:** Buffer-reusing `*_into` APIs, pre-compiled message IR, compact inline BCP 47 subtags, and `@budget(max_heap_allocs: 0)` regression guards.
+
+---
+
+## Milestones
+
+### `v0.3.0` -- Official `pkg/` Architecture, Zero-Copy Runtime & Blood Effects
+
+- **Latest Blood Toolchain Alignment:** Track the latest Blood `0.0.x` compiler release, adopt new stdlib primitives (`std.NonEmptyVec`, `std.Option.cloned`, `std.bytes.Bytes.with_vec`, `std.SecureMap.capacity_bytes`, `std.text.is_term_hazard`), and enable Blood's official Lexicon lint (`{"lexicon": true}`).
+- **Blood `pkg/` Module Structure:** Fold flat root modules into Blood-idiomatic internal subfolders (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`) while keeping `namespace i18n` flat for callers, plus CI-enforced WASM byte-size budgets.
+- **Zero-Alloc Inline `Locale` & BCP 47 `-u-` Extensions:** Pack BCP 47 subtags into `Copy` inline ASCII values (`TinyAsciiStr`-style) and preserve Unicode `-u-` locale extensions (`nu`, `hc`, `ca`, `co`, `ms`).
+- **Pre-Compiled Catalogs & Zero-Clone `Translator`:** Compile message templates once into a compact IR at load time (fail-fast syntax checks, pre-resolved fallback chains, zero-alloc `*_into` writers), remove full-catalog cloning from `Translator.new`, and harden catalogs against HashDoS via `std.SecureMap`.
+- **Algebraic Effect `service i18n.Localizer` & Pseudolocalization:** Pure effect-driven localization (`needs { i18n.Localizer }`) with `Localizer.Static`, `Localizer.Catalog`, `Localizer.Keys`, and `Localizer.Pseudo` (`en-XA` accented/expanded + `ar-XB` mirrored RTL).
+- **Immediate Locale & Audit Fixes:** Number symbols and compact scales for Arabic (`ar`), Hebrew (`he`), Persian (`fa`), and Urdu (`ur`); `MonthForm.Format` vs `MonthForm.Standalone` (fixing Slavic/Finnish nominative headers); `CatalogAudit` v2 with inline markup parity, disallowed-tag checks, terminal-hazard checks, and JSON/SARIF output.
+
+### `v0.4.0` -- Data-Driven CLDR v48 Compiler, Pluggable `DataProvider` & Full MF2 Conformance
+
+- **Deterministic CLDR v48 Data Pipeline:** Reproducible offline generator producing compact, deduplicated Blood tables directly from pinned Unicode CLDR v48 JSON: all ~200 cardinal/ordinal plural rules plus CLDR plural ranges, all ~160 ISO 4217 currencies, full likely subtags and aliases, localized numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`), format/standalone date symbols, and full `DisplayNames`.
+- **ICU4X-Style Pluggable `DataProvider`:** Compact baked default profile keeping core WASM binaries small, paired with loadable binary data packs and custom locale subsets for full-world coverage.
+- **Complete Unicode MessageFormat 2.0 (LDML Part 9):** Extend `MessageArg` with `Date`, `Time`, `DateTime`, `List`, and `Unit`; add `:datetime`, `:date`, `:time`, `:unit`, `:list`, custom namespaced `:ns:func` function registry, `@attr` attributes, and diagnostic `FormatResult` mode alongside strict `fails { Error }`.
+- **Automatic BiDi Isolation:** Unicode `FSI`/`PDI` isolation in plain text, `<bdi>` emission in `parts_to_html`, and `TextDirection.detect`.
+- **Automated Conformance Scorecards:** Official Unicode MF2 WG JSON conformance suite and CLDR v48 plural/locale test vectors integrated directly into `blood test`, publishing a verified conformance scorecard.
+
+### `v0.5.0` -- Universal Formatting, Ranges, Collation, Case Mapping & Segmentation
+
+- **General CLDR `MeasureUnit` Formatting:** Universal measurement units (`Length`, `Mass`, `Temperature`, `Duration`, `Digital`, `Speed`, `Volume`, `Area`, compound `Per` units, pluralized `Short`/`Narrow`/`Long` widths) alongside backward-compatible media helpers.
+- **Durations, Ranges, Skeletons & Parts:** `DurationFormat`, `format_number_range`, `format_currency_range`, `format_date_range` (with CLDR plural ranges), CLDR date/time skeletons (`yMMMd`, `MMMEd`, `yQQQ`), and `format_to_parts` (`NumberPart`, `DatePart`, `ListPart`).
+- **Unicode Collation (`Collator`):** Pure-Blood UCA/CLDR locale-aware sorting and search (Base/Accent/Case/Punctuation sensitivity, language tailorings, numeric natural sort, zero-alloc `sort_key_into`) verified against official UCA test vectors.
+- **Locale-Aware Case Mapping & Segmentation:** Context-sensitive `to_upper` / `to_lower` / `to_title` (Turkish/Azerbaijani `i`/`İ`/`ı`/`I`, German `ß`, Greek final `ς`, Dutch `IJ`) and UAX #29 word/sentence segmentation on `std.unicode`.
+
+### `v0.6.0` -- Compile-Time Type-Safe Codegen (`i18n.gen`), TMS Formats & Blood Ecosystem Bridges
+
+- **`i18n.gen` Type-Safe Message Codegen:** Following Blood's `proto` / `proto.gen` pattern, compile locale catalogs into infallible, zero-overhead Blood functions with compile-time checked keys, argument names, argument types, and dead-key detection via `blood lint --dead`.
+- **TMS File Format Interop:** Pure-Blood, bounded parsers/exporters for ARB (`@key` translator descriptions and placeholder types), XLIFF 2.0, and Gettext `.po` for Crowdin, Weblate, and Lokalise workflows.
+- **Companion Blood Ecosystem Packages (Workspace Split):** Keep core `i18n` strictly `caps: []` and 0-import WASM while shipping turnkey bridges for Blood's official stack:
+  - `i18n.time`: IANA timezone-aware `ZonedDateTime` formatting and localized timezone names on `pkg/time`.
+  - `i18n.http`: `pkg/http` middleware (`Accept-Language` + cookie + URL prefix negotiation, `Content-Language`, `Vary`, `hreflang`, per-request `provide { i18n.Localizer }`).
+  - `i18n.ui` & `i18n.tui`: Direct `MessagePart` rich-text, RTL layout, and terminal-hazard-safe ANSI renderers for `pkg/ui` and `pkg/tui`.
+
+### `v1.0.0` -- API Freeze & Official `pkg/i18n` Readiness
+
+- **SemVer 1.0 API Freeze:** Final stability review of all exported types, functions, `requires`/`ensures` contracts, dependency boundaries, and `blood map 'i18n.*' --docs` documentation coverage.
+- **Verification & Hardening Bar:** Extended coverage-guided VM fuzzing across all parsers, AddressSanitizer and UndefinedBehaviorSanitizer suites, zero-allocation budget verification, statistical `-O3` benchmarks, and 0-import WASM size budgets.
+- **Documentation & Upstream Proposal:** Comprehensive developer guide, architecture reference, live conformance scorecards, 15-language README parity, and upstream RFC for official `pkg/i18n` inclusion in `anomalyco/blood`.
+
+---
+
+## Release Cadence & Feedback
+
+Releases are cut at cohesive minor milestones (`v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v1.0.0`) with live benchmarks, updated examples, full verification gates, and 15-language README updates. Feedback, API proposals, and standards edge cases are welcome via GitHub Issues; see [CONTRIBUTING.md](../CONTRIBUTING.md).

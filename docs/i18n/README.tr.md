@@ -29,6 +29,7 @@
   <a href="#benchmarks">Kıyaslamalar</a> ·
   <a href="#used-in-production">Üretim</a> ·
   <a href="#compatibility">Uyumluluk</a> ·
+  <a href="#roadmap">Yol Haritası</a> ·
   <a href="#license">Lisans</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # 8 fuzz hedefinde kapsam güdümlü VM f
 blood test --asan --skip-tag fuzz      # Yerel AddressSanitizer paketi
 blood bench --samples 5                # İstatistiksel mikro kıyaslamalar (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## Yol Haritası ve 1.0 Öncesi Durum
+
+`blood-i18n`, **birinci sınıf resmi Blood `pkg/i18n` kalitesine** (`v1.0.0`) ulaşmak için aktif olarak geliştirilmektedir: önceden derlenmiş klonlamasız kataloglar, saf cebirsel etkiler (`service i18n.Localizer`), veri odaklı CLDR v48 ve tam MF2 uyumluluğu, Unicode sıralama (`Collator`), derleme zamanında tip güvenli kod üretimi (`i18n.gen`) ve ekosistem köprüleri (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Hem Blood (`0.0.x`) hem de `blood-i18n` (`0.x`) 1.0 öncesi aşamadadır ve hızla gelişmektedir. `v1.0.0` yolundaki sonraki ara sürümler kasıtlı ve geriye dönük uyumsuz API değişiklikleri içerebilir. Yaklaşan kilometre taşlarını ve tasarım hedeflerini [docs/ROADMAP.md](../ROADMAP.md) dosyasında takip edin.
 
 ---
 

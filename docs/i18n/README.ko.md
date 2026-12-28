@@ -29,6 +29,7 @@
   <a href="#benchmarks">벤치마크</a> ·
   <a href="#used-in-production">프로덕션</a> ·
   <a href="#compatibility">호환성</a> ·
+  <a href="#roadmap">로드맵</a> ·
   <a href="#license">라이선스</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # 8개 퍼징 대상에 대한 커버리�
 blood test --asan --skip-tag fuzz      # 네이티브 AddressSanitizer 스위트
 blood bench --samples 5                # 통계적 마이크로벤치마크 (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## 로드맵 및 1.0 이전 상태
+
+`blood-i18n`은 **Blood 공식 일급 표준 패키지 `pkg/i18n` 수준**(`v1.0.0`)을 목표로 활발히 개발되고 있습니다: 사전 컴파일된 제로-클론 카탈로그, 순수 대수적 이펙트(`service i18n.Localizer`), 데이터 기반 CLDR v48 및 완전한 MF2 규격 준수, Unicode 정렬(`Collator`), 컴파일 타임 타입 안전 코드 생성(`i18n.gen`), 생태계 브리지(`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Blood(`0.0.x`)와 `blood-i18n`(`0.x`) 모두 1.0 이전 단계이며 빠르게 발전하고 있습니다. `v1.0.0`으로 가는 과정의 마이너 릴리스에는 의도적인 API 호환성 변경이 포함될 수 있습니다. 전체 마일스톤과 설계 목표는 [docs/ROADMAP.md](../ROADMAP.md)에서 확인하세요.
 
 ---
 

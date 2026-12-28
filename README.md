@@ -29,6 +29,7 @@
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#used-in-production">Production</a> ·
   <a href="#compatibility">Compatibility</a> ·
+  <a href="#roadmap">Roadmap</a> ·
   <a href="#license">License</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # Coverage-guided VM fuzzing across 8 fuz
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer suite
 blood bench --samples 5                # Statistical microbenchmarks (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## Roadmap &amp; Pre-1.0 Status
+
+`blood-i18n` is actively being built toward **first-class, official Blood `pkg/i18n` quality** (`v1.0.0`): compiled zero-clone catalogs, pure algebraic effects (`service i18n.Localizer`), data-driven CLDR v48 &amp; full MF2 conformance, Unicode collation, `i18n.gen` compile-time type-safe codegen, and ecosystem bridges (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Upcoming minor releases may include intentional breaking API changes on the path to `v1.0.0`. Track upcoming milestones and design goals in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 

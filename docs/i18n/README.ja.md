@@ -29,6 +29,7 @@
   <a href="#benchmarks">ベンチマーク</a> ·
   <a href="#used-in-production">本番導入実績</a> ·
   <a href="#compatibility">互換性</a> ·
+  <a href="#roadmap">ロードマップ</a> ·
   <a href="#license">ライセンス</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # 8 つのファズターゲットに対�
 blood test --asan --skip-tag fuzz      # ネイティブ AddressSanitizer スイート
 blood bench --samples 5                # 統計的マイクロベンチマーク (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## ロードマップと 1.0 前のステータス
+
+`blood-i18n` は **Blood 公式ファーストクラス標準パッケージ `pkg/i18n` 品質**（`v1.0.0`）に向けて積極的に開発が進められています: 事前コンパイル済みゼロクローンカタログ、純粋代数的エフェクト（`service i18n.Localizer`）、データ駆動の CLDR v48 および完全 MF2 準拠、Unicode 照合順序（`Collator`）、コンパイル時型安全コード生成（`i18n.gen`）、エコシステム連携（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）。
+
+> [!NOTE]
+> Blood（`0.0.x`）および `blood-i18n`（`0.x`）はいずれも 1.0 前の段階にあり、急速に進化しています。`v1.0.0` に向けた今後のマイナーリリースでは、意図的な破壊的 API 変更が含まれる場合があります。今後のマイルストーンと設計目標は [docs/ROADMAP.md](../ROADMAP.md) をご覧ください。
 
 ---
 

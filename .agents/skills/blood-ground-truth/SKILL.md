@@ -1,16 +1,18 @@
 ---
 name: blood-ground-truth
-description: "Query live Blood 0.0.25 compiler ground truth (guide, map, show) and enforce caps: [] zero-FFI, overflow-safe bounds, unsigned_abs, zero-alloc *_into, and @tag(fuzz) idioms. Use before writing or modifying any .blood code or package manifests."
+description: "Check for the latest Blood release (update --check, UPGRADE.md, api-diff.txt), query live compiler ground truth (guide, map, show), and enforce caps: [] zero-FFI, overflow-safe bounds, unsigned_abs, zero-alloc *_into, and @tag(fuzz) idioms. Use before editing .blood code or manifests."
 ---
 
-# Blood `0.0.25` Live Ground-Truth & Safety Protocol
+# Blood Live Ground-Truth, Toolchain Freshness & Safety Protocol
 
-## 1. Live Compiler Ground Truth (Mandatory Before Editing `.blood`)
+## 1. Latest Toolchain Check & Live Compiler Ground Truth (Mandatory First Step)
 
-Never guess Blood syntax, stdlib APIs, package manifests, or compiler flags. Query the pinned `blood 0.0.25` toolchain first:
+Blood is a fast-moving pre-alpha language with breaking changes between releases. Never guess syntax, stdlib APIs, package manifests, or compiler flags. At the start of every session, check for a newer Blood toolchain and query live compiler ground truth before editing `.blood`:
 
 ```sh
 blood --version
+blood update --check   # 0 current, 1 newer Blood release available, 2 error
+blood guide upgrading
 blood guide list
 blood guide overview
 blood guide std
@@ -31,6 +33,8 @@ blood map --sig 'html.*'
 blood map --sig 'verify.*'
 blood show decimal.Decimal
 ```
+
+When upgrading Blood to a newer `X.Y.Z` release: read `UPGRADE.md` and `api-diff.txt` from the release assets, run `blood toolchain install X.Y.Z`, `blood toolchain use X.Y.Z`, `blood pkg update`, `blood rewrite --to X.Y.Z --from OLD [--apply]`, and `blood lint --fix --dry-run`, sync `package.blood`, `examples/package.blood`, `scripts/verify-*.sh`, and `.github/workflows/ci.yml` (including SHA-256), and record superseded versions/removed APIs in `docs/stale-claims.txt`.
 
 Use `blood map --sig 'i18n.*'` to inspect live package exports rather than relying on prose inventories.
 

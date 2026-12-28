@@ -29,6 +29,7 @@
   <a href="#benchmarks">性能基准</a> ·
   <a href="#used-in-production">生产实践</a> ·
   <a href="#compatibility">兼容性</a> ·
+  <a href="#roadmap">路线图</a> ·
   <a href="#license">许可证</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # 针对 8 个模糊测试目标的覆盖
 blood test --asan --skip-tag fuzz      # 原生 AddressSanitizer 测试套件
 blood bench --samples 5                # 统计微基准测试 (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## 路线图与 1.0 前状态
+
+`blood-i18n` 正在积极演进，目标达到 **Blood 官方一等标准包 `pkg/i18n` 品质**（`v1.0.0`）：预编译零克隆词典、纯代数效应（`service i18n.Localizer`）、数据驱动的 CLDR v48 与完整 MF2 一致性、Unicode 排序规则、`i18n.gen` 编译期类型安全代码生成，以及生态桥接包（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）。
+
+> [!NOTE]
+> Blood（`0.0.x`）与 `blood-i18n`（`0.x`）均处于 1.0 之前的快速演进阶段。迈向 `v1.0.0` 的后续次版本可能包含有意的 API 破坏性变更。完整里程碑与设计目标请参阅 [docs/ROADMAP.md](../ROADMAP.md)。
 
 ---
 

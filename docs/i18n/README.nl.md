@@ -29,6 +29,7 @@
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#used-in-production">Productie</a> ·
   <a href="#compatibility">Compatibiliteit</a> ·
+  <a href="#roadmap">Roadmap</a> ·
   <a href="#license">Licentie</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 8 fuz
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer-suite
 blood bench --samples 5                # Statistische microbenchmarks (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## Roadmap &amp; pre-1.0-status
+
+`blood-i18n` wordt actief doorontwikkeld naar **eersteklas, officiële Blood `pkg/i18n`-kwaliteit** (`v1.0.0`): vooraf gecompileerde zero-clone-catalogi, zuivere algebraïsche effecten (`service i18n.Localizer`), datagedreven CLDR v48- en volledige MF2-conformiteit, Unicode-collatie, compile-time typeveilige codegeneratie (`i18n.gen`) en ecosysteemkoppelingen (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Zowel Blood (`0.0.x`) als `blood-i18n` (`0.x`) bevinden zich vóór 1.0 en ontwikkelen zich snel. Komende minor-releases kunnen op weg naar `v1.0.0` opzettelijke brekende API-wijzigingen bevatten. Bekijk de komende mijlpalen en ontwerpdoelen in [docs/ROADMAP.md](../ROADMAP.md).
 
 ---
 

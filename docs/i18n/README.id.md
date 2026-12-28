@@ -29,6 +29,7 @@
   <a href="#benchmarks">Tolok Ukur</a> ·
   <a href="#used-in-production">Produksi</a> ·
   <a href="#compatibility">Kompatibilitas</a> ·
+  <a href="#roadmap">Peta Jalan</a> ·
   <a href="#license">Lisensi</a>
 </p>
 
@@ -172,6 +173,16 @@ blood test --fuzz 10s --tag fuzz       # Fuzzing VM berbasis cakupan pada 8 targ
 blood test --asan --skip-tag fuzz      # Rangkaian AddressSanitizer native
 blood bench --samples 5                # Tolok ukur mikro statistik (-O3)
 ```
+
+---
+
+<a id="roadmap"></a>
+## Peta Jalan &amp; Status Pra-1.0
+
+`blood-i18n` sedang dikembangkan secara aktif menuju **kualitas paket resmi kelas satu `pkg/i18n` untuk Blood** (`v1.0.0`): katalog terkompilasi tanpa kloning, efek aljabar murni (`service i18n.Localizer`), kepatuhan penuh CLDR v48 &amp; MF2 berbasis data, kolasi Unicode (`Collator`), pembuatan kode aman tipe saat kompilasi (`i18n.gen`), serta jembatan ekosistem (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+
+> [!NOTE]
+> Baik Blood (`0.0.x`) maupun `blood-i18n` (`0.x`) berada pada tahap pra-1.0 dan berkembang pesat. Rilis minor berikutnya menuju `v1.0.0` dapat mencakup perubahan API yang tidak kompatibel secara sengaja. Lihat tonggak pencapaian dan tujuan desain mendatang di [docs/ROADMAP.md](../ROADMAP.md).
 
 ---
 
