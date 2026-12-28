@@ -106,6 +106,10 @@ class CiWorkflowParityTests(unittest.TestCase):
             ("aliased_key_permissions", "x-k: &k permissions\n*k:\n  contents: write\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n"),
             ("explicit_question_key", "permissions:\n  contents: read\n  ? issues\n  : write\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n"),
             ("multiline_quoted_write", 'permissions:\n  contents: read\n  issues: "wri\\\n    te"\njobs:\n  v:\n    timeout-minutes: 5\n    steps: []\n'),
+            ("flow_multiline_quoted_write", f'permissions: {{\n  contents: read,\n  issues: "wri\\\n    te" # comment\n}}\n{base_job}'),
+            ("top_level_anchor_block_map", f"&root\npermissions:\n  contents: write\n{base_job}"),
+            ("block_map_unhashable_key", f"x: &m {{ a: 1 }}\npermissions:\n  contents: read\n  *m: write\n{base_job}"),
+            ("flow_map_unhashable_key", f"x: &m {{ a: 1 }}\npermissions: {{ contents: read, *m: write }}\n{base_job}"),
         ]
         for label, wf in cases:
             py_errs, ast_errs = _audit_both_paths(wf)
@@ -180,6 +184,22 @@ class CiWorkflowParityTests(unittest.TestCase):
                 "multiline_plain_scalar_uses",
                 "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
                 "      - uses: actions/checkout@\n          v4\n",
+            ),
+            (
+                "seq_explicit_question_key",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                "      - ? uses\n        : actions/checkout@v4\n",
+            ),
+            (
+                "seq_inline_anchor_key_then_alias",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f"      - &k uses: actions/checkout@{GOOD_SHA}\n        with:\n          persist-credentials: false\n"
+                "      - *k: actions/checkout@v4\n",
+            ),
+            (
+                "flow_multiline_quote_with_brace_then_checkout",
+                "permissions: { contents: read }\njobs: {\n  v: {\n    timeout-minutes: 10,\n    steps: [\n"
+                '      { run: "hi }\n        } bye", uses: actions/checkout@v4 }\n    ]\n  }\n}\n',
             ),
         ]
         for label, wf in bad_checkouts:

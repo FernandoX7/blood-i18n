@@ -9,8 +9,9 @@ from yaml_flow import (
     ALIAS_RE,
     DOC_END_MARKERS,
     FlowParser,
+    collect_flow_text,
     collect_scalar,
-    flow_bracket_delta,
+    hashable_key,
     is_doc_marker,
     merge_dicts,
     resolve_key,
@@ -27,17 +28,6 @@ from yaml_frontmatter import (
 
 def _is_seq_line(stripped: str) -> bool:
     return stripped == "-" or stripped.startswith("- ")
-
-
-def _collect_flow_text(lines: list[str], idx: int, first_fragment: str) -> tuple[str, int]:
-    parts, bal, idx = [first_fragment], flow_bracket_delta(first_fragment), idx + 1
-    while bal > 0 and idx < len(lines):
-        clean = strip_yaml_comment_line(lines[idx]).strip()
-        if clean:
-            parts.append(clean)
-            bal += flow_bracket_delta(clean)
-        idx += 1
-    return " ".join(parts), idx
 
 
 def _parse_block_scalar(
@@ -69,7 +59,7 @@ def _parse_map_value(
         val: object
         val, idx = _parse_block_scalar(lines, idx + 1, base_ind, bm)
     elif rest.startswith(("{", "[")):
-        flow_text, idx = _collect_flow_text(lines, idx, rest)
+        flow_text, idx = collect_flow_text(lines, idx, rest)
         val = FlowParser(flow_text, anchors).parse()
     elif m_al := ALIAS_RE.match(rest):
         val, idx = anchors.get(m_al.group(1)), idx + 1
@@ -117,8 +107,12 @@ def _parse_block_node(
     if stripped == "?" or stripped.startswith("? "):
         return _parse_block_map(lines, idx, ind, anchors)
     anchor, rest = strip_anchor_and_tag(stripped)
+    if anchor is not None and not rest:
+        val, next_idx = _parse_block_node(lines, idx + 1, ind, anchors)
+        anchors[anchor] = val
+        return val, next_idx
     if rest.startswith(("{", "[")):
-        flow_text, next_idx = _collect_flow_text(lines, idx, rest)
+        flow_text, next_idx = collect_flow_text(lines, idx, rest)
         val = FlowParser(flow_text, anchors).parse()
         if anchor is not None:
             anchors[anchor] = val
@@ -171,7 +165,7 @@ def _parse_block_map(
         if key == "<<":
             merges.append(val)
         else:
-            raw_map[key] = val
+            raw_map[hashable_key(key)] = val
     return (merge_dicts(raw_map, merges) if merges else raw_map), idx
 
 
@@ -192,9 +186,9 @@ def _parse_block_seq(
         if not rest:
             val, idx = _parse_block_node(lines, idx + 1, base_ind + 1, anchors)
         elif rest.startswith(("{", "[")):
-            flow_text, idx = _collect_flow_text(lines, idx, rest)
+            flow_text, idx = collect_flow_text(lines, idx, rest)
             val = FlowParser(flow_text, anchors).parse()
-        elif split_yaml_kv(after.lstrip()) is not None:
+        elif rest == "?" or rest.startswith("? ") or split_yaml_kv(rest) is not None:
             item_lines = [(" " * (ind + 1)) + after]
             idx += 1
             while idx < len(lines):
@@ -207,6 +201,8 @@ def _parse_block_seq(
                 item_lines.append(nxt_raw)
                 idx += 1
             val, _ = _parse_block_node(item_lines, 0, base_ind + 1, anchors)
+            items.append(val)
+            continue
         elif m_al := ALIAS_RE.match(rest):
             val, idx = anchors.get(m_al.group(1)), idx + 1
         else:

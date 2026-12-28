@@ -79,8 +79,8 @@ class YamlFrontmatterDifferentialTests(unittest.TestCase):
             ),
             (
                 "quoted_colon_keys_and_dq_escapes",
-                "---\n"
-                '"a:b": "line\\r\\x41"\n'
+                "---   \n"
+                '"a:b": "line\\r\\x41\\U00000042"\n'
                 "metadata:\n"
                 '  "c:d": val\n'
                 "---\n",
@@ -94,7 +94,7 @@ class YamlFrontmatterDifferentialTests(unittest.TestCase):
                 parsed, err = parse_yaml_frontmatter(p, tmp)
                 self.assertIsNone(err, f"{label}: unexpected parse error: {err}")
                 if ruby:
-                    fm_only = content.split("---\n", 1)[1].split("\n---", 1)[0] + "\n"
+                    fm_only = content.split("\n", 1)[1].split("\n---", 1)[0] + "\n"
                     rb_json = subprocess.check_output(
                         [ruby, "-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.safe_load(STDIN.read))"],
                         input=fm_only,

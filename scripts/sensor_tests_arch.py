@@ -176,6 +176,17 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             ARCH.check_library_purity_and_layering(ok_errs, root)
             self.assertEqual(ok_errs, [])
 
+            # Empty whitespace/newline `test_caps` must pass; non-empty `test_caps` must fail
+            pkg_orig = (root / "package.blood").read_text(encoding="utf-8")
+            for tc_val, expect_err in (("[ ]", False), ("[\n]", False), ("[.Stdio]", True)):
+                (root / "package.blood").write_text(
+                    pkg_orig.replace("caps: []", f"caps: []\n  test_caps: {tc_val}"), encoding="utf-8"
+                )
+                m_errs: list[str] = []
+                ARCH.check_manifest_contracts(m_errs, root)
+                self.assertEqual(bool(m_errs), expect_err, f"test_caps={tc_val!r}: {m_errs}")
+            (root / "package.blood").write_text(pkg_orig, encoding="utf-8")
+
     def test_core_layering_dos_bounds_and_url_parse(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_minimal_arch_repo(Path(td))
@@ -229,6 +240,8 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
                 '@budget(max_heap_allocs: 0)\n'
                 'test "stacked" (seed: u64, mut t: std.Tape) {}\n'
                 '@tag(\n  "fuzz") test "inline_close" (seed: u64, mut t: std.Tape) {}\n'
+                '@ tag("fuzz")\n'
+                'test "space_after_at" (seed: u64, mut t: std.Tape) {}\n'
                 '@tag(r#"fuzz"#)\n'
                 'test r#"raw_name"# (seed: u64, mut t: std.Tape) {}\n'
                 'test "non_tape" () {}\n',
@@ -244,14 +257,20 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
                 'test "missing_tag" (seed: u64, mut t: std.Tape) {}\n'
                 '@skip(r#"see @tag("fuzz")"#)\n'
                 'test "raw_attr_bypass" (seed: u64, mut t: std.Tape) {}\n'
+                '@other(@tag("fuzz"))\n'
+                'test "nested_tag_bypass" (seed: u64, mut t: std.Tape) {}\n'
+                '@tag(b"fuzz")\n'
+                'test "b_str_bypass" (seed: u64, mut t: std.Tape) {}\n'
                 '@tag("not \\"fuzz\\"")\n'
                 'test "escaped_substr_bypass" (seed: u64, mut t: std.Tape) {}\n'
-                'test "multiline\nname" (seed: u64, mut t: std.Tape) {}\n',
+                'test "multiline\nname" (seed: u64, mut t: std.Tape) {}\n'
+                'test r#"raw "untagged""# (seed: u64, mut t: std.Tape) {}\n'
+                'test r"raw0_untagged" (seed: u64, mut t: std.Tape) {}\n',
                 encoding="utf-8",
             )
             errs = []
             ARCH.check_fuzz_tags(errs, root)
-            self.assertEqual(len(errs), 4, errs)
+            self.assertEqual(len(errs), 8, errs)
             self.assertTrue(all('missing `@tag("fuzz")`' in e for e in errs))
 
     def test_benchmarks_priv_whitespace_bare_fn_and_duplicates(self) -> None:

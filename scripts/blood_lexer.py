@@ -322,8 +322,9 @@ def extract_balanced_parens(text: str, open_idx: int) -> str:
     return "" if start == -1 else text[start:end]
 
 
-def preceding_attrs(masked: str, pos: int) -> tuple[int, int]:
-    """Finds the `[start, pos)` span of stacked `@attr` / `@attr(...)` annotations before `pos`."""
+def iter_preceding_attrs(masked: str, pos: int) -> list[tuple[int, str, int, int]]:
+    """Returns stacked `@attr` / `@attr(...)` tuples `(start, name, arg_start, arg_end)` before `pos`."""
+    found: list[tuple[int, str, int, int]] = []
     i = pos
     while i > 0:
         j = i
@@ -331,6 +332,8 @@ def preceding_attrs(masked: str, pos: int) -> tuple[int, int]:
             j -= 1
         if j == 0:
             break
+        arg_start = -1
+        arg_end = -1
         if masked[j - 1] == ")":
             depth = 1
             k = j - 2
@@ -342,14 +345,23 @@ def preceding_attrs(masked: str, pos: int) -> tuple[int, int]:
                 k -= 1
             if depth != 0:
                 break
+            arg_start, arg_end = k + 2, j - 1
             j = k + 1
             while j > 0 and masked[j - 1].isspace():
                 j -= 1
         k = j
         while k > 0 and _is_ident_char(masked[k - 1]):
             k -= 1
-        if k > 0 and k < j and masked[k - 1] == "@":
-            i = k - 1
+        if k == j:
+            break
+        name = masked[k:j]
+        at_pos = k
+        while at_pos > 0 and masked[at_pos - 1].isspace():
+            at_pos -= 1
+        if at_pos > 0 and masked[at_pos - 1] == "@":
+            found.append((at_pos - 1, name, arg_start, arg_end))
+            i = at_pos - 1
             continue
         break
-    return i, pos
+    found.reverse()
+    return found

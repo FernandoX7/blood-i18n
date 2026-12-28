@@ -15,10 +15,10 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from blood_lexer import (  # noqa: E402
     extract_balanced_parens,
-    extract_balanced_parens_span,
+    iter_preceding_attrs,
+    lex_char_literal,
     lex_raw_string,
     mask_blood_for_fuzz_scan,
-    preceding_attrs,
     strip_blood_comments_and_strings,
     strip_blood_comments_only,
 )
@@ -65,7 +65,7 @@ REQUIRED_DOS_CONSTANTS = (
 )
 
 TEST_DECL_RE = re.compile(
-    r'(?<![A-Za-z0-9_.])(?P<kw>test)\s+(?:"[^"]*"|r(#*)"[^"]*"\1)\s*\('
+    r'(?<![A-Za-z0-9_.])(?P<kw>test)\s+(?:"[^"]*"|r(?P<hashes>#*)"[^"]*"(?P=hashes))\s*\('
 )
 BENCH_FN_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:(priv|pub)\s+)?fn\s+([a-zA-Z0-9_]+)\s*(?:<[^>]*>\s*)?\("
@@ -125,7 +125,7 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
     pkg_caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", pkg)]
     if not pkg_caps or any(c != "" for c in pkg_caps):
         errors.append("package.blood must declare only `caps: []` (zero root or dep capabilities)")
-    if re.search(r"\btest_caps\s*:\s*\[\s*[^\]]+", pkg):
+    if re.search(r"\btest_caps\s*:\s*\[\s*[^\s\]]", pkg):
         errors.append("package.blood must not grant non-empty `test_caps`")
     if re.search(r"\b(?:grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", pkg):
         errors.append("package.blood must not declare `grants`, `ffi`, `allow_ffi`, or `allow_callbacks`")
@@ -248,6 +248,10 @@ def _args_contain_fuzz_literal(raw_args: str) -> bool:
     i, n = 0, len(raw_args)
     while i < n:
         ch = raw_args[i]
+        if ch == "'":
+            after = lex_char_literal(raw_args, i)
+            i = after if after != -1 else i + 1
+            continue
         if ch == "r" and i + 1 < n and raw_args[i + 1] in ("#", '"'):
             end = lex_raw_string(raw_args, i, None, "keep")
             if end != -1:
@@ -258,12 +262,13 @@ def _args_contain_fuzz_literal(raw_args: str) -> bool:
                 i = end
                 continue
         if ch == '"':
+            prefixed = i > 0 and (raw_args[i - 1].isalnum() or raw_args[i - 1] == "_")
             j = i + 1
             while j < n:
                 if raw_args[j] == "\\" and j + 1 < n:
                     j += 2
                 elif raw_args[j] == '"':
-                    if raw_args[i + 1 : j] == "fuzz":
+                    if not prefixed and raw_args[i + 1 : j] == "fuzz":
                         return True
                     j += 1
                     break
@@ -275,10 +280,9 @@ def _args_contain_fuzz_literal(raw_args: str) -> bool:
     return False
 
 
-def _has_fuzz_tag(masked_attrs: str, raw_attrs: str) -> bool:
-    for tm in re.finditer(r"@tag\s*\(", masked_attrs):
-        arg_start, arg_end = extract_balanced_parens_span(masked_attrs, tm.end() - 1)
-        if arg_start != -1 and _args_contain_fuzz_literal(raw_attrs[arg_start:arg_end]):
+def _has_fuzz_tag(attrs: list[tuple[int, str, int, int]], no_comments: str) -> bool:
+    for _, name, arg_start, arg_end in attrs:
+        if name == "tag" and arg_start != -1 and _args_contain_fuzz_literal(no_comments[arg_start:arg_end]):
             return True
     return False
 
@@ -296,8 +300,8 @@ def check_fuzz_tags(errors: list[str], root: pathlib.Path = ROOT) -> None:
             if not re.search(r"\bstd\s*\.\s*Tape\b", params):
                 continue
             kw_start = m.start("kw")
-            attr_start, attr_end = preceding_attrs(masked, kw_start)
-            if not _has_fuzz_tag(masked[attr_start:attr_end], no_comments[attr_start:attr_end]):
+            attrs = iter_preceding_attrs(masked, kw_start)
+            if not _has_fuzz_tag(attrs, no_comments):
                 lineno = masked.count("\n", 0, kw_start) + 1
                 errors.append(f'{rel}:{lineno}: VM tape fuzz test missing `@tag("fuzz")` attribute')
 

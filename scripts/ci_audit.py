@@ -127,7 +127,7 @@ def check_yaml_syntax(
             'd = YAML.safe_load(t, permitted_classes: [Date, Time], aliases: true); '
             'puts "WFJSON\\t#{rel}\\t#{JSON.generate(d)}" if rel.start_with?(".github/workflows/"); '
             'rescue => e; puts "#{rel}: #{e.message}"; end; '
-            'elsif t.start_with?("---\\n"); ps = t.split(/^---\\s*$/, 3); next if ps.length < 3; '
+            'elsif t =~ /\\A---[ \\t]*\\n/; ps = t.split(/^---[ \\t]*$/, 3); next if ps.length < 3; '
             'begin d = YAML.safe_load(ps[1], permitted_classes: [Date, Time]); '
             'd.each { |k, v| v.each_with_index { |x, i| '
             'puts "#{rel}: frontmatter #{k}[#{i}] parsed as #{x.class} instead of String" unless x.is_a?(String) '
@@ -163,8 +163,8 @@ def check_yaml_syntax(
                 doc = yaml.safe_load(text)
                 if rel.startswith(".github/workflows/"):
                     audit_workflow_ast(rel, doc, errors)
-            elif text.startswith("---\n"):
-                parts = re.split(r"(?m)^---\s*$", text, maxsplit=2)
+            elif re.match(r"^---[ \t]*\n", text):
+                parts = re.split(r"(?m)^---[ \t]*$", text, maxsplit=2)
                 if len(parts) >= 3:
                     fm_doc = yaml.safe_load(parts[1])
                     if isinstance(fm_doc, dict):

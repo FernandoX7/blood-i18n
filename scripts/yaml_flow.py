@@ -122,20 +122,68 @@ def collect_scalar(lines: list[str], idx: int, first_rest: str, parent_ind: int)
     return convert_scalar(" ".join(parts)), idx
 
 
-def flow_bracket_delta(line: str) -> int:
-    """Computes net `{`/`[` minus `}`/`]` depth delta outside quoted strings."""
-    delta, i, n = 0, 0, len(line)
+def hashable_key(key: object) -> object:
+    """Returns `key` if hashable for Python dict storage, else a deterministic string fallback."""
+    try:
+        hash(key)
+        return key
+    except TypeError:
+        return repr(key)
+
+
+def _scan_flow_chunk(chunk: str, quote: str, bal: int) -> tuple[str, str, int]:
+    """Scans a flow line fragment, stripping unquoted `#` comments and tracking quote/bracket state."""
+    i, n = 0, len(chunk)
     while i < n:
-        ch = line[i]
-        if ch in ("'", '"'):
-            i = advance_quoted_yaml(line, i)
-            continue
-        if ch in "{[":
-            delta += 1
-        elif ch in "}]":
-            delta -= 1
-        i += 1
-    return delta
+        ch = chunk[i]
+        if quote:
+            if quote == '"' and ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if quote == "'" and ch == "'" and i + 1 < n and chunk[i + 1] == "'":
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+        elif ch in ("'", '"'):
+            quote = ch
+            i += 1
+        elif ch == "#" and (i == 0 or chunk[i - 1].isspace()):
+            return chunk[:i].rstrip(), quote, bal
+        else:
+            if ch in "{[":
+                bal += 1
+            elif ch in "}]":
+                bal -= 1
+            i += 1
+    return chunk, quote, bal
+
+
+def collect_flow_text(lines: list[str], idx: int, first_fragment: str) -> tuple[str, int]:
+    """Collects a single- or multi-line YAML flow collection while preserving multiline quoted scalars."""
+    buf, quote, bal = _scan_flow_chunk(first_fragment, "", 0)
+    idx += 1
+    while (bal > 0 or quote) and idx < len(lines):
+        raw = lines[idx]
+        idx += 1
+        if quote:
+            if quote == '"' and _ends_with_odd_backslashes(buf):
+                buf = buf[:-1]
+                cont = raw.lstrip(" \t")
+            elif not raw.strip():
+                buf += "\n"
+                continue
+            else:
+                buf = buf.rstrip(" \t") + " "
+                cont = raw.lstrip(" \t")
+            scanned, quote, bal = _scan_flow_chunk(cont, quote, bal)
+            buf += scanned
+        else:
+            scanned, quote, bal = _scan_flow_chunk(raw.strip(), "", bal)
+            if scanned:
+                buf = f"{buf} {scanned}" if buf else scanned
+    return buf, idx
 
 
 def merge_dicts(base: dict[object, object], merges: list[object]) -> dict[object, object]:
@@ -239,7 +287,7 @@ class FlowParser:
             if key == "<<":
                 merges.append(val)
             else:
-                raw_map[key] = val
+                raw_map[hashable_key(key)] = val
             self._skip_ws()
             if self.pos < self.n and self.text[self.pos] == ",":
                 self.pos += 1

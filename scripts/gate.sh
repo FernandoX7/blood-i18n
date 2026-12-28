@@ -44,7 +44,7 @@ manifest = strip_blood_comments_only(pathlib.Path("package.blood").read_text(enc
 caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", manifest)]
 if not caps or any(c != "" for c in caps):
     sys.exit("error: package.blood must declare only caps: []")
-if re.search(r"\b(?:test_caps\s*:\s*\[\s*[^\]]+|grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", manifest):
+if re.search(r"\b(?:test_caps\s*:\s*\[\s*[^\s\]]|grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", manifest):
     sys.exit("error: package.blood must remain pure Blood with zero grants/FFI")
 print("ok: pure Blood caps: [] manifest verified")
 PY

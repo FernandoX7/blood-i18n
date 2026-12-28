@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 YAML_BLOCK_RE = re.compile(r"^([>|])(?:([+-])([1-9])?|([1-9])([+-])?)?(?:\s+#.*)?$")
-_YAML_DQ_ESC_RE = re.compile(r'\\(["\\/nrt0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})')
+_YAML_DQ_ESC_RE = re.compile(r'\\(["\\/nrt0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})')
 _YAML_SIMPLE_ESC = {'"': '"', "\\": "\\", "/": "/", "n": "\n", "r": "\r", "t": "\t", "0": "\0"}
 
 
@@ -29,15 +29,18 @@ def split_yaml_kv(content: str) -> tuple[str, str] | None:
     """Splits a block mapping `key: value` line while respecting quoted keys with colons."""
     if not content or content[0] in "{[":
         return None
-    if content[0] in ("'", '"'):
-        end = advance_quoted_yaml(content, 0)
-        rest = content[end:].lstrip()
-        if rest.startswith(":") and (len(rest) == 1 or rest[1].isspace()):
-            return unquote_yaml(content[:end]), rest[1:].strip()
-        return None
-    for i, ch in enumerate(content):
-        if ch == ":" and (i + 1 == len(content) or content[i + 1].isspace()):
-            return content[:i].strip(), content[i + 1 :].strip()
+    i, n = 0, len(content)
+    while i < n:
+        ch = content[i]
+        if ch in ("'", '"'):
+            i = advance_quoted_yaml(content, i)
+            continue
+        if ch == ":" and (i + 1 == n or content[i + 1].isspace()):
+            key = content[:i].strip()
+            if len(key) >= 2 and key[0] in ("'", '"') and key[-1] == key[0]:
+                key = unquote_yaml(key)
+            return key, content[i + 1 :].strip()
+        i += 1
     return None
 
 
@@ -162,9 +165,11 @@ def parse_yaml_frontmatter(
     """Parses YAML frontmatter from a Markdown file into a dict of strings, lists, and flat dicts."""
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     rel = path.relative_to(root) if root is not None and path.is_relative_to(root) else Path(path.name)
-    if not text.startswith("---\n"):
+    m_start = re.match(r"^---[ \t]*\n", text)
+    if not m_start:
         return None, f"{rel}: missing YAML frontmatter"
-    m_end = re.search(r"\n---[ \t]*(?:\n|$)", text[4:])
+    body_start = m_start.end()
+    m_end = re.search(r"\n---[ \t]*(?:\n|$)", text[body_start:])
     if not m_end:
         return None, f"{rel}: unterminated YAML frontmatter"
 
@@ -172,7 +177,7 @@ def parse_yaml_frontmatter(
     cur: str | None = None
     blk: tuple[dict[str, object], str, str, str, list[str], int | None, int] | None = None
 
-    for raw in text[4 : 4 + m_end.start()].split("\n"):
+    for raw in text[body_start : body_start + m_end.start()].split("\n"):
         if blk is not None:
             if not raw.strip(" ") or (len(raw) - len(raw.lstrip(" "))) > blk[6]:
                 blk[4].append(raw)
