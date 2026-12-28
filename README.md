@@ -1,3 +1,5 @@
+[![HOL Blood scan](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-i18n)](https://hol.org/registry/blood-lang/awesome-blood-i18n/trust?utm_source=hol_marketplace&utm_medium=blood_badge&utm_campaign=blood&utm_content=awesome-blood-i18n&utm_term=awesome_blood)
+
 <p align="center">
   <img src="assets/blood-i18n-mark.svg" alt="blood-i18n emblem" width="112" height="112">
 </p>
