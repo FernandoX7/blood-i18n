@@ -1,17 +1,20 @@
 # `scripts/` Agent Map
 
-Path-scoped rules for deterministic verification sensors, sensor regression tests, release gates, and git hooks.
+Path-scoped rules for deterministic verification sensors, sensor regression tests, release gates, and git hooks on Blood `0.0.26`.
 
 ## Non-Discoverable Invariants
 
-1. **Modular Sensor Layout (stdlib-only, `<= 400` lines target per `.py` module):**
+1. **Modular Sensor Layout (stdlib-only, `<= 400` lines enforced per `.py` module):**
    - Entrypoints: `check-harness.py`, `check-arch.py`, `test-sensors.py` (each sets `sys.dont_write_bytecode = True` before local imports).
    - Shared helpers: `blood_lexer.py`, `yaml_frontmatter.py`, `yaml_flow.py`, `yaml_subset.py`, `ci_audit.py`, `markdown_links.py`, and test modules `sensor_tests_{arch,harness,ci}.py`.
 2. **Zero-Bytecode Discipline:**
    - Never leave `__pycache__/` or `*.pyc` artifacts; shell scripts MUST export `PYTHONDONTWRITEBYTECODE=1` and invoke `python3 -B`.
-3. **Single Gate & Hook Lockstep:**
-   - `scripts/gate.sh` runs `check-harness.py`, `check-arch.py`, and `test-sensors.py` in stage `[1/8]`, followed by `blood check`, `lint --dead`, tests, `--release --guard`, examples, and 0-import WASM.
-   - `.githooks/pre-commit` MUST run `check-harness.py` and `check-arch.py`, run `test-sensors.py` when `scripts/`, `.githooks/`, or `docs/stale-claims.txt` are staged, and match `scripts/gate.sh` on every `blood lint --dead --entry ...` flag.
+3. **Subfolder, Lexicon & WASM Budget Enforcement:**
+   - `check-arch.py` recursively scans root and internal subfolders (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`), rejects child `package.blood` manifests inside subfolders, verifies root `blood-lint.json` (`{"lexicon": true}`), and requires `WASM_MAX_BYTES` in `scripts/verify-wasm.sh`.
+   - `scripts/verify-examples.sh` and `scripts/verify-wasm.sh` stage all library `.blood` files recursively; `verify-wasm.sh` fails if `i18n_probe.wasm` exceeds `WASM_MAX_BYTES` (`360,000` B).
+4. **Single Gate & Hook Lockstep:**
+   - `scripts/gate.sh` runs `check-harness.py`, `check-arch.py`, and `test-sensors.py` in stage `[1/8]`, followed by `blood check`, `blood lint --dead` + `blood lint --json` (zero lexicon findings), tests, `--release --guard`, examples, and 0-import WASM + byte budget.
+   - `.githooks/pre-commit` MUST run `check-harness.py` and `check-arch.py`, run `test-sensors.py` when `scripts/`, `.githooks/`, or `docs/stale-claims.txt` are staged, trigger Blood checks on staged `*.blood`, `package.*`, or `blood-lint.json`, and match `scripts/gate.sh` on every `blood lint --dead --entry ...` flag.
    - Never place `.md` or non-shell files inside `.githooks/` because `gate.sh` and `pre-commit` run `bash -n .githooks/*`.
-4. **Fallback Parity:**
+5. **Fallback Parity:**
    - `ci_audit.py` + `yaml_subset.py` MUST enforce CI write-permission, flow `jobs: { ... }`, anchor/alias, job-level `timeout-minutes`, SHA-pin, and `persist-credentials: false` rules even when neither `ruby` nor `PyYAML` is installed.

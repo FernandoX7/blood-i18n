@@ -4,10 +4,12 @@ export PYTHONDONTWRITEBYTECODE=1
 
 # Compiles a standalone `wasm32-unknown-unknown` cdylib probe against `blood-i18n`
 # (`caps: []`, zero FFI in the library itself), mechanically verifies 0 host imports
-# via both a pure-Python WASM binary section parser and Node.js WebAssembly instantiation,
-# and executes an end-to-end smoke suite inside the WASM VM.
+# and enforces the WASM byte-size budget via both a pure-Python WASM binary section
+# parser and Node.js WebAssembly instantiation, then runs an end-to-end smoke suite.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
+WASM_BASELINE_BYTES=322825
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -47,13 +49,26 @@ TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-wasm.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/probe"
-cp "$ROOT"/*.blood "$TMP_DIR/i18n/"
+python3 -B - "$ROOT" "$TMP_DIR/i18n" <<'PY'
+import pathlib, shutil, sys
+
+root = pathlib.Path(sys.argv[1])
+dst = pathlib.Path(sys.argv[2])
+skip_dirs = {"tests", "examples", ".git", ".blood", "dist"}
+for src in sorted(root.rglob("*.blood")):
+    rel = src.relative_to(root)
+    if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):
+        continue
+    out = dst / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, out)
+PY
 grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
 cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     members: ["i18n", "probe"]
 }
 EOF
@@ -114,10 +129,12 @@ OUT_WASM="$TMP_DIR/i18n_probe.wasm"
     -o "$OUT_WASM"
 )
 
-python3 -B - "$OUT_WASM" <<'PY'
+python3 -B - "$OUT_WASM" "$WASM_MAX_BYTES" "$WASM_BASELINE_BYTES" <<'PY'
 import pathlib, sys
 
 data = pathlib.Path(sys.argv[1]).read_bytes()
+max_bytes = int(sys.argv[2])
+baseline = int(sys.argv[3])
 if len(data) < 8 or data[:4] != b"\x00asm":
     sys.exit("error: output is not a valid WebAssembly binary")
 
@@ -146,7 +163,17 @@ while pos < len(data):
 
 if imports_count != 0:
     sys.exit(f"error: expected 0 WebAssembly host imports, found {imports_count}")
-print(f"ok: wasm32 binary verified ({len(data):,} bytes, 0 host imports)")
+delta = len(data) - baseline
+sign = "+" if delta >= 0 else ""
+if len(data) > max_bytes:
+    sys.exit(
+        f"error: wasm32 binary {len(data):,} bytes exceeds WASM_MAX_BYTES budget {max_bytes:,} "
+        f"(delta vs baseline: {sign}{delta:,} B)"
+    )
+print(
+    f"ok: wasm32 binary verified ({len(data):,} bytes / {max_bytes:,} B budget, "
+    f"delta vs baseline: {sign}{delta:,} B, 0 host imports)"
+)
 PY
 
 if command -v node >/dev/null 2>&1; then

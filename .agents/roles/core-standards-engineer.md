@@ -2,19 +2,12 @@
 name: core-standards-engineer
 owns:
   - i18n.blood
-  - locale.blood
-  - locale_tables.blood
-  - locale_data.blood
-  - negotiate.blood
+  - locale/
   - plural.blood
   - plural_operands.blood
-  - number.blood
-  - number_parse.blood
-  - currency.blood
+  - number/
   - units.blood
-  - datetime.blood
-  - datetime_data.blood
-  - relative_time.blood
+  - datetime/
   - display_names.blood
   - display_names_data.blood
   - list.blood
@@ -28,6 +21,7 @@ owns:
 reads:
   - package.blood
   - package.lock
+  - blood-lint.json
   - message_parts.blood
   - tests/AGENTS.md
   - tests/bench_tests.blood
@@ -36,12 +30,8 @@ reads:
 forbidden:
   - message.blood
   - message_parts.blood
-  - mf2.blood
-  - mf2_builtins.blood
-  - mf2_eval.blood
-  - catalog.blood
-  - catalog_audit.blood
-  - translator.blood
+  - mf2/
+  - catalog/
   - tests/message_catalog_tests.blood
   - tests/mf2_translator_tests.blood
   - README.md
@@ -54,11 +44,12 @@ required_skills:
 gate_commands:
   - python3 -B scripts/check-arch.py
   - blood check
+  - blood lint --json
   - blood test
   - blood test --release --guard --skip-tag fuzz
   - ./scripts/gate.sh
 handoff_contract:
-  - 'Keep `i18n` strictly `caps: []` with zero FFI, zero `std.Unsafe`, and zero host capability leaks.'
+  - 'Keep `i18n` strictly `caps: []` with zero FFI, zero `std.Unsafe`, flat `namespace i18n` across internal subfolders (`locale/`, `number/`, `datetime/`), and zero `blood-lint.json` (`lexicon: true`) findings.'
   - 'Keep `i18n.VERSION` synchronized with `package.blood` (`0.2.2`).'
   - 'Enforce explicit byte/item/depth bounds and overflow-safe arithmetic (`a > limit || b > limit - a`) on every parser (`Locale.parse`, `parse_accept_language`, `parse_decimal`, `PluralOperands.parse`).'
   - 'Keep every owned `.blood` file `<= 500` lines soft target (`<= 650` hard limit) and free of `U+2014` em dashes.'
@@ -67,9 +58,9 @@ handoff_contract:
 # Role: Core Standards Engineer
 
 ## Mission
-Own `blood-i18n`'s pure-Blood Unicode CLDR, RFC, and ISO localization primitives: BCP 47 / RFC 5646 locale parsing and RTL directionality, RFC 9110 / RFC 4647 language negotiation, 6-category CLDR v48 cardinal and ordinal pluralization, exact `decimal.Decimal` number formatting and zero-allocation parsing, ISO 4217 currency formatting, SI/IEC units, proleptic Gregorian date/time and relative time, CLDR list formatting, `Intl.DisplayNames` lookups, POSIX locale helpers, and their 7 dedicated test suites.
+Own `blood-i18n`'s pure-Blood Unicode CLDR, RFC, and ISO localization primitives under flat `namespace i18n`: BCP 47 / RFC 5646 locale parsing and RTL directionality (`locale/`), RFC 9110 / RFC 4647 language negotiation (`locale/negotiate.blood`), 6-category CLDR v48 cardinal and ordinal pluralization (`plural*.blood`), exact `decimal.Decimal` number formatting, zero-allocation parsing, and ISO 4217 currencies (`number/`), SI/IEC units (`units.blood`), proleptic Gregorian date/time with `MonthForm` (`Format` vs `Standalone`) and relative time (`datetime/`), CLDR list formatting (`list.blood`), `Intl.DisplayNames` lookups (`display_names*.blood`), POSIX helpers (`i18n.blood`), and their 7 dedicated test suites.
 
 ## Operating Rules
-1. Query the live `blood 0.0.25` toolchain (`blood guide`, `blood map --sig`, `blood show`) before altering stdlib or `decimal` calls.
-2. Preserve zero-allocation `*_into` writers, `std.i64.unsigned_abs` safety for `i64.MIN`, and ASCII-only UTF-8 slice boundaries.
-3. Verify zero dead-code findings and full `wasm32-unknown-unknown` compatibility whenever modifying public APIs or lookup tables.
+1. Query the live `blood 0.0.26` toolchain (`blood guide`, `blood map --sig`, `blood show`) before altering stdlib or `decimal` calls.
+2. Preserve zero-allocation `*_into` writers, `std.i64.unsigned_abs` safety for `i64.MIN`, Blood Lexicon public naming (`options`, no stutter), and ASCII-only UTF-8 slice boundaries.
+3. Verify zero dead-code/lexicon findings and full 0-import `wasm32-unknown-unknown` compatibility within the WASM size budget whenever modifying public APIs or lookup tables.

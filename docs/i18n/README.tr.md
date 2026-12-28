@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>Yerel hedefler ve WebAssembly için saf Blood uluslararasılaştırma ve Unicode MessageFormat 2.0</b><br>
-  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 10,53 ns çoğullar</i>
+  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 9,05 ns çoğullar</i>
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.25-E11D48?style=flat" alt="Blood 0.0.25"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Sıfır FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 İçe Aktarma"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT Lisansı"></a>
@@ -53,14 +53,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.25 · <code>std.Unsafe</code> Yok</sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.26 · <code>std.Unsafe</code> Yok</sub></td>
     <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub>Doğrulanmış <code>wasm32-unknown-unknown</code></sub></td>
-    <td align="center" width="25%"><b>10,53 ns · 0 Ayırma</b><br><sub>CLDR v48 6 biçimli çoğullar</sub></td>
+    <td align="center" width="25%"><b>9,05 ns · 0 Ayırma</b><br><sub>CLDR v48 6 biçimli çoğullar</sub></td>
     <td align="center" width="25%"><b>15 Dil · MF2</b><br><sub>LDML Bölüm 9 ve tam Decimal</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>), Blood <code>0.0.25</code> için bağımsız bir uluslararasılaştırma kütüphanesidir. BCP 47 yerel ayarlarını, RFC 4647 uzlaşmasını, 6 kategorili CLDR v48 çoğullarını, Unicode MessageFormat 2.0'ı, <code>decimal.Decimal</code> ile tam para birimi biçimlendirmesini ve XSS güvenli HTML oluşturmayı sınırlandırılmış, DoS korumalı bir <code>caps: []</code> paketinde bir araya getirir.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>), Blood <code>0.0.26</code> için bağımsız bir uluslararasılaştırma kütüphanesidir. BCP 47 yerel ayarlarını, RFC 4647 uzlaşmasını, 6 kategorili CLDR v48 çoğullarını, Unicode MessageFormat 2.0'ı, <code>decimal.Decimal</code> ile tam para birimi biçimlendirmesini ve XSS güvenli HTML oluşturmayı sınırlandırılmış, DoS korumalı bir <code>caps: []</code> paketinde bir araya getirir.</sub></p>
 
 ---
 
@@ -72,7 +72,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     deps: [
         Dep {
             name: "i18n"
@@ -104,20 +104,20 @@ let rtl = tr.is_rtl()                                          // de-DE için fa
 
 | Alan | Yetenekler | Modüller |
 |---|---|---|
-| **BCP 47 ve RTL** | Katı ayrıştırıcı, `ll-Ssss-RR` kurallılaştırma, eski takma adlar (`iw` -> `he`, `zh-CN` -> `zh-Hans-CN`), CLDR olası alt etiketler, Open Graph ve URL kısa adları, `TextDirection` (`Ltr` / `Rtl`). | `locale.blood`, `locale_tables.blood` |
-| **HTTP ve POSIX Uzlaşması** | Sınırlandırılmış RFC 9110 `Accept-Language` ayrıştırıcısı (tam binde bir `q`, `;q=0` dışlamaları), RFC 4647 Lookup ve Filtering, `LC_ALL` / `LC_MESSAGES` / `LANG` algılama. | `negotiate.blood`, `i18n.blood` |
+| **BCP 47 ve RTL** | Katı ayrıştırıcı, `ll-Ssss-RR` kurallılaştırma, eski takma adlar (`iw` -> `he`, `zh-CN` -> `zh-Hans-CN`), CLDR olası alt etiketler, Open Graph ve URL kısa adları, `TextDirection` (`Ltr` / `Rtl`). | `locale/locale.blood`, `locale/locale_tables.blood` |
+| **HTTP ve POSIX Uzlaşması** | Sınırlandırılmış RFC 9110 `Accept-Language` ayrıştırıcısı (tam binde bir `q`, `;q=0` dışlamaları), RFC 4647 Lookup ve Filtering, `LC_ALL` / `LC_MESSAGES` / `LANG` algılama. | `locale/negotiate.blood`, `i18n.blood` |
 | **6 Biçimli CLDR Çoğullar** | 28'den fazla dil için `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) üzerinde `Zero`, `One`, `Two`, `Few`, `Many`, `Other` tam asıl ve sıra sayısı kuralları. | `plural.blood`, `plural_operands.blood` |
-| **MF2, `MessagePart` ve HTML** | LDML Bölüm 9 `.input`, `.local`, çoklu seçici `.match`, satır içi `:number` / `:percent` / `:currency` / `:bytes`, ICU1 uyumluluğu, `MessagePart` aralıkları, `html.Url.parse` ile XSS güvenli `html.Html`. | `mf2.blood`, `mf2_eval.blood`, `message_parts.blood`, `message.blood` |
-| **Tam Sayılar ve Para Birimi** | 96-bit `decimal.Decimal` biçimlendirme (Batı `3,3` ve Hint `3,2`), sıfır ayırmalı `*_into` ve `parse_decimal`, 39 ISO 4217 para birimi, `Standard` ve `Accounting` stilleri. | `number.blood`, `number_parse.blood`, `currency.blood` |
-| **Birimler, Tarihler, Listeler ve Adlar** | SI/IEC baytları, `MP`, `px`, `ms`, `dB`, `std.time` takvim tarihleri, `RelativeStyle.Auto` (`yesterday`), CLDR `Conjunction` / `Disjunction` / `Unit` listeleri, `Intl.DisplayNames` (`endonym`, `language_name`, `region_name`, `currency_name`). | `units.blood`, `datetime.blood`, `relative_time.blood`, `list.blood`, `display_names.blood` |
-| **JSON `Catalog` ve `CatalogAudit`** | Sınırlandırılmış `std.json.Cursor` iç içe katalog yükleyici (`Catalog.from_json`, `merge_json`), yazı sistemi güvenli geri dönüş zincirleri, `Translator` tutamacı, `MissingPluralBranch` ve yer tutucu kaymasını yakalayan `CatalogAudit`. | `catalog.blood`, `catalog_audit.blood`, `translator.blood` |
+| **MF2, `MessagePart` ve HTML** | LDML Bölüm 9 `.input`, `.local`, çoklu seçici `.match`, satır içi `:number` / `:percent` / `:currency` / `:bytes`, ICU1 uyumluluğu, `MessagePart` aralıkları, `html.Url.parse` ile XSS güvenli `html.Html`. | `mf2/mf2.blood`, `mf2/mf2_eval.blood`, `message_parts.blood`, `message.blood` |
+| **Tam Sayılar ve Para Birimi** | 96-bit `decimal.Decimal` biçimlendirme (Batı `3,3` ve Hint `3,2`), sıfır ayırmalı `*_into` ve `parse_decimal`, 39 ISO 4217 para birimi, `Standard` ve `Accounting` stilleri. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood` |
+| **Birimler, Tarihler, Listeler ve Adlar** | SI/IEC baytları, `MP`, `px`, `ms`, `dB`, `std.time` takvim tarihleri, `RelativeStyle.Auto` (`yesterday`), CLDR `Conjunction` / `Disjunction` / `Unit` listeleri, `Intl.DisplayNames` (`endonym`, `language_name`, `region_name`, `currency_name`). | `units.blood`, `datetime/datetime.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **JSON `Catalog` ve `CatalogAudit`** | Sınırlandırılmış `std.json.Cursor` iç içe katalog yükleyici (`Catalog.from_json`, `merge_json`), yazı sistemi güvenli geri dönüş zincirleri, `Translator` tutamacı, `MissingPluralBranch` ve yer tutucu kaymasını yakalayan `CatalogAudit`. | `catalog/catalog.blood`, `catalog/catalog_audit.blood`, `catalog/translator.blood` |
 
 ---
 
 <a id="examples"></a>
 ## Çalıştırılabilir Örnekler
 
-Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalışma alanında doğrulanan bağımsız Blood `0.0.25` kodudur:
+Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalışma alanında doğrulanan bağımsız Blood `0.0.26` kodudur:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -136,20 +136,20 @@ Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalı
 <a id="benchmarks"></a>
 ## Ölçülen Performans
 
-Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
+Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Kıyaslama | İş Yükü | Medyan (ns/iter) | p95 (ns/iter) | Tepe RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `10.53` | `10.58` | `1.8 MiB` |
-| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `10.70` | `42.16` | `1.8 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `31.66` | `32.11` | `1.8 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `33.93` | `34.63` | `1.8 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `49.22` | `50.63` | `1.8 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47 yerel ayar etiketinin kurallılaştırılması | `150.5` | `154.4` | `1.8 MiB` |
-| `i18n.bench_format_message_plural_html` | ICU1 çoğul + XSS güvenli `html.Html` | `357.0` | `361.8` | `1.9 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `496.1` | `502.4` | `1.8 MiB` |
-| `i18n.bench_catalog_from_json` | İç içe JSON katalog ayrıştırma ve düzleştirme | `673.1` | `738.1` | `1.8 MiB` |
-| `i18n.bench_mf2_match_markup` | Unicode MF2 `.input` + `.match` + `{#bold}` + `:bytes` HTML | `838.7` | `853.1` | `1.9 MiB` |
+| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `8.80` | `8.93` | `2.3 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `9.05` | `9.43` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `26.72` | `28.71` | `2.3 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `27.59` | `30.50` | `2.3 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `46.52` | `47.87` | `2.3 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47 yerel ayar etiketinin kurallılaştırılması | `127.8` | `128.3` | `2.3 MiB` |
+| `i18n.bench_format_message_plural_html` | ICU1 çoğul + XSS güvenli `html.Html` | `292.9` | `315.3` | `2.3 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `427.5` | `440.7` | `2.3 MiB` |
+| `i18n.bench_catalog_from_json` | İç içe JSON katalog ayrıştırma ve düzleştirme | `491.9` | `503.3` | `2.3 MiB` |
+| `i18n.bench_mf2_match_markup` | Unicode MF2 `.input` + `.match` + `{#bold}` + `:bytes` HTML | `729.4` | `739.7` | `2.4 MiB` |
 
 ---
 
@@ -163,7 +163,7 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.25`, 
 <a id="compatibility"></a>
 ## Uyumluluk ve Doğrulama
 
-- **Araç Zinciri ve Hedefler:** Blood `0.0.25` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`./scripts/verify-wasm.sh`) üzerinde doğrulandı.
+- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`./scripts/verify-wasm.sh`) üzerinde doğrulandı.
 - **Güvenlik ve DoS Sınırları:** Taşma güvenli aritmetik (`a > limit || b > limit - a`) kullanarak girdi baytı, iç içe geçme derinliği, dal, bildirim ve katalog anahtarı sınırlarını katı biçimde uygular; bkz. [SECURITY.md](../../SECURITY.md).
 - **Doğrulama Paketi:**
 

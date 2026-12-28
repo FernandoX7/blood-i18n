@@ -131,8 +131,8 @@ pub fn Locale.script_code(l: Locale) -> Option<view str> {
 
 /// Returns the effective script (explicit script if present, else CLDR likely script).
 pub fn Locale.effective_script(l: Locale) -> Option<str> {
-    if l.script is .Some(s) {
-        return .Some(s.clone())
+    if std.Option.cloned(l.script_code()) is .Some(s) {
+        return .Some(s)
     }
     let res = likely_subtags_lookup(l.language, .None, l.region_code())
     res.0
@@ -140,8 +140,8 @@ pub fn Locale.effective_script(l: Locale) -> Option<str> {
 
 /// Returns the effective region (explicit region if present, else CLDR likely region).
 pub fn Locale.effective_region(l: Locale) -> Option<str> {
-    if l.r#region is .Some(r) {
-        return .Some(r.clone())
+    if std.Option.cloned(l.region_code()) is .Some(r) {
+        return .Some(r)
     }
     let res = likely_subtags_lookup(l.language, l.script_code(), .None)
     res.1

@@ -56,9 +56,9 @@ pub fn Translator.parts(tr: Translator, key: str, args: [ArgEntry]) -> Vec<Messa
     tr.cat.format_parts(tr.loc, key, args)?
 }
 
-/// Formats an exact `decimal.Decimal` using `opts`.
-pub fn Translator.number(tr: Translator, value: decimal.Decimal, opts: NumberOptions) -> str {
-    format_decimal(tr.loc, value, opts)
+/// Formats an exact `decimal.Decimal` using `options`.
+pub fn Translator.number(tr: Translator, value: decimal.Decimal, options: NumberOptions) -> str {
+    format_decimal(tr.loc, value, options)
 }
 
 /// Formats a signed 64-bit integer with locale grouping.
@@ -86,9 +86,9 @@ pub fn Translator.currency(
     tr: Translator,
     amount: decimal.Decimal,
     code: CurrencyCode,
-    opts: CurrencyOptions,
+    options: CurrencyOptions,
 ) -> str {
-    format_currency(tr.loc, amount, code, opts)
+    format_currency(tr.loc, amount, code, options)
 }
 
 /// Formats an integer minor-unit currency amount (e.g. `1999` USD cents -> `"$19.99"`).
@@ -96,9 +96,9 @@ pub fn Translator.currency_minor(
     tr: Translator,
     minor: i64,
     code: CurrencyCode,
-    opts: CurrencyOptions,
+    options: CurrencyOptions,
 ) -> str {
-    format_currency_minor(tr.loc, minor, code, opts)
+    format_currency_minor(tr.loc, minor, code, options)
 }
 
 /// Formats a byte count using decimal SI prefixes (`B`, `KB`/`ko`/`КБ`, `MB`, `GB`, `TB`).

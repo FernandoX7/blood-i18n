@@ -37,44 +37,37 @@ ARCH = _load_module("check_arch_mod", SCRIPT_DIR / "check-arch.py")
 
 def _make_minimal_arch_repo(tmp: Path) -> Path:
     """Creates a minimal valid repo fixture for check-arch.py mutation tests."""
-    (tmp / "tests").mkdir()
-    (tmp / "examples").mkdir()
-    (tmp / "scripts").mkdir()
-    (tmp / ".githooks").mkdir()
-
+    for d in ("tests", "examples", "scripts", ".githooks", "locale"):
+        (tmp / d).mkdir()
     (tmp / "package.blood").write_text(
-        'Package {\n  name: "i18n"\n  version: "0.2.2"\n  toolchain: "0.0.25"\n  caps: []\n}\n',
-        encoding="utf-8",
+        'Package {\n  name: "i18n"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: []\n}\n', encoding="utf-8"
     )
+    (tmp / "blood-lint.json").write_text('{"lexicon": true}\n', encoding="utf-8")
     (tmp / "examples" / "package.blood").write_text(
-        'Package {\n  name: "ex"\n  version: "0.2.2"\n  toolchain: "0.0.25"\n  caps: [.Stdio]\n'
-        '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n',
-        encoding="utf-8",
+        'Package {\n  name: "ex"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
+        '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n', encoding="utf-8"
     )
     consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
     (tmp / "i18n.blood").write_text(
         f'namespace i18n\npub const VERSION: str = "0.2.2"\n{consts}\n'
-        "pub fn ok_env(e: std.sys.EnvMap) -> u64 { 0u64 }\n",
-        encoding="utf-8",
+        "pub fn ok_env(e: std.sys.EnvMap) -> u64 { 0u64 }\n", encoding="utf-8"
     )
     (tmp / "message_parts.blood").write_text(
-        "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
-        encoding="utf-8",
+        "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n", encoding="utf-8"
     )
     (tmp / "tests" / "bench_tests.blood").write_text(
         "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\n"
-        "pub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        encoding="utf-8",
+        "pub fn bench_sample(mut b: std.perf.Bencher) {}\n", encoding="utf-8"
     )
     lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\n"
     (tmp / "scripts" / "gate.sh").write_text(f"#!/usr/bin/env bash\n{lint_cmd}", encoding="utf-8")
     (tmp / ".githooks" / "pre-commit").write_text(f"#!/usr/bin/env bash\n{lint_cmd}", encoding="utf-8")
     (tmp / "examples" / "01_demo.blood").write_text("namespace ex.demo\npub fn main() {}\n", encoding="utf-8")
     (tmp / "scripts" / "verify-examples.sh").write_text(
-        'toolchain: "0.0.25"\nrun_and_assert "ex.demo.main" "ok"\n', encoding="utf-8"
+        'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n', encoding="utf-8"
     )
     (tmp / "scripts" / "verify-wasm.sh").write_text(
-        'toolchain: "0.0.25"\nversion: "0.2.2"\n', encoding="utf-8"
+        'WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.2.2"\n', encoding="utf-8"
     )
     return tmp
 
@@ -162,12 +155,12 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 ("bare fn bench_", "fn bench_leak() {}"),
             ]
             for label, snippet in bad_snippets:
-                (root / "locale.blood").write_text(f"namespace i18n\n{snippet}\n", encoding="utf-8")
+                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{snippet}\n", encoding="utf-8")
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(errs, f"expected purity failure for {label}")
 
-            (root / "locale.blood").write_text(
+            (root / "locale" / "locale.blood").write_text(
                 "namespace i18n\npub fn ok(e: std.sys.EnvMap) { let _ = b\"std.sys.Fs\" }\n"
                 "priv  fn bench_local() {}\n",
                 encoding="utf-8",
@@ -187,6 +180,26 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 self.assertEqual(bool(m_errs), expect_err, f"test_caps={tc_val!r}: {m_errs}")
             (root / "package.blood").write_text(pkg_orig, encoding="utf-8")
 
+            # blood-lint.json lexicon opt-in & WASM_MAX_BYTES budget must be enforced
+            lint_p = root / "blood-lint.json"
+            for bad_cfg in (None, '{"lexicon": false}\n', "{bad json"):
+                if bad_cfg is None:
+                    lint_p.unlink()
+                else:
+                    lint_p.write_text(bad_cfg, encoding="utf-8")
+                m_errs = []
+                ARCH.check_manifest_contracts(m_errs, root)
+                self.assertTrue(any("blood-lint.json" in e for e in m_errs), f"lexicon={bad_cfg!r}: {m_errs}")
+            lint_p.write_text('{"lexicon": true}\n', encoding="utf-8")
+
+            wasm_p = root / "scripts" / "verify-wasm.sh"
+            wasm_orig = wasm_p.read_text(encoding="utf-8")
+            wasm_p.write_text(wasm_orig.replace("WASM_MAX_BYTES=360000\n", ""), encoding="utf-8")
+            m_errs = []
+            ARCH.check_manifest_contracts(m_errs, root)
+            self.assertTrue(any("WASM_MAX_BYTES" in e for e in m_errs), m_errs)
+            wasm_p.write_text(wasm_orig, encoding="utf-8")
+
     def test_core_layering_dos_bounds_and_url_parse(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_minimal_arch_repo(Path(td))
@@ -194,22 +207,22 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 "pub fn bad() { let _ = html.Html; let _ = std.json.Cursor }",
                 "pub fn bad() { let _ = format_message_html(); let _ = validate_template(); let _ = parse_mf2() }",
             ):
-                (root / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), leak)
 
-            (root / "locale.blood").write_text("namespace i18n.evil\npub fn ok() {}\n", encoding="utf-8")
-            errs = []
-            ARCH.check_library_purity_and_layering(errs, root)
-            self.assertTrue(any("must declare `namespace i18n`" in e for e in errs))
-            (root / "locale.blood").unlink()
-
-            (root / "orphan_mod.blood").write_text("namespace i18n\n", encoding="utf-8")
-            errs = []
-            ARCH.check_library_purity_and_layering(errs, root)
-            self.assertTrue(any("unclassified root module" in e for e in errs))
-            (root / "orphan_mod.blood").unlink()
+            for rel, content, needle in (
+                ("locale/locale.blood", "namespace i18n.evil\npub fn ok() {}\n", "must declare flat `namespace i18n`"),
+                ("locale/package.blood", 'Package { name: "sub" }\n', "child package.blood"),
+                ("locale/orphan_mod.blood", "namespace i18n\n", "unclassified library module"),
+            ):
+                p = root / rel
+                p.write_text(content, encoding="utf-8")
+                errs = []
+                ARCH.check_library_purity_and_layering(errs, root)
+                self.assertTrue(any(needle in e for e in errs), (rel, errs))
+                p.unlink()
 
             i18n_orig = (root / "i18n.blood").read_text(encoding="utf-8")
             (root / "i18n.blood").write_text(
@@ -366,3 +379,11 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             subprocess.run(["git", "add", "scripts/check-arch.py"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             self.assertTrue(sensors_log.exists())
+
+            # Staged blood-lint.json edit MUST invoke blood check + lint --dead
+            subprocess.run(["git", "commit", "-q", "-m", "mv and sensor"], cwd=tmp, check=True)
+            log_file.unlink()
+            (tmp / "blood-lint.json").write_text('{"lexicon": true}\n', encoding="utf-8")
+            subprocess.run(["git", "add", "blood-lint.json"], cwd=tmp, check=True)
+            subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
+            self.assertIn("lint --dead", log_file.read_text(encoding="utf-8"))

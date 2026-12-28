@@ -16,7 +16,7 @@ done
 echo "==> [2/8] blood check"
 blood check
 
-echo "==> [3/8] blood lint --dead"
+echo "==> [3/8] blood lint --dead + lexicon zero-findings check"
 blood lint --dead \
   --entry i18n.bench_locale_parse \
   --entry i18n.bench_negotiate_lookup \
@@ -28,6 +28,23 @@ blood lint --dead \
   --entry i18n.bench_parse_decimal_de \
   --entry i18n.bench_mf2_match_markup \
   --entry i18n.bench_catalog_from_json
+python3 -B - <<'PY'
+import json, subprocess, sys
+
+res = subprocess.run(["blood", "lint", "--json"], capture_output=True, text=True, check=False)
+if res.returncode != 0:
+    sys.exit(f"error: blood lint --json exited {res.returncode}: {res.stderr.strip()}")
+data = json.loads(res.stdout)
+if data.get("count", 0) != 0:
+    for item in data.get("findings", []):
+        span = item.get("span", {})
+        print(
+            f"{span.get('file', '?')}:{span.get('line', '?')}: [{item.get('rule')}] {item.get('message')}",
+            file=sys.stderr,
+        )
+    sys.exit(f"error: blood lint (lexicon: true) reported {data.get('count')} finding(s)")
+print("ok: blood lint (lexicon: true) reported 0 findings")
+PY
 
 echo "==> [4/8] blood test (dev + VM fuzz seeds)"
 blood test
@@ -52,7 +69,7 @@ PY
 echo "==> [7/8] Standalone runnable examples verification"
 ./scripts/verify-examples.sh
 
-echo "==> [8/8] Mechanical zero-import wasm32-unknown-unknown verification"
+echo "==> [8/8] Mechanical zero-import wasm32-unknown-unknown & size-budget verification"
 ./scripts/verify-wasm.sh
 
 echo "All 8 verification stages passed."

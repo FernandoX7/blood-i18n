@@ -16,7 +16,7 @@ STAGED="$(git diff --cached --name-only --no-renames --diff-filter=ACMRD || true
 if printf '%s\n' "$STAGED" | grep -Eq '(^scripts/|^\.githooks/|^docs/stale-claims\.txt$)'; then
   python3 -B scripts/test-sensors.py
 fi
-if printf '%s\n' "$STAGED" | grep -Eq '(^package\.(blood|lock)$|\.blood$)'; then
+if printf '%s\n' "$STAGED" | grep -Eq '(^package\.(blood|lock)$|^blood-lint\.json$|\.blood$)'; then
   blood check
   blood lint --dead \
     --entry i18n.bench_locale_parse \
