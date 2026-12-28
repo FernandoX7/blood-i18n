@@ -140,6 +140,8 @@ import pathlib, sys
 data = pathlib.Path(sys.argv[1]).read_bytes()
 max_bytes = int(sys.argv[2])
 baseline = int(sys.argv[3])
+if max_bytes <= 0:
+    sys.exit(f"error: WASM_MAX_BYTES must be positive, got {max_bytes}")
 if len(data) < 8 or data[:4] != b"\x00asm":
     sys.exit("error: output is not a valid WebAssembly binary")
 
@@ -162,6 +164,8 @@ while pos < len(data):
     pos += 1
     sec_len, pos = read_uleb(data, pos)
     sec_end = pos + sec_len
+    if sec_end > len(data):
+        sys.exit("error: truncated WebAssembly section")
     if sec_id == 2:  # Import Section
         imports_count, _ = read_uleb(data, pos)
     pos = sec_end

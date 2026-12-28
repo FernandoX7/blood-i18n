@@ -162,6 +162,8 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
             lint_data = json.loads(lint_cfg.read_text(encoding="utf-8"))
             if not isinstance(lint_data, dict) or lint_data.get("lexicon") is not True:
                 errors.append('blood-lint.json must set `"lexicon": true`')
+            elif lint_data.get("allow"):
+                errors.append('blood-lint.json must not suppress lint rules via `"allow"`')
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"blood-lint.json is not valid JSON: {exc}")
 
@@ -188,7 +190,8 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
         ver_pin = f'version: "{m_pkg_ver.group(1)}"'
         if ver_pin not in verify_wasm:
             errors.append(f"scripts/verify-wasm.sh: missing synced `{ver_pin}`")
-    if "WASM_MAX_BYTES" not in verify_wasm:
+    wasm_code = "\n".join(ln for ln in verify_wasm.splitlines() if not ln.lstrip().startswith("#"))
+    if not re.search(r'\bWASM_MAX_BYTES="\$\{WASM_MAX_BYTES:-[1-9]\d*\}"', wasm_code) or "len(data) > max_bytes" not in wasm_code:
         errors.append("scripts/verify-wasm.sh: missing mechanical `WASM_MAX_BYTES` size budget")
 
 
@@ -264,6 +267,10 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         return
     if gate_lint != hook_lint:
         errors.append("`scripts/gate.sh` and `.githooks/pre-commit` differ in `blood lint --dead` flags")
+    for sp in (root / "scripts" / "gate.sh", root / ".githooks" / "pre-commit"):
+        stext = "\n".join(ln for ln in sp.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#"))
+        if not re.search(r'"blood"\s*,\s*"lint"\s*,\s*"--json"|blood\s+lint\s+--json', stext):
+            errors.append(f"{sp.relative_to(root).as_posix()}: missing `blood lint --json` lexicon zero-findings check")
 
     gate_entries = gate_lint[0]
     if len(gate_entries) != len(set(gate_entries)):

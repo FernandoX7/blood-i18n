@@ -32,17 +32,29 @@ python3 -B - <<'PY'
 import json, subprocess, sys
 
 res = subprocess.run(["blood", "lint", "--json"], capture_output=True, text=True, check=False)
-if res.returncode != 0:
-    sys.exit(f"error: blood lint --json exited {res.returncode}: {res.stderr.strip()}")
-data = json.loads(res.stdout)
-if data.get("count", 0) != 0:
-    for item in data.get("findings", []):
-        span = item.get("span", {})
-        print(
-            f"{span.get('file', '?')}:{span.get('line', '?')}: [{item.get('rule')}] {item.get('message')}",
-            file=sys.stderr,
-        )
-    sys.exit(f"error: blood lint (lexicon: true) reported {data.get('count')} finding(s)")
+data = None
+if res.stdout.strip():
+    try:
+        data = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        sys.exit(f"error: blood lint --json produced invalid JSON (exit {res.returncode}): {exc}")
+if isinstance(data, dict):
+    findings = data.get("findings")
+    count = data.get("count")
+    if isinstance(findings, list):
+        for item in findings:
+            span = item.get("span", {}) if isinstance(item, dict) else {}
+            print(
+                f"{span.get('file', '?')}:{span.get('line', '?')}: [{item.get('rule')}] {item.get('message')}",
+                file=sys.stderr,
+            )
+    if res.returncode != 0 or count != 0 or findings != []:
+        sys.exit(f"error: blood lint (lexicon: true) failed (exit {res.returncode}, count={count!r})")
+elif res.returncode != 0:
+    detail = res.stderr.strip() or res.stdout.strip()
+    sys.exit(f"error: blood lint --json exited {res.returncode}: {detail}")
+else:
+    sys.exit("error: blood lint --json returned unexpected empty or non-object payload")
 print("ok: blood lint (lexicon: true) reported 0 findings")
 PY
 

@@ -39,36 +39,26 @@ def _make_minimal_arch_repo(tmp: Path) -> Path:
     """Creates a minimal valid repo fixture for check-arch.py mutation tests."""
     for d in ("tests", "examples", "scripts", ".githooks", "locale"):
         (tmp / d).mkdir()
-    (tmp / "package.blood").write_text(
-        'Package {\n  name: "i18n"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: []\n}\n', encoding="utf-8"
-    )
-    (tmp / "blood-lint.json").write_text('{"lexicon": true}\n', encoding="utf-8")
-    (tmp / "examples" / "package.blood").write_text(
-        'Package {\n  name: "ex"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
-        '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n', encoding="utf-8"
-    )
     consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
-    (tmp / "i18n.blood").write_text(
-        f'namespace i18n\npub const VERSION: str = "0.2.2"\n{consts}\n'
-        "pub fn ok_env(e: std.sys.EnvMap) -> u64 { 0u64 }\n", encoding="utf-8"
-    )
-    (tmp / "message_parts.blood").write_text(
-        "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n", encoding="utf-8"
-    )
-    (tmp / "tests" / "bench_tests.blood").write_text(
-        "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\n"
-        "pub fn bench_sample(mut b: std.perf.Bencher) {}\n", encoding="utf-8"
-    )
-    lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\n"
-    (tmp / "scripts" / "gate.sh").write_text(f"#!/usr/bin/env bash\n{lint_cmd}", encoding="utf-8")
-    (tmp / ".githooks" / "pre-commit").write_text(f"#!/usr/bin/env bash\n{lint_cmd}", encoding="utf-8")
-    (tmp / "examples" / "01_demo.blood").write_text("namespace ex.demo\npub fn main() {}\n", encoding="utf-8")
-    (tmp / "scripts" / "verify-examples.sh").write_text(
-        'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n', encoding="utf-8"
-    )
-    (tmp / "scripts" / "verify-wasm.sh").write_text(
-        'WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.2.2"\n', encoding="utf-8"
-    )
+    lint_cmd = 'blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n'
+    files = {
+        "package.blood": 'Package {\n  name: "i18n"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: []\n}\n',
+        "blood-lint.json": '{"lexicon": true}\n',
+        "examples/package.blood": (
+            'Package {\n  name: "ex"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
+            '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n'
+        ),
+        "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.2.2"\n{consts}\npub fn ok_env(e: std.sys.EnvMap) -> u64 {{ 0u64 }}\n',
+        "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
+        "tests/bench_tests.blood": "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
+        "scripts/gate.sh": f"#!/usr/bin/env bash\n{lint_cmd}",
+        ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
+        "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
+        "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
+        "scripts/verify-wasm.sh": 'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.2.2"\nif len(data) > max_bytes:\n  pass\n',
+    }
+    for rel, body in files.items():
+        (tmp / rel).write_text(body, encoding="utf-8")
     return tmp
 
 
@@ -180,9 +170,9 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 self.assertEqual(bool(m_errs), expect_err, f"test_caps={tc_val!r}: {m_errs}")
             (root / "package.blood").write_text(pkg_orig, encoding="utf-8")
 
-            # blood-lint.json lexicon opt-in & WASM_MAX_BYTES budget must be enforced
+            # blood-lint.json lexicon opt-in (no `allow` bypass) & mechanical WASM_MAX_BYTES budget
             lint_p = root / "blood-lint.json"
-            for bad_cfg in (None, '{"lexicon": false}\n', "{bad json"):
+            for bad_cfg in (None, '{"lexicon": false}\n', '{"lexicon": true, "allow": ["banned_knob_name"]}\n', "{bad"):
                 if bad_cfg is None:
                     lint_p.unlink()
                 else:
@@ -194,10 +184,14 @@ class BloodLexerAndPurityTests(unittest.TestCase):
 
             wasm_p = root / "scripts" / "verify-wasm.sh"
             wasm_orig = wasm_p.read_text(encoding="utf-8")
-            wasm_p.write_text(wasm_orig.replace("WASM_MAX_BYTES=360000\n", ""), encoding="utf-8")
-            m_errs = []
-            ARCH.check_manifest_contracts(m_errs, root)
-            self.assertTrue(any("WASM_MAX_BYTES" in e for e in m_errs), m_errs)
+            for bad_wasm in (
+                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.2.2"\n',
+                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.2.2"\n',
+            ):
+                wasm_p.write_text(bad_wasm, encoding="utf-8")
+                m_errs = []
+                ARCH.check_manifest_contracts(m_errs, root)
+                self.assertTrue(any("WASM_MAX_BYTES" in e for e in m_errs), (bad_wasm, m_errs))
             wasm_p.write_text(wasm_orig, encoding="utf-8")
 
     def test_core_layering_dos_bounds_and_url_parse(self) -> None:
@@ -305,49 +299,48 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             ARCH.check_benchmarks_and_lint_sync(errs, root)
             self.assertTrue(any("i18n.bench_bare" in e and "i18n.bench_attr" in e for e in errs), errs)
 
-            # Duplicate --entry flags must fail
+            # Duplicate --entry flags and missing `blood lint --json` must fail
             dup = (
                 "#!/usr/bin/env bash\nblood lint --dead \\\n"
-                "  --entry i18n.bench_sample \\\n"
-                "  --entry i18n.bench_sample \\\n"
-                "  --entry i18n.bench_bare \\\n"
-                "  --entry i18n.bench_attr\n"
+                "  --entry i18n.bench_sample \\\n  --entry i18n.bench_sample \\\n"
+                "  --entry i18n.bench_bare \\\n  --entry i18n.bench_attr\n"
             )
             (root / "scripts" / "gate.sh").write_text(dup, encoding="utf-8")
             (root / ".githooks" / "pre-commit").write_text(dup, encoding="utf-8")
             errs = []
             ARCH.check_benchmarks_and_lint_sync(errs, root)
             self.assertTrue(any("duplicate `--entry`" in e for e in errs))
+            self.assertEqual(sum("blood lint --json" in e for e in errs), 2, errs)
 
     def test_pre_commit_runs_blood_checks_on_staged_blood_deletion(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
-            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp, check=True)
-            subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp, check=True)
-            (tmp / "scripts").mkdir()
-            (tmp / ".githooks").mkdir()
-            (tmp / "bin").mkdir()
-
+            for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "t@e.com"], ["git", "config", "user.name", "T"]):
+                subprocess.run(cmd, cwd=tmp, check=True)
+            for d in ("scripts", ".githooks", "bin"):
+                (tmp / d).mkdir()
             shutil.copy2(REPO_ROOT / ".githooks" / "pre-commit", tmp / ".githooks" / "pre-commit")
-            (tmp / "scripts" / "check-harness.py").write_text("print('ok')\n", encoding="utf-8")
-            (tmp / "scripts" / "check-arch.py").write_text("print('ok')\n", encoding="utf-8")
             sensors_log = tmp / "sensors.log"
-            (tmp / "scripts" / "test-sensors.py").write_text(
-                f"import pathlib; pathlib.Path({str(sensors_log)!r}).write_text('ran\\n', encoding='utf-8')\n",
-                encoding="utf-8",
-            )
-            (tmp / "scripts" / "noop.sh").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
-            (tmp / "dummy.blood").write_text("namespace i18n\n", encoding="utf-8")
-            (tmp / "rename_me.blood").write_text("namespace i18n\npub fn x() -> u64 { 1u64 }\n", encoding="utf-8")
-            (tmp / "notes.md").write_text("# ok\n", encoding="utf-8")
+            for rel, body in (
+                ("scripts/check-harness.py", "print('ok')\n"),
+                ("scripts/check-arch.py", "print('ok')\n"),
+                ("scripts/test-sensors.py", f"import pathlib; pathlib.Path({str(sensors_log)!r}).write_text('ran\\n', encoding='utf-8')\n"),
+                ("scripts/noop.sh", "#!/usr/bin/env bash\ntrue\n"),
+                ("dummy.blood", "namespace i18n\n"),
+                ("rename_me.blood", "namespace i18n\npub fn x() -> u64 { 1u64 }\n"),
+                ("notes.md", "# ok\n"),
+            ):
+                (tmp / rel).write_text(body, encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=tmp, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp, check=True)
 
             log_file = tmp / "blood.log"
             fake_blood = tmp / "bin" / "blood"
             fake_blood.write_text(
-                f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log_file}"\n',
+                f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log_file}"\n'
+                'if [[ "$*" == "lint --json" ]]; then\n'
+                '  if [[ -n "${FAKE_LINT_JSON:-}" ]]; then printf "%s\\n" "$FAKE_LINT_JSON"; else printf \'%s\\n\' \'{"count":0,"findings":[]}\'; fi\n'
+                '  exit "${FAKE_LINT_RC:-0}"\nfi\n',
                 encoding="utf-8",
             )
             fake_blood.chmod(fake_blood.stat().st_mode | stat.S_IXUSR)
@@ -359,31 +352,40 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             self.assertFalse(log_file.exists())
 
-            # Adversarial control: staged .blood deletion MUST invoke blood check + lint --dead
+            # Adversarial control: staged .blood deletion invokes check + lint --dead + lint --json
             subprocess.run(["git", "rm", "-q", "dummy.blood"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             logged = log_file.read_text(encoding="utf-8")
             self.assertIn("check", logged)
             self.assertIn("lint --dead", logged)
+            self.assertIn("lint --json", logged)
             self.assertFalse(sensors_log.exists())
 
-            # Adversarial control 2: staged `git mv *.blood -> *.txt` MUST still invoke blood
+            # Adversarial control 2: `git mv *.blood -> *.txt`, sensor edit, and blood-lint.json lexicon fail
             subprocess.run(["git", "commit", "-q", "-m", "rm dummy"], cwd=tmp, check=True)
             log_file.unlink()
             subprocess.run(["git", "mv", "rename_me.blood", "rename_me.txt"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             self.assertIn("lint --dead", log_file.read_text(encoding="utf-8"))
 
-            # Staged sensor edit MUST invoke scripts/test-sensors.py
             (tmp / "scripts" / "check-arch.py").write_text("print('ok2')\n", encoding="utf-8")
             subprocess.run(["git", "add", "scripts/check-arch.py"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             self.assertTrue(sensors_log.exists())
 
-            # Staged blood-lint.json edit MUST invoke blood check + lint --dead
             subprocess.run(["git", "commit", "-q", "-m", "mv and sensor"], cwd=tmp, check=True)
             log_file.unlink()
             (tmp / "blood-lint.json").write_text('{"lexicon": true}\n', encoding="utf-8")
             subprocess.run(["git", "add", "blood-lint.json"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
-            self.assertIn("lint --dead", log_file.read_text(encoding="utf-8"))
+            self.assertIn("lint --json", log_file.read_text(encoding="utf-8"))
+
+            # Lexicon advice (exit 0, count=1), warning (exit 1, count=1), and schema-missing `{}` MUST fail pre-commit
+            bad_json = '{"count":1,"findings":[{"rule":"banned_knob_name","message":"use options","span":{"file":"a.blood","line":3}}]}'
+            for payload, rc, needle in ((bad_json, "0", "[banned_knob_name]"), (bad_json, "1", "[banned_knob_name]"), ("{}", "0", "count=None")):
+                res = subprocess.run(
+                    ["bash", ".githooks/pre-commit"], cwd=tmp,
+                    env={**env, "FAKE_LINT_JSON": payload, "FAKE_LINT_RC": rc}, capture_output=True, text=True, check=False,
+                )
+                self.assertNotEqual(res.returncode, 0, f"pre-commit allowed {payload} (rc={rc})")
+                self.assertIn(needle, res.stderr)
