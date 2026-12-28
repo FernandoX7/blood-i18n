@@ -17,7 +17,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from ci_audit import audit_workflow_ast, check_ci_and_sync, check_yaml_syntax  # noqa: E402
-from yaml_subset import parse_yaml_workflow_docs, parse_yaml_workflow_fallback  # noqa: E402
+from yaml_subset import parse_yaml_workflow_fallback  # noqa: E402
 
 GOOD_SHA = "11bd71901bbe5b1630ceea73d27597364c9af683"
 SHORT_SHA = "11bd71901bbe5b1630ceea73d27597364c9af68"
