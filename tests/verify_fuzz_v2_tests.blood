@@ -229,6 +229,9 @@ test "fuzz parse_decimal never traps across locales and enforces length cap" (se
         Locale { language: "fr", script: .None, r#region: .Some("FR"), variants: [] },
         Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] },
         Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
+        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
+        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
+        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
     ]
     let alpha: [u8] = [
         48u8, 49u8, 50u8, 53u8, 57u8, 44u8, 46u8, 39u8, 32u8, 45u8, 43u8, 97u8, 101u8,

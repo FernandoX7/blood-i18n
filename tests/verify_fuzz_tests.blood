@@ -311,6 +311,11 @@ test "fuzz number and currency formatters never trap on arbitrary signed/scaled 
         Locale { language: "fr", script: .None, r#region: .Some("FR"), variants: [] },
         Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
         Locale { language: "tr", script: .None, r#region: .Some("TR"), variants: [] },
+        Locale { language: "ar", script: .None, r#region: .Some("SA"), variants: [] },
+        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
+        Locale { language: "he", script: .None, r#region: .Some("IL"), variants: [] },
+        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
+        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
     ]
     let curs = [CurrencyCode.USD, .EUR, .JPY, .INR, .BRL, .KWD, .IDR]
     let loc = locs[t.pick(locs.len())]
@@ -326,5 +331,5 @@ test "fuzz number and currency formatters never trap on arbitrary signed/scaled 
     let tiny = (try decimal.Decimal.from_parts(n.unsigned_abs() % 1000u64, 0u32, n < 0i64, 4u8)).ok() ?? decimal.Decimal.ZERO
     let s7 = format_percent_decimal(loc, tiny, 1u8)
     assert !s1.is_empty() && !s2.is_empty() && !s3.is_empty() && !s4.is_empty() && !s5.is_empty() && !s6.is_empty() && !s7.is_empty()
-    assert s7 != "-0%" && s7 != "-0.0%" && s7 != "-0,0%" && s7 != "-%0,0"
+    assert s7 != "-0%" && s7 != "-0.0%" && s7 != "-0,0%" && s7 != "-%0,0" && s7 != "-0.0٪"
 }

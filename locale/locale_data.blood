@@ -114,7 +114,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: western_min2()
         }
     }
-    if lang == "ar" && (reg == .Some("MA") || reg == .Some("DZ") || reg == .Some("TN") || reg == .Some("LY") || reg == .Some("LB")) {
+    if lang == "ar" && (reg == .Some("MA") || reg == .Some("DZ") || reg == .Some("TN") || reg == .Some("LY") || reg == .Some("LB") || reg == .Some("MR")) {
         return NumberSymbols {
             decimal_sep: ","
             group_sep: "."
@@ -125,7 +125,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
     }
-    if lang == "ar" && reg == .Some("SA") {
+    if lang == "ar" && (reg == .Some("SA") || reg == .Some("SO")) {
         return NumberSymbols {
             decimal_sep: "."
             group_sep: ","

@@ -177,6 +177,8 @@ test "CLDR v48 number symbols, percents, parsing, and compact scales for ar, he,
     let ar_sa = Locale.parse("ar-SA")?
     let ar_eg = Locale.parse("ar-EG")?
     let ar_ma = Locale.parse("ar-MA")?
+    let ar_mr = Locale.parse("ar-MR")?
+    let ar_so = Locale.parse("ar-SO")?
     let ar_tn = Locale.parse("ar-TN")?
     let ar_lb = Locale.parse("ar-LB")?
     let he = Locale.parse("he-IL")?
@@ -189,6 +191,7 @@ test "CLDR v48 number symbols, percents, parsing, and compact scales for ar, he,
     assert format_decimal(ar_eg, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
     assert format_decimal(ar_sa, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
     assert format_decimal(ar_ma, sample, NumberOptions.fixed(2u8)) == "1.234.567,89"
+    assert format_decimal(ar_mr, sample, NumberOptions.fixed(2u8)) == "1.234.567,89"
     assert format_decimal(ar_tn, sample, NumberOptions.fixed(2u8)) == "1.234.567,89"
     assert format_decimal(ar_lb, sample, NumberOptions.fixed(2u8)) == "1.234.567,89"
     assert format_decimal(he, sample, NumberOptions.fixed(2u8)) == "1,234,567.89"
@@ -198,25 +201,29 @@ test "CLDR v48 number symbols, percents, parsing, and compact scales for ar, he,
 
     // Exact parse_decimal roundtrips for Maghreb Arabic vs Mashriq/he/fa/ur.
     assert parse_decimal(ar_ma, "1.234.567,89")? == sample
+    assert parse_decimal(ar_mr, "1.234.567,89")? == sample
     assert parse_decimal(ar, "1,234,567.89")? == sample
     assert parse_decimal(he, "1,234,567.89")? == sample
     assert parse_decimal(fa, "1,234,567.89")? == sample
     assert parse_decimal(ur, "1,234,567.89")? == sample
 
-    // CLDR v48 percent signs (ar-SA uses U+066A Arabic percent sign).
+    // CLDR v48 percent signs (ar-SA and ar-SO use U+066A Arabic percent sign; no "-0.0٪").
     assert format_percent_i64(ar, 78i64) == "78%"
     assert format_percent_i64(ar_ma, 78i64) == "78%"
     assert format_percent_i64(ar_sa, 78i64) == "78٪"
+    assert format_percent_i64(ar_so, 78i64) == "78٪"
+    assert format_percent_decimal(ar_sa, decimal.Decimal.parse("-0.001")?, 1u8) == "0.0٪"
     assert format_percent_i64(he, 78i64) == "78%"
     assert format_percent_i64(fa, 78i64) == "78%"
     assert format_percent_i64(ur, 78i64) == "78%"
 
-    // Arabic compact scales (including Maghreb decimal comma).
+    // Arabic compact scales (including Maghreb decimal comma and signed values).
     assert format_compact(ar, 1_200i64) == "1.2\u{00A0}ألف"
     assert format_compact(ar, 1_200_000i64) == "1.2\u{00A0}مليون"
     assert format_compact(ar, 1_200_000_000i64) == "1.2\u{00A0}مليار"
     assert format_compact(ar, 1_200_000_000_000i64) == "1.2\u{00A0}ترليون"
     assert format_compact(ar_ma, 1_200i64) == "1,2\u{00A0}ألف"
+    assert format_compact(ar_ma, -1_200i64) == "-1,2\u{00A0}ألف"
 
     // Hebrew CLDR v48 short compact scales.
     assert format_compact(he, 1_200i64) == "1.2K"
@@ -230,12 +237,16 @@ test "CLDR v48 number symbols, percents, parsing, and compact scales for ar, he,
     assert format_compact(fa, 1_200_000_000i64) == "1.2\u{00A0}میلیارد"
     assert format_compact(fa, 1_200_000_000_000i64) == "1.2\u{00A0}تریلیون"
 
-    // Urdu CLDR v48 South Asian compact scales (hazar / lakh / crore / arab / kharab) + tier promotion.
+    // Urdu CLDR v48 South Asian compact scales (hazar / lakh / crore / arab / kharab) + tier promotions.
     assert format_compact(ur, 1_200i64) == "1.2\u{00A0}ہزار"
     assert format_compact(ur, 99_960i64) == "1\u{00A0}لاکھ"
     assert format_compact(ur, 1_200_000i64) == "12\u{00A0}لاکھ"
+    assert format_compact(ur, -1_200_000i64) == "-12\u{00A0}لاکھ"
+    assert format_compact(ur, 9_996_000i64) == "1\u{00A0}کروڑ"
     assert format_compact(ur, 10_000_000i64) == "1\u{00A0}کروڑ"
+    assert format_compact(ur, 999_600_000i64) == "1\u{00A0}ارب"
     assert format_compact(ur, 1_200_000_000i64) == "1.2\u{00A0}ارب"
+    assert format_compact(ur, 99_960_000_000i64) == "1\u{00A0}کھرب"
     assert format_compact(ur, 100_000_000_000i64) == "1\u{00A0}کھرب"
     assert format_compact(ur, 1_200_000_000_000i64) == "12\u{00A0}کھرب"
 }

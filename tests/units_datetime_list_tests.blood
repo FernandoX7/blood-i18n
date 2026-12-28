@@ -267,7 +267,8 @@ test "MonthForm distinguishes Standalone nominative headers from Format full-dat
         assert month_name_with(fi, month, false, .Format) == fi_fmt[idx]
     }
 
-    // Short standalone vs format distinctions (Russian & German per CLDR v48).
+    // Short standalone vs format distinctions (Russian, German, & Vietnamese per CLDR v48).
+    let vi = Locale.parse("vi-VN")?
     assert month_name(ru, 3u8, true) == "март"
     assert month_name_with(ru, 3u8, true, .Format) == "мар."
     assert month_name(ru, 5u8, true) == "май"
@@ -278,6 +279,13 @@ test "MonthForm distinguishes Standalone nominative headers from Format full-dat
     assert month_name_with(de, 1u8, true, .Format) == "Jan."
     assert month_name(de, 3u8, true) == "Mär"
     assert month_name_with(de, 3u8, true, .Format) == "März"
+    for m in 1u8..=12u8 {
+        let month = std.time.Month(m)
+        assert month_name(vi, month, false) == "Tháng $m"
+        assert month_name_with(vi, month, false, .Format) == "tháng $m"
+        assert month_name(vi, month, true) == "Tháng $m"
+        assert month_name_with(vi, month, true, .Format) == "thg $m"
+    }
 
     // Non-inflected locales stay identical across Standalone and Format.
     assert month_name(en, 1u8, false) == "January"
@@ -291,4 +299,6 @@ test "MonthForm distinguishes Standalone nominative headers from Format full-dat
     assert format_date(cs, jan15, .Long) == "15. ledna 2026"
     assert format_date(fi, jan15, .Long) == "15. tammikuuta 2026"
     assert format_date(de, jan15, .Medium) == "15. Jan. 2026"
+    assert format_date(vi, jan15, .Long) == "15 tháng 1 2026"
+    assert format_date(vi, jan15, .Medium) == "15 thg 1 2026"
 }

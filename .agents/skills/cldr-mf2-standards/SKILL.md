@@ -15,10 +15,10 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
 
 - **Numbers & Parsing (`number/number.blood`, `number/number_parse.blood`, `locale/locale_data.blood`):**
   - Build all formatting and parsing on exact `decimal.Decimal` and `std.i64.unsigned_abs` with zero float drift; verify Western `3,3` vs Indian `3,2` grouping and `MAX_NUMBER_PARSE_LEN`.
-  - Keep explicit CLDR v48 `number_symbols` and `compact_tiers` for Arabic (`ar`, Maghreb `,`/`.` in `ar-MA`/`DZ`/`TN`/`LY`/`LB`, `ar-SA` `٪`), Hebrew (`he`), Persian (`fa`), and Urdu (`ur` South Asian `ہزار`/`لاکھ`/`کروڑ`/`ارب`/`کھرب` scales).
+  - Keep explicit CLDR v48 `number_symbols` and `compact_tiers` for Arabic (`ar`, Maghreb `,`/`.` in `ar-MA`/`DZ`/`TN`/`LY`/`LB`/`MR`, `ar-SA`/`ar-SO` `٪`), Hebrew (`he`), Persian (`fa`), and Urdu (`ur` South Asian `ہزار`/`لاکھ`/`کروڑ`/`ارب`/`کھرب` scales).
 - **Currencies & Units (`number/currency.blood`, `units.blood`):** Preserve ISO 4217 0/2/3 minor-unit precision, `Standard` vs `Accounting` negative styles, SI/IEC byte tiers, and `\u{00A0}` non-breaking space glue.
 - **Dates, Relative Time, Lists & DisplayNames (`datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names*.blood`):**
-  - Keep proleptic Gregorian calendar math on `std.time`, distinguishing `MonthForm.Format` (used by `format_date`, e.g. Polish `"15 stycznia 2026"`, Russian `"15 января 2026"`, Finnish `"15. tammikuuta 2026"`) from `MonthForm.Standalone` (default of `month_name`, e.g. `"styczeń"`, `"январь"`, `"січень"`, `"leden"`, `"tammikuu"`, plus Russian/German short standalone forms).
+  - Keep proleptic Gregorian calendar math on `std.time`, distinguishing `MonthForm.Format` (used by `format_date`, e.g. Polish `"15 stycznia 2026"`, Russian `"15 января 2026"`, Finnish `"15. tammikuuta 2026"`) from `MonthForm.Standalone` (default of `month_name`, e.g. `"styczeń"`, `"январь"`, `"січень"`, `"leden"`, `"tammikuu"`, `"Tháng 1"`, plus Russian/German/Vietnamese short standalone forms).
   - Preserve CLDR-pluralized `RelativeStyle.Always` / `Auto`, CLDR `Conjunction`/`Disjunction`/`Unit` lists (including Hebrew conjunction hyphenation), and `Intl.DisplayNames` lookups.
 
 ## 3. Unicode MessageFormat 2.0 (LDML Part 9), Rich Markup & CatalogAudit
