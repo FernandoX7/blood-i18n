@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internasionalisasi Blood murni &amp; Unicode MessageFormat 2.0 untuk native dan WebAssembly</b><br>
-  <i>Tanpa FFI · Tanpa <code>unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · Jamak 10,53 ns</i>
+  <i>Tanpa FFI · Tanpa <code>std.Unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · Jamak 10,53 ns</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.25 Murni · Tanpa <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.25 Murni · Tanpa <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>wasm32-unknown-unknown</code> terverifikasi</sub></td>
     <td align="center" width="25%"><b>10,53 ns · 0 Alokasi</b><br><sub>Bentuk jamak CLDR v48 6-kategori</sub></td>
     <td align="center" width="25%"><b>15 Bahasa · MF2</b><br><sub>LDML Bagian 9 &amp; Decimal eksak</sub></td>
@@ -166,7 +166,7 @@ Diukur pada Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
 - **Rangkaian Verifikasi:**
 
 ```sh
-./scripts/gate.sh                      # Harness, kebersihan, check, lint --dead, test, --release --guard, contoh, wasm32 0-impor
+./scripts/gate.sh                      # Harness, arsitektur, uji sensor, check, lint --dead, test, --release --guard, contoh, wasm32 0-impor
 blood test --fuzz 10s --tag fuzz       # Fuzzing VM berbasis cakupan pada 8 target fuzz
 blood test --asan --skip-tag fuzz      # Rangkaian AddressSanitizer native
 blood bench --samples 5                # Tolok ukur mikro statistik (-O3)

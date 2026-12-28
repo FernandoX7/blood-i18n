@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internazionalizzazione in puro Blood e Unicode MessageFormat 2.0 per nativo e WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>unsafe</code> · <code>caps: []</code> · Decimal esatto a 96 bit · CLDR v48 · Plurali in 10,53 ns</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal esatto a 96 bit · CLDR v48 · Plurali in 10,53 ns</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puro Blood 0.0.25 · Zero <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puro Blood 0.0.25 · Zero <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 importazioni WASM</b><br><sub><code>wasm32-unknown-unknown</code> verificato</sub></td>
     <td align="center" width="25%"><b>10,53 ns · 0 allocazioni</b><br><sub>Plurali CLDR v48 a 6 forme</sub></td>
     <td align="center" width="25%"><b>15 lingue · MF2</b><br><sub>LDML Parte 9 e Decimal esatto</sub></td>
@@ -166,7 +166,7 @@ Misurato su Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-O3`):
 - **Suite di verifica:**
 
 ```sh
-./scripts/gate.sh                      # Harness, igiene, check, lint --dead, test, --release --guard, esempi, wasm32 a 0 importazioni
+./scripts/gate.sh                      # Harness, architettura, test dei sensori, check, lint --dead, test, --release --guard, esempi, wasm32 a 0 importazioni
 blood test --fuzz 10s --tag fuzz       # Fuzzing VM guidato dalla copertura su 8 target fuzz
 blood test --asan --skip-tag fuzz      # Suite AddressSanitizer nativa
 blood bench --samples 5                # Microbenchmark statistici (-O3)

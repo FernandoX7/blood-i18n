@@ -70,8 +70,9 @@ required_skills:
   - blood-ground-truth
   - release-docs-verification
 gate_commands:
-  - python3 scripts/check-harness.py
-  - python3 scripts/check-arch.py
+  - python3 -B scripts/check-harness.py
+  - python3 -B scripts/check-arch.py
+  - python3 -B scripts/test-sensors.py
   - ./scripts/gate.sh
   - ./scripts/verify-examples.sh
   - ./scripts/verify-wasm.sh
@@ -81,6 +82,7 @@ gate_commands:
 handoff_contract:
   - 'Enforce 100% file ownership across the 3 roles with zero overlaps, root `AGENTS.md <= 100` lines, nested `AGENTS.md <= 80` lines, zero vendor instruction files, zero retired claims (`docs/stale-claims.txt`), `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero local home paths, and zero private downstream repo links via `scripts/check-harness.py`.'
   - 'Enforce pure-Blood `caps: []`, zero FFI/`std.Unsafe`, core-to-message layering, `bench_*` `--entry` lockstep, `@tag("fuzz")` coverage, and `examples/` isolation via `scripts/check-arch.py`.'
+  - 'Maintain the permanent adversarial sensor regression suite (`scripts/test-sensors.py`), modular stdlib-only sensor helpers (`<= 400` lines target), pure-Python CI fallback parity, and zero `__pycache__`/`*.pyc` artifacts.'
   - 'Keep `package.blood` (`toolchain: "0.0.25"`, `version: "0.2.2"`, `caps: []`) synchronized with `examples/package.blood`, `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.25"`), and `i18n.VERSION`.'
   - 'Keep all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`), 5 runnable `examples/*.blood`, and `tests/bench_tests.blood` measurements 100% factual and mechanically verified.'
 ---

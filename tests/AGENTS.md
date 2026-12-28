@@ -14,6 +14,5 @@ Path-scoped rules for unit, property (`pkg/verify`), `@budget`, `@tag("fuzz")`, 
 3. **VM Fuzz Tagging (`@tag("fuzz")`):**
    - Every `test "..." (..., std.Tape)` target MUST carry `@tag("fuzz")` (enforced by `scripts/check-arch.py`).
    - Native guard (`blood test --release --guard --skip-tag fuzz`) and ASan (`blood test --asan --skip-tag fuzz`) skip fuzzers; run `blood test --fuzz 10s --tag fuzz` to exercise them.
-4. **Zero-Alloc & Line Budgets:**
+4. **Zero-Alloc Guards:**
    - Never relax `@budget(max_heap_allocs: 0)` guards or delete failing assertions.
-   - Keep every `tests/*.blood` file `<= 500` lines soft (`<= 650` hard) and free of `U+2014` em dashes.

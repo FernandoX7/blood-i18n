@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Yerel hedefler ve WebAssembly için saf Blood uluslararasılaştırma ve Unicode MessageFormat 2.0</b><br>
-  <i>FFI Yok · <code>unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 10,53 ns çoğullar</i>
+  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · 10,53 ns çoğullar</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.25 · <code>unsafe</code> Yok</sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.25 · <code>std.Unsafe</code> Yok</sub></td>
     <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub>Doğrulanmış <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10,53 ns · 0 Ayırma</b><br><sub>CLDR v48 6 biçimli çoğullar</sub></td>
     <td align="center" width="25%"><b>15 Dil · MF2</b><br><sub>LDML Bölüm 9 ve tam Decimal</sub></td>
@@ -166,7 +166,7 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.25`, 
 - **Doğrulama Paketi:**
 
 ```sh
-./scripts/gate.sh                      # Harness, hijyen, check, lint --dead, test, --release --guard, örnekler, 0 içe aktarmalı wasm32
+./scripts/gate.sh                      # Harness, mimari, sensör testleri, check, lint --dead, test, --release --guard, örnekler, 0 içe aktarmalı wasm32
 blood test --fuzz 10s --tag fuzz       # 8 fuzz hedefinde kapsam güdümlü VM fuzzing
 blood test --asan --skip-tag fuzz      # Yerel AddressSanitizer paketi
 blood bench --samples 5                # İstatistiksel mikro kıyaslamalar (-O3)

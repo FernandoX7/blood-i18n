@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 # Compiles and executes all 5 standalone Blood 0.0.25 examples in an isolated
 # temporary workspace so the root `i18n` library keeps `caps: []` with zero stdio.
@@ -14,7 +15,7 @@ grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package
 cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cp "$ROOT/examples"/*.blood "$TMP_DIR/examples/"
-python3 - "$ROOT/examples/package.blood" "$TMP_DIR/examples/package.blood" <<'PY'
+python3 -B - "$ROOT/examples/package.blood" "$TMP_DIR/examples/package.blood" <<'PY'
 import pathlib, sys
 
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")

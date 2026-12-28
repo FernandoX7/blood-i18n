@@ -1,16 +1,17 @@
 # `scripts/` Agent Map
 
-Path-scoped rules for deterministic verification sensors, release gates, and git hook integration.
+Path-scoped rules for deterministic verification sensors, sensor regression tests, release gates, and git hooks.
 
 ## Non-Discoverable Invariants
 
-1. **Sensor Split:**
-   - `scripts/check-harness.py`: AI harness, 3-role ownership, vendor-file ban, `AGENTS.md` line caps (`<= 100` root, `<= 80` nested), progressive skill schema, `docs/stale-claims.txt`, Markdown links/anchors, CI SHA pins, and 15-README parity.
-   - `scripts/check-arch.py`: Pure-Blood `caps: []` / zero-FFI / zero-`std.Unsafe`, core-to-message layering, `tests/bench_tests.blood` `--entry` lockstep, `@tag("fuzz")` enforcement, DoS bounds constants, `html.Url.parse` guard, and `examples/` isolation.
-2. **Single Gate & Hook Lockstep:**
-   - `scripts/gate.sh` is the canonical 8-stage verifier executed locally and in CI.
-   - `.githooks/pre-commit` MUST run both `check-harness.py` and `check-arch.py` and match `scripts/gate.sh` on every `blood lint --dead --entry ...` flag.
+1. **Modular Sensor Layout (stdlib-only, `<= 400` lines target per `.py` module):**
+   - Entrypoints: `check-harness.py`, `check-arch.py`, `test-sensors.py` (each sets `sys.dont_write_bytecode = True` before local imports).
+   - Shared helpers: `blood_lexer.py`, `yaml_frontmatter.py`, `yaml_subset.py`, `ci_audit.py`, `markdown_links.py`, and test modules `sensor_tests_{arch,harness,ci}.py`.
+2. **Zero-Bytecode Discipline:**
+   - Never leave `__pycache__/` or `*.pyc` artifacts; shell scripts MUST export `PYTHONDONTWRITEBYTECODE=1` and invoke `python3 -B`.
+3. **Single Gate & Hook Lockstep:**
+   - `scripts/gate.sh` runs `check-harness.py`, `check-arch.py`, and `test-sensors.py` in stage `[1/8]`, followed by `blood check`, `lint --dead`, tests, `--release --guard`, examples, and 0-import WASM.
+   - `.githooks/pre-commit` MUST run `check-harness.py` and `check-arch.py`, run `test-sensors.py` when `scripts/`, `.githooks/`, or `docs/stale-claims.txt` are staged, and match `scripts/gate.sh` on every `blood lint --dead --entry ...` flag.
    - Never place `.md` or non-shell files inside `.githooks/` because `gate.sh` and `pre-commit` run `bash -n .githooks/*`.
-3. **Portability & Size:**
-   - Use only stock `python3` stdlib and POSIX/bash tools; zero third-party Python deps.
-   - Keep every `.py`, `.sh`, and `.githooks/*` file `<= 500` lines soft (`<= 650` hard), passing `bash -n`, with zero `U+2014` em dashes or local home paths.
+4. **Fallback Parity:**
+   - `ci_audit.py` + `yaml_subset.py` MUST enforce CI write-permission, flow `jobs: { ... }`, anchor/alias, job-level `timeout-minutes`, SHA-pin, and `persist-credentials: false` rules even when neither `ruby` nor `PyYAML` is installed.

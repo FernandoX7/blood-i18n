@@ -1,10 +1,10 @@
 # `.agents` Harness Map
 
-100% agent-agnostic AI harness for `blood-i18n` (`Blood 0.0.25`, `caps: []`) following open AAIF `AGENTS.md` and `agentskills.io` progressive-disclosure conventions. Works natively with Antigravity (`agy`), Codex, Claude Code, OpenCode (Grok, DeepSeek, BYOK), Cursor, and Copilot without vendor-specific instruction files.
+Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for `blood-i18n` (`Blood 0.0.25`, `caps: []`).
 
 ## Specialist Roles (`.agents/roles/`)
 
-Every tracked and untracked file in the repo has exactly one owner (zero overlap, enforced by `scripts/check-harness.py`):
+Every file in the repo has exactly one owner (zero overlap, enforced by `scripts/check-harness.py`):
 
 - [`core-standards-engineer.md`](roles/core-standards-engineer.md): Pure-Blood BCP 47, negotiation, CLDR v48 plurals, exact numbers/currencies, units, dates, lists, `DisplayNames`, POSIX helpers, and their 7 test suites.
 - [`message-catalog-engineer.md`](roles/message-catalog-engineer.md): Unicode MF2, unified ICU1/MF2 dispatcher, rich `MessagePart` + XSS-safe `html.Html`, JSON `Catalog`, `CatalogAudit`, `Translator`, and both message/MF2 test suites.
@@ -20,6 +20,6 @@ Startup discovery reads only YAML frontmatter (`name` + `description <= 300` cha
 
 ## Deterministic Enforcement
 
-Prefer mechanical sensors over prose:
-- `python3 scripts/check-harness.py`: Enforces 3-role 100% ownership, zero vendor instruction files/dirs, root `AGENTS.md <= 100` lines, nested `AGENTS.md <= 80` lines, skill schema, `docs/stale-claims.txt`, links/anchors, CI SHA pins, and 15-README parity.
-- `python3 scripts/check-arch.py`: Enforces `caps: []`, zero FFI/`std.Unsafe`, core-to-message layering, benchmark `--entry` completeness, `@tag("fuzz")` coverage, and `examples/` isolation.
+- `python3 -B scripts/check-harness.py`: 3-role ownership, vendor ban, `AGENTS.md` line caps, skills, `docs/stale-claims.txt`, links, CI security, and 15-README parity.
+- `python3 -B scripts/check-arch.py`: `caps: []`, zero FFI/`std.Unsafe`, core layering, benchmark `--entry` lockstep, `@tag("fuzz")`, and `examples/` isolation.
+- `python3 -B scripts/test-sensors.py`: Permanent adversarial regression suite covering both sensors, YAML/CI pure-Python fallback, and `.githooks/pre-commit`.

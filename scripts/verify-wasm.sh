@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 # Compiles a standalone `wasm32-unknown-unknown` cdylib probe against `blood-i18n`
 # (`caps: []`, zero FFI in the library itself), mechanically verifies 0 host imports
@@ -113,7 +114,7 @@ OUT_WASM="$TMP_DIR/i18n_probe.wasm"
     -o "$OUT_WASM"
 )
 
-python3 - "$OUT_WASM" <<'PY'
+python3 -B - "$OUT_WASM" <<'PY'
 import pathlib, sys
 
 data = pathlib.Path(sys.argv[1]).read_bytes()

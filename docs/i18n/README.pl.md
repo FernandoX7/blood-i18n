@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internacjonalizacja w czystym Blood i Unicode MessageFormat 2.0 dla natywnych celów i WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>unsafe</code> · <code>caps: []</code> · Dokładny 96-bitowy Decimal · CLDR v48 · Liczba mnoga w 10,53 ns</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Dokładny 96-bitowy Decimal · CLDR v48 · Liczba mnoga w 10,53 ns</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Czysty Blood 0.0.25 · Zero <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Czysty Blood 0.0.25 · Zero <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 importów WASM</b><br><sub>Zweryfikowany cel <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10,53 ns · 0 alokacji</b><br><sub>6-formowa liczba mnoga CLDR v48</sub></td>
     <td align="center" width="25%"><b>15 języków · MF2</b><br><sub>LDML Część 9 i dokładny Decimal</sub></td>
@@ -166,7 +166,7 @@ Pomiary wykonane na Apple Silicon (`blood bench --samples 5`, Blood `0.0.25`, `-
 - **Zestaw weryfikacyjny:**
 
 ```sh
-./scripts/gate.sh                      # Kontrola spójności, higiena, check, lint --dead, test, --release --guard, przykłady, wasm32 bez importów
+./scripts/gate.sh                      # Harness, architektura, testy sensorów, check, lint --dead, test, --release --guard, przykłady, wasm32 bez importów
 blood test --fuzz 10s --tag fuzz       # Fuzzing VM sterowany pokryciem dla 8 celów fuzz
 blood test --asan --skip-tag fuzz      # Natywny zestaw testów AddressSanitizer
 blood bench --samples 5                # Statystyczne mikrobenchmarki (-O3)

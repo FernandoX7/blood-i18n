@@ -1,0 +1,249 @@
+"""Regression tests for ci_audit.py and yaml_subset.py (pure-Python fallback + Ruby/PyYAML AST)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from ci_audit import audit_workflow_ast, check_ci_and_sync  # noqa: E402
+from yaml_subset import parse_yaml_workflow_fallback  # noqa: E402
+
+GOOD_SHA = "11bd71901bbe5b1630ceea73d27597364c9af683"
+SHORT_SHA = "11bd71901bbe5b1630ceea73d27597364c9af68"
+
+
+def _audit_both_paths(wf_text: str, rel: str = ".github/workflows/ci.yml") -> tuple[list[str], list[str]]:
+    """Audits `wf_text` via BOTH pure-Python fallback and Ruby AST (if available)."""
+    py_errs: list[str] = []
+    audit_workflow_ast(rel, parse_yaml_workflow_fallback(wf_text), py_errs)
+
+    ast_errs: list[str] = []
+    ruby = shutil.which("ruby")
+    if ruby:
+        out = subprocess.check_output(
+            [
+                ruby,
+                "-ryaml",
+                "-rjson",
+                "-e",
+                "puts JSON.generate(YAML.safe_load(STDIN.read, aliases: true))",
+            ],
+            input=wf_text,
+            text=True,
+        )
+        audit_workflow_ast(rel, json.loads(out), ast_errs)
+    else:
+        ast_errs = list(py_errs)
+    return py_errs, ast_errs
+
+
+class CiWorkflowParityTests(unittest.TestCase):
+    def test_valid_block_flow_and_anchored_read_only_workflows(self) -> None:
+        valid_cases = [
+            (
+                "block_standard",
+                "permissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-latest\n"
+                "    timeout-minutes: 15\n    steps:\n"
+                f"      - uses: actions/checkout@{GOOD_SHA} # v4\n"
+                "        with:\n          persist-credentials: false\n"
+                "      - uses: ./local-action\n",
+            ),
+            (
+                "top_level_flow_jobs_single_line",
+                "permissions: { contents: read }\n"
+                f"jobs: {{ verify: {{ runs-on: ubuntu-latest, timeout-minutes: 10, steps: [{{ uses: actions/checkout@{GOOD_SHA}, with: {{ persist-credentials: false }} }}] }} }}\n",
+            ),
+            (
+                "top_level_flow_jobs_multiline",
+                "permissions: { contents: read }\n"
+                "jobs: {\n"
+                "  verify: {\n"
+                "    runs-on: ubuntu-latest,\n"
+                "    timeout-minutes: 12,\n"
+                "    steps: [\n"
+                f"      {{ uses: actions/checkout@{GOOD_SHA}, with: {{ persist-credentials: false }} }}\n"
+                "    ]\n"
+                "  }\n"
+                "}\n",
+            ),
+            (
+                "anchored_read_only_permissions",
+                "x-ro: &ro\n  contents: read\npermissions: *ro\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps: []\n",
+            ),
+        ]
+        for label, wf in valid_cases:
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertEqual(py_errs, [], f"{label} (pure-Python): {py_errs}")
+            self.assertEqual(ast_errs, [], f"{label} (Ruby AST): {ast_errs}")
+
+    def test_write_permissions_block_flow_anchored_aliased_and_merged(self) -> None:
+        base_job = "jobs:\n  v:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps: []\n"
+        cases = [
+            ("block_top_write", f"permissions:\n  contents: write\n{base_job}"),
+            ("scalar_write_all", f"permissions: write-all\n{base_job}"),
+            ("flow_top_write", f"permissions: {{ contents: write }}\n{base_job}"),
+            ("flow_multiline_write", f"permissions: {{\n  contents: read,\n  packages: write\n}}\n{base_job}"),
+            ("job_flow_write", "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 5\n    permissions: { issues: write }\n    steps: []\n"),
+            ("scalar_anchor_alias", f"x-w: &w write\npermissions:\n  contents: *w\n{base_job}"),
+            ("write_all_anchor_alias", f"x-wa: &wa write-all\npermissions: *wa\n{base_job}"),
+            ("block_map_anchor_alias", f"x-wp: &wp\n  contents: write\npermissions: *wp\n{base_job}"),
+            ("flow_map_anchor_job_alias", "x-wp: &wp { contents: write }\npermissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 5\n    permissions: *wp\n    steps: []\n"),
+            ("merge_key_block", f"x-wp: &wp\n  contents: write\npermissions:\n  <<: *wp\n  actions: read\n{base_job}"),
+            ("merge_key_in_flow_jobs", "x-wp: &wp { contents: write }\npermissions: { contents: read }\njobs: { v: { timeout-minutes: 5, permissions: { <<: *wp }, steps: [] } }\n"),
+        ]
+        for label, wf in cases:
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertTrue(any("must not grant write permissions" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("must not grant write permissions" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+    def test_timeout_minutes_job_vs_step_and_top_level_flow_jobs(self) -> None:
+        cases = [
+            (
+                "block_only_step_timeout",
+                "permissions:\n  contents: read\njobs:\n  v:\n    runs-on: ubuntu-latest\n"
+                "    steps:\n      - run: echo hi\n        timeout-minutes: 10\n",
+            ),
+            (
+                "block_zero_timeout",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 0\n    steps: []\n",
+            ),
+            (
+                "block_bool_timeout",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: true\n    steps: []\n",
+            ),
+            (
+                "top_level_flow_jobs_only_step_timeout",
+                "permissions: { contents: read }\n"
+                "jobs: { v: { runs-on: ubuntu-latest, steps: [{ run: echo hi, timeout-minutes: 10 }] } }\n",
+            ),
+            (
+                "top_level_flow_jobs_multiline_missing_timeout",
+                "permissions: { contents: read }\n"
+                "jobs: {\n  v: {\n    runs-on: ubuntu-latest,\n    steps: []\n  }\n}\n",
+            ),
+        ]
+        for label, wf in cases:
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertTrue(any("timeout-minutes" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("timeout-minutes" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+    def test_per_step_checkout_persist_credentials_sha_and_contents_read(self) -> None:
+        bad_checkouts = [
+            (
+                "second_checkout_missing_persist",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f"      - uses: actions/checkout@{GOOD_SHA}\n        with:\n          persist-credentials: false\n"
+                f"      - uses: actions/checkout@{GOOD_SHA}\n",
+            ),
+            (
+                "commented_out_persist",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f"      - uses: actions/checkout@{GOOD_SHA}\n        with:\n          # persist-credentials: false\n          fetch-depth: 1\n",
+            ),
+            (
+                "flow_jobs_missing_persist",
+                "permissions: { contents: read }\n"
+                f"jobs: {{ v: {{ timeout-minutes: 10, steps: [{{ uses: actions/checkout@{GOOD_SHA} }}] }} }}\n",
+            ),
+            (
+                "quoted_false_string",
+                "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
+                f'      - uses: actions/checkout@{GOOD_SHA}\n        with:\n          persist-credentials: "false"\n',
+            ),
+        ]
+        for label, wf in bad_checkouts:
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertTrue(any("persist-credentials: false" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("persist-credentials: false" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+        for label, bad_ref in (("floating_tag", "actions/checkout@v4"), ("short_sha", f"actions/checkout@{SHORT_SHA}")):
+            wf = (
+                "permissions: { contents: read }\n"
+                f"jobs: {{ v: {{ timeout-minutes: 10, steps: [{{ uses: {bad_ref}, with: {{ persist-credentials: false }} }}] }} }}\n"
+            )
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertTrue(any("40-char commit SHA" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("40-char commit SHA" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+        for label, perms in (("missing_perms", ""), ("read_all_scalar", "permissions: read-all\n"), ("issues_only", "permissions:\n  issues: read\n")):
+            wf = f"{perms}jobs:\n  v:\n    timeout-minutes: 10\n    steps: []\n"
+            py_errs, ast_errs = _audit_both_paths(wf)
+            self.assertTrue(any("contents: read" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("contents: read" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+    def test_check_harness_subprocess_with_ruby_hidden_from_path(self) -> None:
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(git_bin)
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            no_ruby_bin = tmp / "bin"
+            no_ruby_bin.mkdir()
+            (no_ruby_bin / "git").symlink_to(git_bin)
+            (no_ruby_bin / "python3").symlink_to(sys.executable)
+            env = {
+                "PATH": str(no_ruby_bin),
+                "HOME": os.environ.get("HOME", str(tmp)),
+                "PYTHONDONTWRITEBYTECODE": "1",
+            }
+            # 1) Real repo passes cleanly with ruby hidden from PATH
+            res_ok = subprocess.run(
+                [sys.executable, "-B", str(SCRIPT_DIR / "check-harness.py")],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_ok.returncode, 0, res_ok.stderr + res_ok.stdout)
+
+            # 2) Pure-Python fallback rejects aliased write + top-level flow jobs missing timeout
+            wf_root = tmp / "wf_repo"
+            (wf_root / ".github" / "workflows").mkdir(parents=True)
+            (wf_root / "package.blood").write_text('Package { toolchain: "0.0.25" }\n', encoding="utf-8")
+            (wf_root / ".github" / "workflows" / "ci.yml").write_text(
+                'env:\n  BLOOD_VERSION: "0.0.25"\n'
+                "x-wp: &wp { contents: write }\n"
+                "permissions: { contents: read }\n"
+                "jobs: { verify: { runs-on: ubuntu-latest, permissions: *wp, steps: [{ run: 'sha256sum -c - && ./scripts/gate.sh' }] } }\n",
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            check_ci_and_sync(errs, wf_root)
+            self.assertTrue(any("must not grant write permissions" in e for e in errs), errs)
+            self.assertTrue(any("timeout-minutes" in e for e in errs), errs)
+
+            # 3) End-to-end check-harness.py CLI with BOTH ruby and PyYAML blocked fails on fallback
+            res_fail = subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    "-c",
+                    "import pathlib, sys; sys.modules['yaml'] = None; sys.path.insert(0, sys.argv[1]); "
+                    "import importlib.util; s = importlib.util.spec_from_file_location('h', sys.argv[2]); "
+                    "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
+                    "raise SystemExit(m.main(pathlib.Path(sys.argv[3])))",
+                    str(SCRIPT_DIR),
+                    str(SCRIPT_DIR / "check-harness.py"),
+                    str(wf_root),
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_fail.returncode, 1)
+            self.assertIn("skipped external YAML syntax pass", res_fail.stdout)
+            self.assertIn("must not grant write permissions", res_fail.stderr)
+            self.assertIn("timeout-minutes", res_fail.stderr)

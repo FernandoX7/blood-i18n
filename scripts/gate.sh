@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "==> [1/8] Harness drift, arch boundaries, ownership, hygiene & shell syntax"
-python3 scripts/check-harness.py
-python3 scripts/check-arch.py
+echo "==> [1/8] Harness drift, arch boundaries, sensor tests, ownership, hygiene & shell syntax"
+python3 -B scripts/check-harness.py
+python3 -B scripts/check-arch.py
+python3 -B scripts/test-sensors.py
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f"
 done
@@ -34,7 +36,7 @@ echo "==> [5/8] blood test --release --guard"
 blood test --release --guard --skip-tag fuzz
 
 echo "==> [6/8] Verify zero FFI / caps: [] manifest contract"
-python3 - <<'PY'
+python3 -B - <<'PY'
 import pathlib, re, sys
 raw = pathlib.Path("package.blood").read_text(encoding="utf-8")
 manifest = "\n".join(re.sub(r"//.*$", "", l) for l in raw.splitlines())

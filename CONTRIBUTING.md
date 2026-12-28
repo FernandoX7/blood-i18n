@@ -34,11 +34,11 @@ See [AGENTS.md](AGENTS.md) and [.agents/skills/blood-ground-truth/SKILL.md](.age
 2. **Overflow & DoS Bounds:** All untrusted parsers must enforce explicit length/depth/item limits (`MAX_*` constants in `i18n.blood`) and overflow-safe bounds checks (`a > limit || b > limit - a`).
 3. **File-Size Modularity:** Keep `.blood`, `.py`, and `.sh` files at `<= 500` lines soft target (`<= 650` lines hard limit).
 4. **Hygiene:** Never include em dashes (`U+2014`) or local user home directory paths in code, scripts, or docs.
-5. **15-Language Documentation Parity:** If you update `README.md` features, badges, or benchmarks, keep all 14 translated READMEs under `docs/i18n/` synchronized and passing `python3 scripts/check-harness.py` and `python3 scripts/check-arch.py`.
+5. **15-Language Documentation Parity:** If you update `README.md` features, badges, or benchmarks, keep all 14 translated READMEs under `docs/i18n/` synchronized and passing `python3 scripts/check-harness.py`, `python3 scripts/check-arch.py`, and `python3 scripts/test-sensors.py`.
 
 ## Verification Gates
 
-Run the full gate before opening a pull request:
+Run the full 8-stage gate (harness, architecture, sensor regression tests, `blood check`, `blood lint --dead`, tests, `--release --guard`, examples, and 0-import WASM) before opening a pull request:
 
 ```sh
 ./scripts/gate.sh

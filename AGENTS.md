@@ -2,8 +2,6 @@
 
 Pure-Blood (`0.0.25`) i18n/l10n library (`Package { name: "i18n", version: "0.2.2", caps: [] }`) targeting native macOS/Linux, Blood VM, and 0-import `wasm32-unknown-unknown`.
 
-**Agent-Agnostic Harness:** Follows open AAIF `AGENTS.md` + progressive `.agents/skills/` standards natively supported across Antigravity (`agy`), Codex, Claude Code, OpenCode (Grok, DeepSeek, BYOK), Cursor, and Copilot.
-
 **Live-Blood Ground Truth:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version`, `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code.
 
 ## Boundaries
@@ -11,15 +9,16 @@ Pure-Blood (`0.0.25`) i18n/l10n library (`Package { name: "i18n", version: "0.2.
 | Scope | ALWAYS (Autonomous) | ASK FIRST (Confirm) | NEVER (Hard Stop) |
 |---|---|---|---|
 | **Code & Caps** | Keep `caps: []`, zero FFI, zero `std.Unsafe`; use `a > limit \|\| b > limit - a` and `std.i64.unsigned_abs`. | Add/bump deps, `toolchain`, or `version`; break exported `i18n.*` APIs. | Add host capabilities (`.Stdio`, `.Fs`, `.Net`, `.Clock`, `std.sys.Env`, etc.), `ffi:`, `extern service`, `std.Unsafe`, or `std.perf.Bencher` to root `*.blood`. |
-| **Roles & Harness** | Stay within one role in `.agents/roles/`; update nested `AGENTS.md` or `docs/stale-claims.txt` when invariants change. | Change 3-role ownership boundaries or relax harness/arch gates. | Add tool-specific agent instruction files or vendor dot-directories; bloat root `AGENTS.md` past 100 lines. |
-| **Tests & Gates** | Run `./scripts/gate.sh`; keep `@tag("fuzz")` on VM tape fuzzers and `@budget(max_heap_allocs: 0)` guards intact. | Change CI SHA pins, workflow permissions, or release tags. | Skip, delete, or weaken existing tests/budgets; commit `U+2014` em dashes, local home paths, or private repo links. |
+| **Roles & Harness** | Stay within one role in `.agents/roles/`; update nested `AGENTS.md` or `docs/stale-claims.txt` when invariants change. | Change 3-role ownership boundaries or relax harness/arch gates. | Add vendor-specific agent files/dirs; bloat root `AGENTS.md` past 100 lines. |
+| **Tests & Gates** | Run `./scripts/gate.sh`; keep `@tag("fuzz")` on VM tape fuzzers and `@budget(max_heap_allocs: 0)` guards intact. | Change CI SHA pins, workflow permissions, or release tags. | Skip, delete, or weaken existing tests/budgets; commit private repo links. |
 
 ## Exact Verification Commands
 
 ```sh
-./scripts/gate.sh                      # Full 8-stage gate (harness, arch, check, lint --dead, test, guard, examples, 0-import wasm32)
-python3 scripts/check-harness.py       # AI harness, vendor-file ban, AGENTS.md caps, stale claims, links & 15-README parity
-python3 scripts/check-arch.py          # Pure-Blood caps: [], layering, bench --entry sync, @tag("fuzz") & examples isolation
+./scripts/gate.sh                      # Full 8-stage gate (harness, arch, sensor tests, check, lint --dead, test, guard, examples, 0-import wasm32)
+python3 -B scripts/check-harness.py    # AI harness, vendor ban, AGENTS.md caps, stale claims, links, CI & 15-README parity
+python3 -B scripts/check-arch.py       # Pure-Blood caps: [], layering, bench --entry sync, @tag("fuzz") & examples isolation
+python3 -B scripts/test-sensors.py     # Permanent adversarial regression suite for sensors, YAML/CI fallback & pre-commit hook
 blood test --fuzz 10s --tag fuzz       # Coverage-guided VM fuzzing across all 8 fuzz targets
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer suite
 blood bench --samples 5                # Statistical microbenchmarks (-O3)
@@ -29,7 +28,7 @@ One-time local hook setup: `git config core.hooksPath .githooks`
 
 ## Scoped Subtree Maps (`AGENTS.md`)
 
-Read the nearest subtree `AGENTS.md` when working inside these high-risk directories:
+Read the nearest subtree `AGENTS.md` when working inside these directories:
 
 | Path | Non-Discoverable Scope |
 |---|---|
@@ -37,7 +36,7 @@ Read the nearest subtree `AGENTS.md` when working inside these high-risk directo
 | [tests/AGENTS.md](tests/AGENTS.md) | Test ownership split, `@tag("fuzz")` discipline, `bench_*` `--entry` lockstep, and `@budget` guards. |
 | [examples/AGENTS.md](examples/AGENTS.md) | Isolated `caps: [.Stdio]` package contract and `scripts/verify-examples.sh` stdout assertions. |
 | [docs/AGENTS.md](docs/AGENTS.md) | 15-language README parity rules, factual benchmark sourcing, and `docs/stale-claims.txt`. |
-| [scripts/AGENTS.md](scripts/AGENTS.md) | Deterministic sensors (`check-harness.py`, `check-arch.py`), `gate.sh`/`pre-commit` lockstep, shell rules. |
+| [scripts/AGENTS.md](scripts/AGENTS.md) | Modular deterministic sensors, `test-sensors.py`, zero-bytecode hygiene, and `gate.sh`/`pre-commit` lockstep. |
 | [.github/AGENTS.md](.github/AGENTS.md) | CI toolchain/SHA256 pin sync, 40-char Action SHA pinning, and least-privilege workflow rules. |
 
 ## Progressive Skills (`.agents/skills/`)

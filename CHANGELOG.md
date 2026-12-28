@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- `scripts/test-sensors.py` (`sensor_tests_arch.py`, `sensor_tests_harness.py`, `sensor_tests_ci.py`) permanent stdlib-only adversarial regression suite wired into `scripts/gate.sh` (and CI) plus `.githooks/pre-commit`, covering Blood `0.0.25` lexing/purity, layering, fuzz/benchmark checks, staged `.blood` deletion hooks, YAML 1.2 frontmatter differential parity against `ruby -ryaml`, vendor bans, stale claims, Markdown root-escape/badge links, and pure-Python vs AST CI workflow parity (including `ruby` hidden from `PATH`).
 - `scripts/check-arch.py` deterministic architecture sensor enforcing pure-Blood `caps: []`, zero FFI/`std.Unsafe`, core-to-message layering, `tests/bench_tests.blood` `--entry` lockstep, `@tag("fuzz")` tagging on VM tape fuzzers, DoS bounds constants, `html.Url.parse` validation, and `examples/` isolation.
 - `docs/stale-claims.txt` retired-claim registry blocking regressions to vendor instruction files, deprecated CLIs, monolithic skills, and superseded pre-`0.0.25` Blood toolchain versions.
 
 ### Changed
+- Modularized `scripts/check-harness.py` and `scripts/check-arch.py` into readable stdlib-only helper modules (`blood_lexer.py`, `yaml_frontmatter.py`, `yaml_subset.py`, `ci_audit.py`, `markdown_links.py`) all comfortably under 400 lines, tightened the pure-Python CI workflow fallback for top-level flow `jobs: { ... }` and YAML anchor/alias/merge permission checks, and enforced zero Python bytecode artifacts (`sys.dont_write_bytecode = True`, `PYTHONDONTWRITEBYTECODE=1`, `python3 -B`, and `.gitignore`).
+- Aligned remaining `unsafe` documentation references with live Blood `0.0.25` `std.Unsafe` across `README.md`, all 14 localized `docs/i18n/README.<lang>.md` files, `SECURITY.md` (including `MAX_VARIANT_COUNT`), `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE/feature_request.yml`.
 - Migrated the AI harness to a 100% agent-agnostic structure: replaced vendor-specific `CLAUDE.md` and `GEMINI.md` with an ultra-lean root `AGENTS.md` (`<= 100` lines), 6 path-scoped nested `AGENTS.md` files (`.agents/`, `tests/`, `examples/`, `docs/`, `scripts/`, `.github/`), and 3 progressive `.agents/skills/` (`blood-ground-truth`, `cldr-mf2-standards`, `release-docs-verification`).
-- Upgraded `scripts/check-harness.py`, `scripts/gate.sh`, `.githooks/pre-commit`, and `.agents/roles/` to mechanically enforce agent-agnostic paths, `AGENTS.md` line caps, YAML frontmatter (including multi-line block scalars), retired claims, and hardened CI workflow checks (job-level `timeout-minutes` scoping and block/flow write-permission bans).
+- Upgraded `scripts/check-harness.py`, `scripts/gate.sh`, `.githooks/pre-commit`, and `.agents/roles/` to mechanically enforce agent-agnostic paths, `AGENTS.md` line caps, YAML frontmatter (including multi-line block scalars), retired claims, and hardened CI workflow checks (job-level `timeout-minutes` scoping and block/flow/anchored write-permission bans).
 
 ## [0.2.2] - 2026-12-27
 

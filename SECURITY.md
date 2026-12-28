@@ -9,7 +9,7 @@ Please report security issues privately rather than opening a public GitHub issu
 
 ## Security & Robustness Invariants
 
-`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, translation templates, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `unsafe`).
+`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, translation templates, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`).
 
 ### Bounded Resource Limits (DoS Protection)
 
@@ -18,6 +18,7 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 | Constant | Default Limit | Protects |
 |---|---|---|
 | `MAX_LOCALE_TAG_LEN` | `128` bytes | `Locale.parse`, `parse_posix_locale` |
+| `MAX_VARIANT_COUNT` | `8` subtags | `Locale.parse` variant subtags |
 | `MAX_ACCEPT_LANGUAGE_LEN` | `4,096` bytes | `parse_accept_language` |
 | `MAX_ACCEPT_LANGUAGE_ITEMS` | `64` items | `parse_accept_language` |
 | `MAX_NUMBER_PARSE_LEN` | `128` bytes | `parse_decimal` |

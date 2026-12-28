@@ -60,7 +60,7 @@ jobs:
           blood pkg fetch --frozen
           git diff --exit-code package.lock
 
-      - name: Run verification gate (harness, hygiene, check, lint --dead, test, guard, examples, 0-import wasm32)
+      - name: Run verification gate (harness, arch, sensor tests, check, lint --dead, test, guard, examples, 0-import wasm32)
         run: ./scripts/gate.sh
 
       - name: Run coverage-guided VM fuzzing

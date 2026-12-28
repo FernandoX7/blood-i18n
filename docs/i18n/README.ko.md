@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>네이티브 및 WebAssembly를 위한 순수 Blood 국제화 및 Unicode MessageFormat 2.0</b><br>
-  <i>FFI 없음 · <code>unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · 10.53 ns 복수형</i>
+  <i>FFI 없음 · <code>std.Unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · 10.53 ns 복수형</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.25 · <code>unsafe</code> 없음</sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.25 · <code>std.Unsafe</code> 없음</sub></td>
     <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub>검증된 <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10.53 ns · 할당 0회</b><br><sub>CLDR v48 6형태 복수형</sub></td>
     <td align="center" width="25%"><b>15개 로캘 · MF2</b><br><sub>LDML Part 9 및 정확한 Decimal</sub></td>
@@ -166,7 +166,7 @@ Apple Silicon에서 측정됨 (`blood bench --samples 5`, Blood `0.0.25`, `-O3`)
 - **검증 스위트:**
 
 ```sh
-./scripts/gate.sh                      # 하네스, 위생 검사, check, lint --dead, test, --release --guard, 예제, 0-임포트 wasm32
+./scripts/gate.sh                      # 하네스, 아키텍처, 센서 테스트, check, lint --dead, test, --release --guard, 예제, 0-임포트 wasm32
 blood test --fuzz 10s --tag fuzz       # 8개 퍼징 대상에 대한 커버리지 기반 VM 퍼징
 blood test --asan --skip-tag fuzz      # 네이티브 AddressSanitizer 스위트
 blood bench --samples 5                # 통계적 마이크로벤치마크 (-O3)

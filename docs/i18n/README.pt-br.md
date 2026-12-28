@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internacionalização e Unicode MessageFormat 2.0 em Blood puro para nativo e WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>unsafe</code> · <code>caps: []</code> · Decimal exato de 96 bits · CLDR v48 · Plurais em 10,53 ns</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal exato de 96 bits · CLDR v48 · Plurais em 10,53 ns</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.25 puro · Zero <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.25 puro · Zero <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 imports WASM</b><br><sub>Verificado em <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10,53 ns · 0 alocações</b><br><sub>Plurais CLDR v48 com 6 formas</sub></td>
     <td align="center" width="25%"><b>15 idiomas · MF2</b><br><sub>LDML Parte 9 e Decimal exato</sub></td>
@@ -166,7 +166,7 @@ O [**Tiny Blood**](https://tinyblood.com/) executa o `blood-i18n` em produção 
 - **Suíte de verificação:**
 
 ```sh
-./scripts/gate.sh                      # Harness, higiene, check, lint --dead, test, --release --guard, exemplos, wasm32 com 0 imports
+./scripts/gate.sh                      # Harness, arquitetura, testes de sensores, check, lint --dead, test, --release --guard, exemplos, wasm32 com 0 imports
 blood test --fuzz 10s --tag fuzz       # Fuzzing em VM guiado por cobertura em 8 alvos
 blood test --asan --skip-tag fuzz      # Suíte nativa com AddressSanitizer
 blood bench --samples 5                # Microbenchmarks estatísticos (-O3)

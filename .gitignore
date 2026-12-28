@@ -1,6 +1,8 @@
 # Build outputs & caches
 dist/
 .blood/
+__pycache__/
+*.pyc
 *.wasm
 *.profraw
 *.profdata

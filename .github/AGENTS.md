@@ -11,5 +11,4 @@ Path-scoped rules for GitHub Actions CI workflows and issue/PR templates.
    - Pin EVERY `uses:` action to a full 40-hex commit SHA (never floating `@v4` tags).
    - Keep top-level `permissions: contents: read`, `persist-credentials: false` on `actions/checkout`, and explicit `timeout-minutes` on every job.
 3. **Delegate to `./scripts/gate.sh`:**
-   - CI MUST run `./scripts/gate.sh` rather than duplicating ad-hoc check/lint/test commands, followed by `blood test --fuzz 10s --tag fuzz` and `blood bench --samples 3`.
-   - Keep all YAML valid (`scripts/check-harness.py` checks with Ruby/PyYAML) and free of `U+2014` em dashes.
+   - CI MUST run `./scripts/gate.sh` (which runs harness, arch, and `scripts/test-sensors.py` alongside Blood verification) rather than duplicating ad-hoc commands, followed by `blood test --fuzz 10s --tag fuzz` and `blood bench --samples 3`.

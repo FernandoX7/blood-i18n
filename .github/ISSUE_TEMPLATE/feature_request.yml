@@ -22,7 +22,7 @@ body:
     attributes:
       label: Compatibility checks
       options:
-        - label: 'Compatible with `caps: []` (zero FFI, zero host capabilities, zero `unsafe`)'
+        - label: 'Compatible with `caps: []` (zero FFI, zero host capabilities, zero `std.Unsafe`)'
           required: false
         - label: 'Compatible with 0-import `wasm32-unknown-unknown`'
           required: false

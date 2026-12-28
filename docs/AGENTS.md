@@ -13,4 +13,3 @@ Path-scoped rules for the 14 localized READMEs (`docs/i18n/README.<lang>.md`) an
 3. **Retired Claims (`docs/stale-claims.txt`):**
    - `scripts/check-harness.py` scans all active docs, harness files, workflows, hooks, and shell scripts against `docs/stale-claims.txt` (excluding `CHANGELOG.md` history).
    - Add retired filenames, deprecated CLIs, superseded skill names, or old toolchain pins here whenever architecture changes so agents never regress to stale prose.
-   - Keep all files free of `U+2014` em dashes and local home paths.

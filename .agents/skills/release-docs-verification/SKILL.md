@@ -9,7 +9,7 @@ description: "Run and maintain the 8-stage release gate, 0-import wasm32-unknown
 
 Every PR and release change must pass `./scripts/gate.sh`:
 
-1. `python3 scripts/check-harness.py` + `python3 scripts/check-arch.py` + `bash -n scripts/*.sh .githooks/*`
+1. `python3 -B scripts/check-harness.py` + `python3 -B scripts/check-arch.py` + `python3 -B scripts/test-sensors.py` + `bash -n scripts/*.sh .githooks/*`
 2. `blood check`
 3. `blood lint --dead` (with every `tests/bench_tests.blood` `fn bench_*` registered via `--entry i18n.<fn>`)
 4. `blood test` (dev + VM fuzz seeds)

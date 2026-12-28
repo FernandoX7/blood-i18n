@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>面向原生平台与 WebAssembly 的纯 Blood 国际化与 Unicode MessageFormat 2.0 库</b><br>
-  <i>零 FFI · 零 <code>unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · 10.53 ns 复数计算</i>
+  <i>零 FFI · 零 <code>std.Unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · 10.53 ns 复数计算</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>纯 Blood 0.0.25 · 零 <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>纯 Blood 0.0.25 · 零 <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM 导入</b><br><sub>已验证 <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10.53 ns · 0 次分配</b><br><sub>CLDR v48 六形式复数规则</sub></td>
     <td align="center" width="25%"><b>15 种语言 · MF2</b><br><sub>LDML 第 9 部分与精确 Decimal</sub></td>
@@ -166,7 +166,7 @@ let rtl = tr.is_rtl()                                          // de-DE 为 fals
 - **验证套件：**
 
 ```sh
-./scripts/gate.sh                      # 规则检查、卫生检查、check、lint --dead、test、--release --guard、示例、0 导入 wasm32
+./scripts/gate.sh                      # 规则检查、架构、传感器测试、check、lint --dead、test、--release --guard、示例、0 导入 wasm32
 blood test --fuzz 10s --tag fuzz       # 针对 8 个模糊测试目标的覆盖率引导 VM 模糊测试
 blood test --asan --skip-tag fuzz      # 原生 AddressSanitizer 测试套件
 blood bench --samples 5                # 统计微基准测试 (-O3)

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>ネイティブおよび WebAssembly 向けの純 Blood 国際化・Unicode MessageFormat 2.0 ライブラリ</b><br>
-  <i>FFI ゼロ · <code>unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · 10.53 ns 複数形判定</i>
+  <i>FFI ゼロ · <code>std.Unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · 10.53 ns 複数形判定</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.25 · <code>unsafe</code> ゼロ</sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.25 · <code>std.Unsafe</code> ゼロ</sub></td>
     <td align="center" width="25%"><b>WASM インポート 0</b><br><sub><code>wasm32-unknown-unknown</code> で検証済み</sub></td>
     <td align="center" width="25%"><b>10.53 ns · 割り当て 0</b><br><sub>CLDR v48 の 6 形態複数形</sub></td>
     <td align="center" width="25%"><b>15 言語 · MF2</b><br><sub>LDML Part 9 と厳密 Decimal</sub></td>
@@ -166,7 +166,7 @@ Apple Silicon 上での計測値（`blood bench --samples 5`、Blood `0.0.25`、
 - **検証スイート:**
 
 ```sh
-./scripts/gate.sh                      # ハーネス、健全性、check、lint --dead、test、--release --guard、サンプル、0-import wasm32
+./scripts/gate.sh                      # ハーネス、アーキテクチャ、センサーテスト、check、lint --dead、test、--release --guard、サンプル、0-import wasm32
 blood test --fuzz 10s --tag fuzz       # 8 つのファズターゲットに対するカバレッジ誘導型 VM ファジング
 blood test --asan --skip-tag fuzz      # ネイティブ AddressSanitizer スイート
 blood bench --samples 5                # 統計的マイクロベンチマーク (-O3)

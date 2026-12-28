@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Интернационализация на чистом Blood и Unicode MessageFormat 2.0 для нативных целей и WebAssembly</b><br>
-  <i>Без FFI · Без <code>unsafe</code> · <code>caps: []</code> · Точный 96-битный Decimal · CLDR v48 · Множественное число за 10,53 нс</i>
+  <i>Без FFI · Без <code>std.Unsafe</code> · <code>caps: []</code> · Точный 96-битный Decimal · CLDR v48 · Множественное число за 10,53 нс</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Чистый Blood 0.0.25 · Без <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Чистый Blood 0.0.25 · Без <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 импортов WASM</b><br><sub>Проверено для <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10,53 нс · 0 аллокаций</b><br><sub>6-формные правила CLDR v48</sub></td>
     <td align="center" width="25%"><b>15 локалей · MF2</b><br><sub>LDML Часть 9 и точный Decimal</sub></td>
@@ -166,7 +166,7 @@ let rtl = tr.is_rtl()                                          // false для d
 - **Набор проверок:**
 
 ```sh
-./scripts/gate.sh                      # Проверки harness, гигиена, check, lint --dead, test, --release --guard, примеры, wasm32 с 0 импортов
+./scripts/gate.sh                      # Проверки harness, архитектура, тесты сенсоров, check, lint --dead, test, --release --guard, примеры, wasm32 с 0 импортов
 blood test --fuzz 10s --tag fuzz       # Фаззинг в VM с управлением по покрытию по 8 целям
 blood test --asan --skip-tag fuzz      # Нативный набор тестов AddressSanitizer
 blood bench --samples 5                # Статистические микробенчмарки (-O3)

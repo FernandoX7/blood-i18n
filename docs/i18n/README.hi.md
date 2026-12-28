@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>नेटिव और WebAssembly के लिए शुद्ध Blood अंतर्राष्ट्रीयकरण और Unicode MessageFormat 2.0</b><br>
-  <i>शून्य FFI · शून्य <code>unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · 10.53 ns बहुवचन</i>
+  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · 10.53 ns बहुवचन</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.25 · शून्य <code>unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.25 · शून्य <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub>सत्यापित <code>wasm32-unknown-unknown</code></sub></td>
     <td align="center" width="25%"><b>10.53 ns · 0 आवंटन</b><br><sub>CLDR v48 के 6-रूप बहुवचन</sub></td>
     <td align="center" width="25%"><b>15 भाषाएं · MF2</b><br><sub>LDML भाग 9 और सटीक Decimal</sub></td>
@@ -166,7 +166,7 @@ Apple Silicon पर मापा गया (`blood bench --samples 5`, Blood `0
 - **सत्यापन सुइट:**
 
 ```sh
-./scripts/gate.sh                      # हार्नेस, स्वच्छता, check, lint --dead, test, --release --guard, उदाहरण, 0-इम्पोर्ट wasm32
+./scripts/gate.sh                      # हार्नेस, आर्किटेक्चर, सेंसर परीक्षण, check, lint --dead, test, --release --guard, उदाहरण, 0-इम्पोर्ट wasm32
 blood test --fuzz 10s --tag fuzz       # 8 फ़ज़ लक्ष्यों पर कवरेज-निर्देशित VM फ़ज़िंग
 blood test --asan --skip-tag fuzz      # नेटिव AddressSanitizer सुइट
 blood bench --samples 5                # सांख्यिकीय माइक्रोबेंचमार्क (-O3)
