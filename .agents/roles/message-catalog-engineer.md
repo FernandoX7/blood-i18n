@@ -7,6 +7,7 @@ owns:
   - catalog/
   - tests/message_catalog_tests.blood
   - tests/mf2_translator_tests.blood
+  - tests/compiled_catalog_tests.blood
 reads:
   - package.blood
   - package.lock

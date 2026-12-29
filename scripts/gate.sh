@@ -27,7 +27,11 @@ blood lint --dead \
   --entry i18n.bench_plural_arabic_slovenian \
   --entry i18n.bench_parse_decimal_de \
   --entry i18n.bench_mf2_match_markup \
-  --entry i18n.bench_catalog_from_json
+  --entry i18n.bench_catalog_from_json \
+  --entry i18n.bench_compiled_message_plural_html \
+  --entry i18n.bench_compiled_mf2_match_markup \
+  --entry i18n.bench_compiled_catalog_format_into \
+  --entry i18n.bench_translator_from_compiled
 python3 -B - <<'PY'
 import json, subprocess, sys
 

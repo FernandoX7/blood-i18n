@@ -1,6 +1,7 @@
 /// Unicode CLDR v48 cardinal and ordinal plural rules across all 6 categories
 /// (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) for 28+ languages including
 /// Arabic (`ar`), Hebrew (`he`), Welsh (`cy`), Slovenian (`sl`), and Lithuanian (`lt`).
+/// Dispatches directly on packed `Language` machine words with zero heap allocations.
 namespace i18n
 
 /// The six Unicode CLDR plural categories.
@@ -44,33 +45,43 @@ pub fn PluralCategory.parse(s: str) -> Option<PluralCategory> {
 /// (cardinal when `ordinal == false`, ordinal when `ordinal == true`). Matches the exact
 /// category image of `plural_cardinal` and `plural_ordinal` (and CLDR v48 / ICU 78.3).
 pub fn required_plural_categories(locale: Locale, ordinal: bool) -> Vec<PluralCategory> {
-    let lang = locale.language
+    let lang = locale.language.raw
     if ordinal {
         return match lang {
-            "en" => [.One, .Two, .Few, .Other]
-            "hi" => [.One, .Two, .Few, .Many, .Other]
-            "cy" => [.Zero, .One, .Two, .Few, .Many, .Other]
-            "fr" | "vi" | "ro" | "sv" => [.One, .Other]
-            "it" => [.Many, .Other]
-            "uk" => [.Few, .Other]
+            0x656E000000000000u64 => [.One, .Two, .Few, .Other]                   // en
+            0x6869000000000000u64 => [.One, .Two, .Few, .Many, .Other]            // hi
+            0x6379000000000000u64 => [.Zero, .One, .Two, .Few, .Many, .Other]     // cy
+            0x6672000000000000u64 | 0x7669000000000000u64 | 0x726F000000000000u64 | 0x7376000000000000u64 => [.One, .Other] // fr, vi, ro, sv
+            0x6974000000000000u64 => [.Many, .Other]                              // it
+            0x756B000000000000u64 => [.Few, .Other]                               // uk
             _ => [.Other]
         }
     }
     match lang {
-        "zh" | "ja" | "ko" | "id" | "vi" | "th" | "yue" | "ms" | "jv" => [.Other]
-        "ar" | "cy" => [.Zero, .One, .Two, .Few, .Many, .Other]
-        "he" => [.One, .Two, .Other]
-        "sl" => [.One, .Two, .Few, .Other]
-        "pl" | "ru" | "uk" | "cs" | "sk" | "lt" => [.One, .Few, .Many, .Other]
-        "ro" => [.One, .Few, .Other]
-        "es" | "it" | "fr" | "pt" => [.One, .Many, .Other]
+        // zh, ja, ko, id, vi, th, yue, ms, jv
+        0x7A68000000000000u64 | 0x6A61000000000000u64 | 0x6B6F000000000000u64
+        | 0x6964000000000000u64 | 0x7669000000000000u64 | 0x7468000000000000u64
+        | 0x7975650000000000u64 | 0x6D73000000000000u64 | 0x6A76000000000000u64 => [.Other]
+        // ar, cy
+        0x6172000000000000u64 | 0x6379000000000000u64 => [.Zero, .One, .Two, .Few, .Many, .Other]
+        // he
+        0x6865000000000000u64 => [.One, .Two, .Other]
+        // sl
+        0x736C000000000000u64 => [.One, .Two, .Few, .Other]
+        // pl, ru, uk, cs, sk, lt
+        0x706C000000000000u64 | 0x7275000000000000u64 | 0x756B000000000000u64
+        | 0x6373000000000000u64 | 0x736B000000000000u64 | 0x6C74000000000000u64 => [.One, .Few, .Many, .Other]
+        // ro
+        0x726F000000000000u64 => [.One, .Few, .Other]
+        // es, it, fr, pt
+        0x6573000000000000u64 | 0x6974000000000000u64 | 0x6672000000000000u64 | 0x7074000000000000u64 => [.One, .Many, .Other]
         _ => [.One, .Other]
     }
 }
 
-/// Evaluates the Unicode CLDR cardinal plural category for `locale` and `op`.
+/// Evaluates the Unicode CLDR cardinal plural category for `locale` and `op`. Zero heap allocs.
 pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
-    let lang = locale.language
+    let lang = locale.language.raw
     let i_is_zero = !op.i_big && op.i == 0u64
     let i_is_one = !op.i_big && op.i == 1u64
     let i_is_two = !op.i_big && op.i == 2u64
@@ -82,11 +93,13 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
     let romance_many = (op.c == 0u32 && !i_is_zero && op.i_mod_1m == 0u64 && op.v == 0u32) || op.c > 5u32
 
     match lang {
-        // East/Southeast Asian: single invariant plural category.
-        "zh" | "ja" | "ko" | "id" | "vi" | "th" | "yue" | "ms" | "jv" => .Other
+        // East/Southeast Asian: single invariant plural category (zh, ja, ko, id, vi, th, yue, ms, jv).
+        0x7A68000000000000u64 | 0x6A61000000000000u64 | 0x6B6F000000000000u64
+        | 0x6964000000000000u64 | 0x7669000000000000u64 | 0x7468000000000000u64
+        | 0x7975650000000000u64 | 0x6D73000000000000u64 | 0x6A76000000000000u64 => .Other
 
         // Arabic (CLDR v48): all 6 categories (zero, one, two, few, many, other).
-        "ar" => {
+        0x6172000000000000u64 => {
             if n_is_zero {
                 .Zero
             } else if n_is_one {
@@ -103,7 +116,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
         }
 
         // Hebrew (CLDR v48): one = (i = 1 and v = 0) or (i = 0 and v != 0); two = i = 2 and v = 0.
-        "he" => {
+        0x6865000000000000u64 => {
             if (i_is_one && op.v == 0u32) || (i_is_zero && op.v != 0u32) {
                 .One
             } else if i_is_two && op.v == 0u32 {
@@ -114,7 +127,7 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
         }
 
         // Welsh (CLDR v48): all 6 categories (zero=0, one=1, two=2, few=3, many=6, other).
-        "cy" => {
+        0x6379000000000000u64 => {
             if n_is_zero {
                 .Zero
             } else if n_is_one {
@@ -130,9 +143,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Slovenian (CLDR v48): one = v = 0 and i % 100 = 1; two = v = 0 and i % 100 = 2;
-        // few = v = 0 and i % 100 = 3..4 or v != 0.
-        "sl" => {
+        // Slovenian (CLDR v48): one = v=0 and i%100=1; two = v=0 and i%100=2; few = v=0 and i%100=3..4 or v!=0.
+        0x736C000000000000u64 => {
             if op.v != 0u32 {
                 .Few
             } else if m100 == 1u64 {
@@ -146,11 +158,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Lithuanian (CLDR v48):
-        // one: n % 10 = 1 and n % 100 != 11..19
-        // few: n % 10 = 2..9 and n % 100 != 11..19
-        // many: f != 0
-        "lt" => {
+        // Lithuanian (CLDR v48).
+        0x6C74000000000000u64 => {
             if op.f_nonzero {
                 .Many
             } else if m10 == 1u64 && !(m100 >= 11u64 && m100 <= 19u64) {
@@ -162,28 +171,31 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // English, German, Dutch, Swedish, Finnish, Norwegian, Greek, Estonian, Hungarian.
-        "en" | "de" | "nl" | "sv" | "fi" | "nb" | "no" | "nn" | "el" | "et" | "hu" => {
+        // en, de, nl, sv, fi, nb, no, nn, el, et, hu.
+        0x656E000000000000u64 | 0x6465000000000000u64 | 0x6E6C000000000000u64
+        | 0x7376000000000000u64 | 0x6669000000000000u64 | 0x6E62000000000000u64
+        | 0x6E6F000000000000u64 | 0x6E6E000000000000u64 | 0x656C000000000000u64
+        | 0x6574000000000000u64 | 0x6875000000000000u64 => {
             if i_is_one && op.v == 0u32 { .One } else { .Other }
         }
 
-        // Danish: one = n = 1 or t != 0 and i = 0,1.
-        "da" => {
+        // Danish (da): one = n = 1 or t != 0 and i = 0,1.
+        0x6461000000000000u64 => {
             if n_is_one || (op.f_nonzero && (i_is_zero || i_is_one)) { .One } else { .Other }
         }
 
-        // Turkish: one = n = 1.
-        "tr" => {
+        // Turkish (tr): one = n = 1.
+        0x7472000000000000u64 => {
             if n_is_one { .One } else { .Other }
         }
 
-        // Hindi: one = i = 0 or n = 1.
-        "hi" => {
+        // Hindi (hi): one = i = 0 or n = 1.
+        0x6869000000000000u64 => {
             if i_is_zero || n_is_one { .One } else { .Other }
         }
 
-        // Spanish (CLDR v48): one = n = 1; many = compact/exact millions.
-        "es" => {
+        // Spanish (es, CLDR v48): one = n = 1; many = compact/exact millions.
+        0x6573000000000000u64 => {
             if n_is_one {
                 .One
             } else if romance_many {
@@ -193,8 +205,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Italian (CLDR v48): one = i = 1 and v = 0; many = compact/exact millions.
-        "it" => {
+        // Italian (it, CLDR v48): one = i = 1 and v = 0; many = compact/exact millions.
+        0x6974000000000000u64 => {
             if i_is_one && op.v == 0u32 {
                 .One
             } else if romance_many {
@@ -204,8 +216,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // French (CLDR v48): one = i = 0,1; many = compact/exact millions.
-        "fr" => {
+        // French (fr, CLDR v48): one = i = 0,1; many = compact/exact millions.
+        0x6672000000000000u64 => {
             if i_is_zero || i_is_one {
                 .One
             } else if romance_many {
@@ -215,9 +227,9 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Portuguese (CLDR v48): pt-PT uses i = 1 and v = 0; pt / pt-BR uses i = 0..1.
-        "pt" => {
-            let is_pt_pt = locale.r#region == .Some("PT")
+        // Portuguese (pt, CLDR v48): pt-PT uses i = 1 and v = 0; pt / pt-BR uses i = 0..1.
+        0x7074000000000000u64 => {
+            let is_pt_pt = locale.r#region == .Some(REG_PT)
             if is_pt_pt {
                 if i_is_one && op.v == 0u32 {
                     .One
@@ -237,11 +249,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Polish (CLDR v48):
-        // one: i = 1 and v = 0
-        // few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14
-        // many: v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
-        "pl" => {
+        // Polish (pl, CLDR v48).
+        0x706C000000000000u64 => {
             if op.v == 0u32 {
                 if i_is_one {
                     .One
@@ -255,11 +264,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Russian & Ukrainian (CLDR v48):
-        // one: v = 0 and i % 10 = 1 and i % 100 != 11
-        // few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14
-        // many: v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14
-        "ru" | "uk" => {
+        // Russian & Ukrainian (ru, uk, CLDR v48).
+        0x7275000000000000u64 | 0x756B000000000000u64 => {
             if op.v == 0u32 {
                 if m10 == 1u64 && m100 != 11u64 {
                     .One
@@ -273,8 +279,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Czech & Slovak (CLDR v48): one = i = 1 and v = 0; few = i = 2..4 and v = 0; many = v != 0.
-        "cs" | "sk" => {
+        // Czech & Slovak (cs, sk, CLDR v48).
+        0x6373000000000000u64 | 0x736B000000000000u64 => {
             if op.v != 0u32 {
                 .Many
             } else if i_is_one {
@@ -286,8 +292,8 @@ pub fn plural_cardinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Romanian (CLDR v48): one = i = 1 and v = 0; few = v != 0 or n = 0 or n != 1 and n % 100 = 1..19.
-        "ro" => {
+        // Romanian (ro, CLDR v48).
+        0x726F000000000000u64 => {
             if i_is_one && op.v == 0u32 {
                 .One
             } else if op.v != 0u32 || n_is_zero || (!n_is_one && !op.f_nonzero && m100 >= 1u64 && m100 <= 19u64) {
@@ -314,7 +320,7 @@ pub fn plural_cardinal_decimal(locale: Locale, d: decimal.Decimal) -> PluralCate
     plural_cardinal(locale, PluralOperands.from_decimal(d))
 }
 
-/// Evaluates the Unicode CLDR ordinal plural category for `locale` and `op`.
+/// Evaluates the Unicode CLDR ordinal plural category for `locale` and `op`. Zero heap allocs.
 pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
     if op.f_nonzero {
         return .Other
@@ -323,9 +329,9 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
     let m100 = op.i_mod_1m % 100u64
     let is_small = !op.i_big
 
-    match locale.language {
-        // English: 1st, 2nd, 3rd, 4th... (11th, 12th, 13th are Other).
-        "en" => {
+    match locale.language.raw {
+        // English (en): 1st, 2nd, 3rd, 4th... (11th, 12th, 13th are Other).
+        0x656E000000000000u64 => {
             if m10 == 1u64 && m100 != 11u64 {
                 .One
             } else if m10 == 2u64 && m100 != 12u64 {
@@ -337,9 +343,8 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Welsh (CLDR v48): all 6 categories in ordinals too!
-        // zero = 0,7,8,9; one = 1; two = 2; few = 3,4; many = 5,6; other = 10+
-        "cy" => {
+        // Welsh (cy, CLDR v48): zero=0,7,8,9; one=1; two=2; few=3,4; many=5,6; other=10+.
+        0x6379000000000000u64 => {
             if is_small && (op.i == 0u64 || (op.i >= 7u64 && op.i <= 9u64)) {
                 .Zero
             } else if is_small && op.i == 1u64 {
@@ -355,13 +360,13 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // French, Vietnamese, Romanian: one = n = 1.
-        "fr" | "vi" | "ro" => {
+        // French, Vietnamese, Romanian (fr, vi, ro): one = n = 1.
+        0x6672000000000000u64 | 0x7669000000000000u64 | 0x726F000000000000u64 => {
             if is_small && op.i == 1u64 { .One } else { .Other }
         }
 
-        // Italian: many = n = 11, 8, 80, 800.
-        "it" => {
+        // Italian (it): many = n = 11, 8, 80, 800.
+        0x6974000000000000u64 => {
             if is_small && (op.i == 8u64 || op.i == 11u64 || op.i == 80u64 || op.i == 800u64) {
                 .Many
             } else {
@@ -369,8 +374,8 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Hindi: one = 1; two = 2,3; few = 4; many = 6.
-        "hi" => {
+        // Hindi (hi): one = 1; two = 2,3; few = 4; many = 6.
+        0x6869000000000000u64 => {
             if is_small && op.i == 1u64 {
                 .One
             } else if is_small && (op.i == 2u64 || op.i == 3u64) {
@@ -384,8 +389,8 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Swedish: one = (n % 10 = 1,2) and n % 100 != 11,12.
-        "sv" => {
+        // Swedish (sv): one = (n % 10 = 1,2) and n % 100 != 11,12.
+        0x7376000000000000u64 => {
             if (m10 == 1u64 || m10 == 2u64) && m100 != 11u64 && m100 != 12u64 {
                 .One
             } else {
@@ -393,12 +398,11 @@ pub fn plural_ordinal(locale: Locale, op: PluralOperands) -> PluralCategory {
             }
         }
 
-        // Ukrainian: few = n % 10 = 3 and n % 100 != 13.
-        "uk" => {
+        // Ukrainian (uk): few = n % 10 = 3 and n % 100 != 13.
+        0x756B000000000000u64 => {
             if m10 == 3u64 && m100 != 13u64 { .Few } else { .Other }
         }
 
-        // Arabic, Hebrew, Slovenian, Lithuanian, and other covered locales use `Other` only.
         _ => .Other
     }
 }

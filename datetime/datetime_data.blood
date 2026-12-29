@@ -24,9 +24,9 @@ priv struct DatePattern {
 
 priv fn date_pattern_for(locale: Locale) -> DatePattern {
     let lang = locale.language
-    let reg = locale.effective_region()
-    if lang == "en" {
-        if reg == .Some("US") || reg == .Some("PH") {
+    let reg = effective_region_subtag(locale)
+    if lang == LANG_EN {
+        if reg == .Some(REG_US) || reg == .Some(REG_PH) {
             return DatePattern {
                 order: .Mdy, short_sep: "/", pad_short: false, day_dot: false,
                 hour12_default: true, am_label: "AM", pm_label: "PM", pm_prefix: false, cjk_style: 0u8,
@@ -37,7 +37,8 @@ priv fn date_pattern_for(locale: Locale) -> DatePattern {
             hour12_default: false, am_label: "am", pm_label: "pm", pm_prefix: false, cjk_style: 0u8,
         }
     }
-    match lang {
+    let lang_s = lang.to_str()
+    match lang_s {
         "zh" => DatePattern {
             order: .Ymd, short_sep: "/", pad_short: false, day_dot: false,
             hour12_default: false, am_label: "上午", pm_label: "下午", pm_prefix: true, cjk_style: 1u8,
@@ -51,7 +52,7 @@ priv fn date_pattern_for(locale: Locale) -> DatePattern {
             hour12_default: true, am_label: "오전", pm_label: "오후", pm_prefix: true, cjk_style: 2u8,
         }
         "de" | "fi" | "cs" | "sk" | "da" | "nb" | "no" | "nn" | "ru" | "uk" | "pl" | "tr" | "ro" => DatePattern {
-            order: .Dmy, short_sep: ".", pad_short: true, day_dot: lang == "de" || lang == "fi" || lang == "cs" || lang == "da" || lang == "nb" || lang == "no",
+            order: .Dmy, short_sep: ".", pad_short: true, day_dot: lang_s == "de" || lang_s == "fi" || lang_s == "cs" || lang_s == "da" || lang_s == "nb" || lang_s == "no",
             hour12_default: false, am_label: "AM", pm_label: "PM", pm_prefix: false, cjk_style: 0u8,
         }
         "sv" => DatePattern {

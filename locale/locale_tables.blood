@@ -1,4 +1,6 @@
-/// Canonicalization alias tables and CLDR likely-subtag tables for BCP 47 locales.
+/// Canonicalization alias tables and CLDR likely-subtag tables for BCP 47 locales,
+/// operating directly on compact inline `Copy` `Language`, `Script`, and `Region` values
+/// with zero heap allocations.
 namespace i18n
 
 /// Maps IANA grandfathered tags (lowercased, hyphen-separated) to canonical BCP 47 tags.
@@ -33,93 +35,94 @@ priv fn canonical_grandfathered(lower_hyphen: str) -> Option<str> {
 /// Maps deprecated ISO 639 language codes to their IANA preferred values.
 /// Returns `(canonical_lang, implied_script)` where `implied_script` is set for
 /// Serbo-Croatian (`sh` -> `sr-Latn`).
-priv fn canonical_language_alias(lang: str) -> (str, Option<str>) {
-    match lang {
-        "iw" => ("he", .None)
-        "in" => ("id", .None)
-        "ji" => ("yi", .None)
-        "jw" => ("jv", .None)
-        "mo" => ("ro", .None)
-        "sh" => ("sr", .Some("Latn"))
-        _ => (lang.clone(), .None)
+priv fn canonical_language_alias(lang: Language) -> (Language, Option<Script>) {
+    match lang.raw {
+        0x6977000000000000u64 => (LANG_HE, .None)                                    // iw -> he
+        0x696E000000000000u64 => (Language { raw: 0x6964000000000000u64 }, .None)    // in -> id
+        0x6A69000000000000u64 => (Language { raw: 0x7969000000000000u64 }, .None)    // ji -> yi
+        0x6A77000000000000u64 => (Language { raw: 0x6A76000000000000u64 }, .None)    // jw -> jv
+        0x6D6F000000000000u64 => (Language { raw: 0x726F000000000000u64 }, .None)    // mo -> ro
+        0x7368000000000000u64 => (LANG_SR, .Some(SCR_LATN))                          // sh -> sr-Latn
+        _ => (lang, .None)
     }
 }
 
 /// Maps known BCP 47 extlang pairs (`language + extlang`) to their preferred primary language.
-priv fn canonical_extlang(lang: str, ext: str) -> Option<str> {
-    if lang == "zh" {
-        match ext {
-            "cmn" => return .Some("zh")
-            "yue" => return .Some("yue")
-            "hak" => return .Some("hak")
-            "hsn" => return .Some("hsn")
-            "nan" => return .Some("nan")
-            "wuu" => return .Some("wuu")
-            _ => return .None
+priv fn canonical_extlang(lang: Language, ext: Language) -> Option<Language> {
+    if lang == LANG_ZH {
+        return match ext.raw {
+            0x636D6E0000000000u64 => .Some(LANG_ZH) // cmn -> zh
+            0x7975650000000000u64 => .Some(ext)     // yue
+            0x68616B0000000000u64 => .Some(ext)     // hak
+            0x68736E0000000000u64 => .Some(ext)     // hsn
+            0x6E616E0000000000u64 => .Some(ext)     // nan
+            0x7775750000000000u64 => .Some(ext)     // wuu
+            _ => .None
         }
     }
-    if lang == "ar" && ext == "arb" {
-        return .Some("ar")
+    if lang == LANG_AR && ext.raw == 0x6172620000000000u64 { // arb
+        return .Some(LANG_AR)
     }
-    if lang == "ms" && ext == "zsm" {
-        return .Some("ms")
+    if lang.raw == 0x6D73000000000000u64 && ext.raw == 0x7A736D0000000000u64 { // ms + zsm
+        return .Some(lang)
     }
     .None
 }
 
 /// Maps deprecated ISO 3166-1 alpha-2 region codes to their IANA preferred values.
-priv fn canonical_region_alias(reg: str) -> str {
-    match reg {
-        "AN" => "CW"
-        "BU" => "MM"
-        "CS" => "RS"
-        "DD" => "DE"
-        "FX" => "FR"
-        "SU" => "RU"
-        "TP" => "TL"
-        "YD" => "YE"
-        "YU" => "RS"
-        "ZR" => "CD"
-        _ => reg.clone()
+priv fn canonical_region_alias(reg: Region) -> Region {
+    match reg.raw {
+        0x414E0000u32 => Region { raw: 0x43570000u32 } // AN -> CW
+        0x42550000u32 => Region { raw: 0x4D4D0000u32 } // BU -> MM
+        0x43530000u32 => Region { raw: 0x52530000u32 } // CS -> RS
+        0x44440000u32 => Region { raw: 0x44450000u32 } // DD -> DE
+        0x46580000u32 => Region { raw: 0x46520000u32 } // FX -> FR
+        0x53550000u32 => Region { raw: 0x52550000u32 } // SU -> RU
+        0x54500000u32 => Region { raw: 0x544C0000u32 } // TP -> TL
+        0x59440000u32 => Region { raw: 0x59450000u32 } // YD -> YE
+        0x59550000u32 => Region { raw: 0x52530000u32 } // YU -> RS
+        0x5A520000u32 => Region { raw: 0x43440000u32 } // ZR -> CD
+        _ => reg
     }
 }
 
 /// Implies canonical script for Chinese region tags when script is omitted
 /// (e.g. `zh-CN` -> `zh-Hans-CN`, `zh-SG` -> `zh-Hans-SG`, `zh-TW` -> `zh-Hant-TW`).
-priv fn canonical_implied_script(lang: str, reg: Option<view str>) -> Option<str> {
-    if lang != "zh" {
+priv fn canonical_implied_script(lang: Language, reg: Option<Region>) -> Option<Script> {
+    if lang != LANG_ZH {
         return .None
     }
-    match reg {
-        .Some("CN") | .Some("SG") => .Some("Hans")
-        .Some("TW") | .Some("HK") | .Some("MO") => .Some("Hant")
+    let .Some(r) = reg else { return .None }
+    match r.raw {
+        0x434E0000u32 | 0x53470000u32 => .Some(SCR_HANS) // CN, SG
+        0x54570000u32 | 0x484B0000u32 | 0x4D4F0000u32 => .Some(SCR_HANT) // TW, HK, MO
         _ => .None
     }
 }
 
-/// Looks up CLDR likely `(script, region)` given `(language, script, region)`.
+/// Looks up CLDR likely `(script, region)` given `(language, script, region)`. Zero heap allocs.
 priv fn likely_subtags_lookup(
-    lang: str,
-    script: Option<view str>,
-    reg: Option<view str>,
-) -> (Option<str>, Option<str>) {
+    lang: Language,
+    script: Option<Script>,
+    reg: Option<Region>,
+) -> (Option<Script>, Option<Region>) {
     // 1. Check (language, region) overrides first when script is absent.
     if script.is_none() {
         if reg is .Some(r) {
-            if lang == "zh" {
-                match r {
-                    "CN" | "SG" => return (.Some("Hans"), .Some(r.to_owned()))
-                    "TW" | "HK" | "MO" => return (.Some("Hant"), .Some(r.to_owned()))
+            if lang == LANG_ZH {
+                match r.raw {
+                    0x434E0000u32 | 0x53470000u32 => return (.Some(SCR_HANS), .Some(r))
+                    0x54570000u32 | 0x484B0000u32 | 0x4D4F0000u32 => return (.Some(SCR_HANT), .Some(r))
                     _ => ()
                 }
-            } else if lang == "sr" && r == "ME" {
-                return (.Some("Latn"), .Some("ME"))
-            } else if lang == "az" && r == "IR" {
-                return (.Some("Arab"), .Some("IR"))
-            } else if lang == "pa" && r == "PK" {
-                return (.Some("Arab"), .Some("PK"))
-            } else if lang == "uz" && r == "AF" {
-                return (.Some("Arab"), .Some("AF"))
+            } else if lang == LANG_SR && r.raw == 0x4D450000u32 { // ME
+                return (.Some(SCR_LATN), .Some(r))
+            } else if lang == LANG_AZ && r == REG_IR {
+                return (.Some(SCR_ARAB), .Some(REG_IR))
+            } else if lang == LANG_PA && r == REG_PK {
+                return (.Some(SCR_ARAB), .Some(REG_PK))
+            } else if lang == LANG_UZ && r == REG_AF {
+                return (.Some(SCR_ARAB), .Some(REG_AF))
             }
         }
     }
@@ -127,113 +130,137 @@ priv fn likely_subtags_lookup(
     // 2. Check (language, script) overrides when region is absent.
     if reg.is_none() {
         if script is .Some(s) {
-            if lang == "zh" {
-                if s == "Hans" { return (.Some("Hans"), .Some("CN")) }
-                if s == "Hant" { return (.Some("Hant"), .Some("TW")) }
-            } else if lang == "sr" {
-                if s == "Latn" { return (.Some("Latn"), .Some("RS")) }
-                if s == "Cyrl" { return (.Some("Cyrl"), .Some("RS")) }
-            } else if lang == "az" && s == "Arab" {
-                return (.Some("Arab"), .Some("IR"))
-            } else if lang == "pa" && s == "Arab" {
-                return (.Some("Arab"), .Some("PK"))
-            } else if lang == "uz" && s == "Arab" {
-                return (.Some("Arab"), .Some("AF"))
-            } else if lang == "bs" {
-                if s == "Cyrl" { return (.Some("Cyrl"), .Some("BA")) }
-                if s == "Latn" { return (.Some("Latn"), .Some("BA")) }
+            if lang == LANG_ZH {
+                if s == SCR_HANS { return (.Some(SCR_HANS), .Some(Region { raw: 0x434E0000u32 })) }
+                if s == SCR_HANT { return (.Some(SCR_HANT), .Some(Region { raw: 0x54570000u32 })) }
+            } else if lang == LANG_SR {
+                if s == SCR_LATN { return (.Some(SCR_LATN), .Some(Region { raw: 0x52530000u32 })) }
+                if s == SCR_CYRL { return (.Some(SCR_CYRL), .Some(Region { raw: 0x52530000u32 })) }
+            } else if lang == LANG_AZ && s == SCR_ARAB {
+                return (.Some(SCR_ARAB), .Some(REG_IR))
+            } else if lang == LANG_PA && s == SCR_ARAB {
+                return (.Some(SCR_ARAB), .Some(REG_PK))
+            } else if lang == LANG_UZ && s == SCR_ARAB {
+                return (.Some(SCR_ARAB), .Some(REG_AF))
+            } else if lang.raw == 0x6273000000000000u64 { // bs
+                if s == SCR_CYRL { return (.Some(SCR_CYRL), .Some(Region { raw: 0x42410000u32 })) }
+                if s == SCR_LATN { return (.Some(SCR_LATN), .Some(Region { raw: 0x42410000u32 })) }
             }
         }
     }
 
     // 3. Base language likely (script, region) table (CLDR likelySubtags).
     let base = default_script_and_region(lang)
-    let out_script: Option<str> = match script {
-        .Some(s) => .Some(s.to_owned())
+    let out_script: Option<Script> = match script {
+        .Some(s) => .Some(s)
         .None => base.0
     }
-    let out_reg: Option<str> = match reg {
-        .Some(r) => .Some(r.to_owned())
+    let out_reg: Option<Region> = match reg {
+        .Some(r) => .Some(r)
         .None => base.1
     }
     (out_script, out_reg)
 }
 
-priv fn default_script_and_region(lang: str) -> (Option<str>, Option<str>) {
-    match lang {
-        "en" => (.Some("Latn"), .Some("US"))
-        "es" => (.Some("Latn"), .Some("ES"))
-        "zh" => (.Some("Hans"), .Some("CN"))
-        "hi" => (.Some("Deva"), .Some("IN"))
-        "fr" => (.Some("Latn"), .Some("FR"))
-        "de" => (.Some("Latn"), .Some("DE"))
-        "ja" => (.Some("Jpan"), .Some("JP"))
-        "pt" => (.Some("Latn"), .Some("BR"))
-        "nl" => (.Some("Latn"), .Some("NL"))
-        "ko" => (.Some("Kore"), .Some("KR"))
-        "pl" => (.Some("Latn"), .Some("PL"))
-        "it" => (.Some("Latn"), .Some("IT"))
-        "ru" => (.Some("Cyrl"), .Some("RU"))
-        "tr" => (.Some("Latn"), .Some("TR"))
-        "id" => (.Some("Latn"), .Some("ID"))
-        "vi" => (.Some("Latn"), .Some("VN"))
-        "sv" => (.Some("Latn"), .Some("SE"))
-        "da" => (.Some("Latn"), .Some("DK"))
-        "fi" => (.Some("Latn"), .Some("FI"))
-        "uk" => (.Some("Cyrl"), .Some("UA"))
-        "cs" => (.Some("Latn"), .Some("CZ"))
-        "ro" => (.Some("Latn"), .Some("RO"))
-        "th" => (.Some("Thai"), .Some("TH"))
-        "nb" | "no" | "nn" => (.Some("Latn"), .Some("NO"))
-        "he" => (.Some("Hebr"), .Some("IL"))
-        "ar" => (.Some("Arab"), .Some("EG"))
-        "el" => (.Some("Grek"), .Some("GR"))
-        "hu" => (.Some("Latn"), .Some("HU"))
-        "sk" => (.Some("Latn"), .Some("SK"))
-        "bg" => (.Some("Cyrl"), .Some("BG"))
-        "hr" => (.Some("Latn"), .Some("HR"))
-        "sr" => (.Some("Cyrl"), .Some("RS"))
-        "bs" => (.Some("Latn"), .Some("BA"))
-        "az" => (.Some("Latn"), .Some("AZ"))
-        "pa" => (.Some("Guru"), .Some("IN"))
-        "uz" => (.Some("Latn"), .Some("UZ"))
-        "ca" => (.Some("Latn"), .Some("ES"))
-        "ms" => (.Some("Latn"), .Some("MY"))
-        "fil" | "tl" => (.Some("Latn"), .Some("PH"))
-        "bn" => (.Some("Beng"), .Some("BD"))
-        "ta" => (.Some("Taml"), .Some("IN"))
-        "fa" => (.Some("Arab"), .Some("IR"))
-        "ur" => (.Some("Arab"), .Some("PK"))
-        "ps" => (.Some("Arab"), .Some("AF"))
-        "sd" => (.Some("Arab"), .Some("PK"))
-        "ug" => (.Some("Arab"), .Some("CN"))
-        "dv" => (.Some("Thaa"), .Some("MV"))
-        "ckb" => (.Some("Arab"), .Some("IQ"))
-        "cy" => (.Some("Latn"), .Some("GB"))
-        "yue" => (.Some("Hant"), .Some("HK"))
-        "nan" | "hak" | "hsn" | "wuu" => (.Some("Hans"), .Some("CN"))
-        "jv" => (.Some("Latn"), .Some("ID"))
-        "yi" => (.Some("Hebr"), .Some("001"))
-        "et" => (.Some("Latn"), .Some("EE"))
-        "lv" => (.Some("Latn"), .Some("LV"))
-        "lt" => (.Some("Latn"), .Some("LT"))
-        "sl" => (.Some("Latn"), .Some("SI"))
+priv fn sr_pair(s: u32, r: u32) -> (Option<Script>, Option<Region>) {
+    (.Some(Script { raw: s }), .Some(Region { raw: r }))
+}
+
+priv fn default_script_and_region(lang: Language) -> (Option<Script>, Option<Region>) {
+    match lang.raw {
+        0x656E000000000000u64 => sr_pair(0x4C61746Eu32, 0x55530000u32) // en -> Latn-US
+        0x6573000000000000u64 => sr_pair(0x4C61746Eu32, 0x45530000u32) // es -> Latn-ES
+        0x7A68000000000000u64 => sr_pair(0x48616E73u32, 0x434E0000u32) // zh -> Hans-CN
+        0x6869000000000000u64 => sr_pair(0x44657661u32, 0x494E0000u32) // hi -> Deva-IN
+        0x6672000000000000u64 => sr_pair(0x4C61746Eu32, 0x46520000u32) // fr -> Latn-FR
+        0x6465000000000000u64 => sr_pair(0x4C61746Eu32, 0x44450000u32) // de -> Latn-DE
+        0x6A61000000000000u64 => sr_pair(0x4A70616Eu32, 0x4A500000u32) // ja -> Jpan-JP
+        0x7074000000000000u64 => sr_pair(0x4C61746Eu32, 0x42520000u32) // pt -> Latn-BR
+        0x6E6C000000000000u64 => sr_pair(0x4C61746Eu32, 0x4E4C0000u32) // nl -> Latn-NL
+        0x6B6F000000000000u64 => sr_pair(0x4B6F7265u32, 0x4B520000u32) // ko -> Kore-KR
+        0x706C000000000000u64 => sr_pair(0x4C61746Eu32, 0x504C0000u32) // pl -> Latn-PL
+        0x6974000000000000u64 => sr_pair(0x4C61746Eu32, 0x49540000u32) // it -> Latn-IT
+        0x7275000000000000u64 => sr_pair(0x4379726Cu32, 0x52550000u32) // ru -> Cyrl-RU
+        0x7472000000000000u64 => sr_pair(0x4C61746Eu32, 0x54520000u32) // tr -> Latn-TR
+        0x6964000000000000u64 => sr_pair(0x4C61746Eu32, 0x49440000u32) // id -> Latn-ID
+        0x7669000000000000u64 => sr_pair(0x4C61746Eu32, 0x564E0000u32) // vi -> Latn-VN
+        0x7376000000000000u64 => sr_pair(0x4C61746Eu32, 0x53450000u32) // sv -> Latn-SE
+        0x6461000000000000u64 => sr_pair(0x4C61746Eu32, 0x444B0000u32) // da -> Latn-DK
+        0x6669000000000000u64 => sr_pair(0x4C61746Eu32, 0x46490000u32) // fi -> Latn-FI
+        0x756B000000000000u64 => sr_pair(0x4379726Cu32, 0x55410000u32) // uk -> Cyrl-UA
+        0x6373000000000000u64 => sr_pair(0x4C61746Eu32, 0x435A0000u32) // cs -> Latn-CZ
+        0x726F000000000000u64 => sr_pair(0x4C61746Eu32, 0x524F0000u32) // ro -> Latn-RO
+        0x7468000000000000u64 => sr_pair(0x54686169u32, 0x54480000u32) // th -> Thai-TH
+        0x6E62000000000000u64 | 0x6E6F000000000000u64 | 0x6E6E000000000000u64 => sr_pair(0x4C61746Eu32, 0x4E4F0000u32) // nb/no/nn -> Latn-NO
+        0x6865000000000000u64 => sr_pair(0x48656272u32, 0x494C0000u32) // he -> Hebr-IL
+        0x6172000000000000u64 => sr_pair(0x41726162u32, 0x45470000u32) // ar -> Arab-EG
+        0x656C000000000000u64 => sr_pair(0x4772656Bu32, 0x47520000u32) // el -> Grek-GR
+        0x6875000000000000u64 => sr_pair(0x4C61746Eu32, 0x48550000u32) // hu -> Latn-HU
+        0x736B000000000000u64 => sr_pair(0x4C61746Eu32, 0x534B0000u32) // sk -> Latn-SK
+        0x6267000000000000u64 => sr_pair(0x4379726Cu32, 0x42470000u32) // bg -> Cyrl-BG
+        0x6872000000000000u64 => sr_pair(0x4C61746Eu32, 0x48520000u32) // hr -> Latn-HR
+        0x7372000000000000u64 => sr_pair(0x4379726Cu32, 0x52530000u32) // sr -> Cyrl-RS
+        0x6273000000000000u64 => sr_pair(0x4C61746Eu32, 0x42410000u32) // bs -> Latn-BA
+        0x617A000000000000u64 => sr_pair(0x4C61746Eu32, 0x415A0000u32) // az -> Latn-AZ
+        0x7061000000000000u64 => sr_pair(0x47757275u32, 0x494E0000u32) // pa -> Guru-IN
+        0x757A000000000000u64 => sr_pair(0x4C61746Eu32, 0x555A0000u32) // uz -> Latn-UZ
+        0x6361000000000000u64 => sr_pair(0x4C61746Eu32, 0x45530000u32) // ca -> Latn-ES
+        0x6D73000000000000u64 => sr_pair(0x4C61746Eu32, 0x4D590000u32) // ms -> Latn-MY
+        0x66696C0000000000u64 | 0x746C000000000000u64 => sr_pair(0x4C61746Eu32, 0x50480000u32) // fil/tl -> Latn-PH
+        0x626E000000000000u64 => sr_pair(0x42656E67u32, 0x42440000u32) // bn -> Beng-BD
+        0x7461000000000000u64 => sr_pair(0x54616D6Cu32, 0x494E0000u32) // ta -> Taml-IN
+        0x6661000000000000u64 => sr_pair(0x41726162u32, 0x49520000u32) // fa -> Arab-IR
+        0x7572000000000000u64 => sr_pair(0x41726162u32, 0x504B0000u32) // ur -> Arab-PK
+        0x7073000000000000u64 => sr_pair(0x41726162u32, 0x41460000u32) // ps -> Arab-AF
+        0x7364000000000000u64 => sr_pair(0x41726162u32, 0x504B0000u32) // sd -> Arab-PK
+        0x7567000000000000u64 => sr_pair(0x41726162u32, 0x434E0000u32) // ug -> Arab-CN
+        0x6476000000000000u64 => sr_pair(0x54686161u32, 0x4D560000u32) // dv -> Thaa-MV
+        0x636B620000000000u64 => sr_pair(0x41726162u32, 0x49510000u32) // ckb -> Arab-IQ
+        0x6379000000000000u64 => sr_pair(0x4C61746Eu32, 0x47420000u32) // cy -> Latn-GB
+        0x7975650000000000u64 => sr_pair(0x48616E74u32, 0x484B0000u32) // yue -> Hant-HK
+        0x6E616E0000000000u64 | 0x68616B0000000000u64 | 0x68736E0000000000u64 | 0x7775750000000000u64 => sr_pair(0x48616E73u32, 0x434E0000u32)
+        0x6A76000000000000u64 => sr_pair(0x4C61746Eu32, 0x49440000u32) // jv -> Latn-ID
+        0x7969000000000000u64 => sr_pair(0x48656272u32, 0x30303100u32) // yi -> Hebr-001
+        0x6574000000000000u64 => sr_pair(0x4C61746Eu32, 0x45450000u32) // et -> Latn-EE
+        0x6C76000000000000u64 => sr_pair(0x4C61746Eu32, 0x4C560000u32) // lv -> Latn-LV
+        0x6C74000000000000u64 => sr_pair(0x4C61746Eu32, 0x4C540000u32) // lt -> Latn-LT
+        0x736C000000000000u64 => sr_pair(0x4C61746Eu32, 0x53490000u32) // sl -> Latn-SI
         _ => (.None, .None)
     }
 }
 
-/// Returns `true` when ISO 15924 script code `script` (Title Case) is right-to-left.
-priv fn is_rtl_script(script: str) -> bool {
-    match script {
-        "Arab" | "Hebr" | "Syrc" | "Thaa" | "Nkoo" | "Adlm" | "Mend" | "Rohg" | "Samr" | "Mand" => true
+/// Returns `true` when ISO 15924 `script` is right-to-left.
+priv fn is_rtl_script(script: Script) -> bool {
+    match script.raw {
+        0x41726162u32 // Arab
+        | 0x48656272u32 // Hebr
+        | 0x53797263u32 // Syrc
+        | 0x54686161u32 // Thaa
+        | 0x4E6B6F6Fu32 // Nkoo
+        | 0x41646C6Du32 // Adlm
+        | 0x4D656E64u32 // Mend
+        | 0x526F6867u32 // Rohg
+        | 0x53616D72u32 // Samr
+        | 0x4D616E64u32 => true // Mand
         _ => false
     }
 }
 
-/// Returns `true` when primary ISO 639 language code `lang` (lowercase) defaults to RTL.
-priv fn is_rtl_language(lang: str) -> bool {
-    match lang {
-        "ar" | "he" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" | "ckb" | "syr" | "nqo" => true
+/// Returns `true` when primary ISO 639 `lang` defaults to RTL.
+priv fn is_rtl_language(lang: Language) -> bool {
+    match lang.raw {
+        0x6172000000000000u64 // ar
+        | 0x6865000000000000u64 // he
+        | 0x6661000000000000u64 // fa
+        | 0x7572000000000000u64 // ur
+        | 0x7073000000000000u64 // ps
+        | 0x7364000000000000u64 // sd
+        | 0x7567000000000000u64 // ug
+        | 0x7969000000000000u64 // yi
+        | 0x6476000000000000u64 // dv
+        | 0x636B620000000000u64 // ckb
+        | 0x7379720000000000u64 // syr
+        | 0x6E716F0000000000u64 => true // nqo
         _ => false
     }
 }
@@ -250,26 +277,34 @@ priv fn is_ascii_alnum(b: u8) -> bool {
     is_ascii_alpha(b) || is_ascii_digit(b)
 }
 
-priv fn all_ascii_alpha(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.is_empty() { return false }
-    let i = 0u64
-    while i < raw.len() {
+priv fn span_all_alpha(raw: [u8], start: u64, end: u64) -> bool {
+    if start >= end { return false }
+    let i = start
+    while i < end {
         if !is_ascii_alpha(raw[i]) { return false }
         i = i + 1u64
     }
     true
 }
 
-priv fn all_ascii_digit(s: str) -> bool {
-    let raw: [u8] = s
-    if raw.is_empty() { return false }
-    let i = 0u64
-    while i < raw.len() {
+priv fn span_all_digit(raw: [u8], start: u64, end: u64) -> bool {
+    if start >= end { return false }
+    let i = start
+    while i < end {
         if !is_ascii_digit(raw[i]) { return false }
         i = i + 1u64
     }
     true
+}
+
+priv fn all_ascii_alpha(s: str) -> bool {
+    let raw: [u8] = s
+    span_all_alpha(raw, 0u64, raw.len())
+}
+
+priv fn all_ascii_digit(s: str) -> bool {
+    let raw: [u8] = s
+    span_all_digit(raw, 0u64, raw.len())
 }
 
 priv fn all_ascii_alnum(s: str) -> bool {
@@ -283,11 +318,15 @@ priv fn all_ascii_alnum(s: str) -> bool {
     true
 }
 
-priv fn is_variant_subtag(s: str) -> bool {
-    let raw: [u8] = s
-    let n = raw.len()
+priv fn is_variant_span(raw: [u8], start: u64, end: u64) -> bool {
+    let n = end - start
     if n >= 5u64 && n <= 8u64 {
         return true
     }
-    n == 4u64 && is_ascii_digit(raw[0u64])
+    n == 4u64 && is_ascii_digit(raw[start])
+}
+
+priv fn is_variant_subtag(s: str) -> bool {
+    let raw: [u8] = s
+    is_variant_span(raw, 0u64, raw.len())
 }

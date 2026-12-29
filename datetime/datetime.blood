@@ -1,4 +1,5 @@
-/// Proleptic Gregorian civil date and time formatting built on `std.time`.
+/// Proleptic Gregorian civil date and time formatting built on `std.time`, honoring
+/// BCP 47 `-u-hc-*` hour cycle extensions and providing zero-alloc `*_into` buffer writers.
 /// Relative-time formatting (`RelativeUnit`, `RelativeStyle`, `format_relative_time*`)
 /// lives in `datetime/relative_time.blood`.
 namespace i18n
@@ -19,7 +20,7 @@ pub enum TimeStyle {
     Medium
 }
 
-/// Clock cycle preference (`Auto` selects the locale's CLDR 12-hour or 24-hour default).
+/// Clock cycle preference (`Auto` honors BCP 47 `-u-hc-*` if set, else the locale's CLDR default).
 @derive(Copy, Eq, Show)
 pub enum ClockCycle {
     Auto
@@ -50,16 +51,17 @@ pub fn month_name_with(
     form: MonthForm,
 ) -> str {
     let idx = (month - 1u8).to_u64()
+    let lang = locale.language.to_str()
     match form {
         .Format => if short {
-            localized_months_short(locale.language)[idx].clone()
+            localized_months_short(lang)[idx].clone()
         } else {
-            localized_months_long(locale.language)[idx].clone()
+            localized_months_long(lang)[idx].clone()
         }
         .Standalone => if short {
-            localized_months_standalone_short(locale.language)[idx].clone()
+            localized_months_standalone_short(lang)[idx].clone()
         } else {
-            localized_months_standalone_long(locale.language)[idx].clone()
+            localized_months_standalone_long(lang)[idx].clone()
         }
     }
 }
@@ -67,71 +69,118 @@ pub fn month_name_with(
 /// Returns the localized weekday name (short or long).
 pub fn weekday_name(locale: Locale, wd: std.time.Weekday, short: bool) -> str {
     let idx = weekday_index(wd)
+    let lang = locale.language.to_str()
     if short {
-        localized_weekdays_short(locale.language)[idx].clone()
+        localized_weekdays_short(lang)[idx].clone()
     } else {
-        localized_weekdays_long(locale.language)[idx].clone()
+        localized_weekdays_long(lang)[idx].clone()
+    }
+}
+
+/// Zero-allocation buffer writer for a civil `std.time.Date` when `out` has capacity.
+pub fn format_date_into(locale: Locale, date: std.time.Date, style: DateStyle, mut out: std.bytes.Bytes) {
+    let pat = date_pattern_for(locale)
+    match style {
+        .Short => format_date_short_into(date, pat, mut out)
+        .Medium => format_date_named_into(locale, date, pat, true, false, mut out)
+        .Long => format_date_named_into(locale, date, pat, false, false, mut out)
+        .Full => format_date_named_into(locale, date, pat, false, true, mut out)
     }
 }
 
 /// Formats a `std.time.Date` according to `locale` and `style`.
 pub fn format_date(locale: Locale, date: std.time.Date, style: DateStyle) -> str {
-    let pat = date_pattern_for(locale)
-    let b = std.text.Builder.with_capacity(32u64)
-    match style {
-        .Short => format_date_short(date, pat, mut b)
-        .Medium => format_date_named(locale, date, pat, true, false, mut b)
-        .Long => format_date_named(locale, date, pat, false, false, mut b)
-        .Full => format_date_named(locale, date, pat, false, true, mut b)
-    }
-    b.finish()
+    let out = std.bytes.Bytes.with_capacity(40u64)
+    format_date_into(locale, date, style, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
-/// Formats a `std.time.TimeOfDay` according to `locale`, `style`, and `cycle`.
+/// Zero-allocation buffer writer for a civil `std.time.TimeOfDay` when `out` has capacity.
+/// When `cycle == .Auto`, honors BCP 47 `-u-hc-h11` / `-u-hc-h12` / `-u-hc-h23` / `-u-hc-h24`
+/// before falling back to the locale's CLDR 12-hour or 24-hour default.
+pub fn format_time_into(
+    locale: Locale,
+    time: std.time.TimeOfDay,
+    style: TimeStyle,
+    cycle: ClockCycle,
+    mut out: std.bytes.Bytes,
+) {
+    let pat = date_pattern_for(locale)
+    let hc: HourCycle = match cycle {
+        .Auto => match locale.extensions.hour_cycle {
+            .Some(ext_hc) => ext_hc
+            .None => if pat.hour12_default { .H12 } else { .H23 }
+        }
+        .Hour12 => .H12
+        .Hour24 => .H23
+    }
+    let hour24: u8 = time.hour
+    match hc {
+        .H11 | .H12 => {
+            let is_pm = hour24 >= 12u8
+            let h12 = hour24 % 12u8
+            let display_h = if hc == .H11 { h12 } else if h12 == 0u8 { 12u8 } else { h12 }
+            let marker = if is_pm { pat.pm_label } else { pat.am_label }
+            if pat.pm_prefix {
+                out.push_str(marker)
+                out.push_str(NBSP)
+            }
+            out.push_u64(display_h.to_u64())
+            out.push_byte(58u8) // ':'
+            push_2digits_into(mut out, time.minute)
+            if style == .Medium {
+                out.push_byte(58u8)
+                push_2digits_into(mut out, time.second)
+            }
+            if !pat.pm_prefix {
+                out.push_str(NBSP)
+                out.push_str(marker)
+            }
+        }
+        .H23 | .H24 => {
+            let display_h = if hc == .H24 && hour24 == 0u8 { 24u8 } else { hour24 }
+            push_2digits_into(mut out, display_h)
+            out.push_byte(58u8)
+            push_2digits_into(mut out, time.minute)
+            if style == .Medium {
+                out.push_byte(58u8)
+                push_2digits_into(mut out, time.second)
+            }
+        }
+    }
+}
+
+/// Formats a `std.time.TimeOfDay` according to `locale`, `style`, and `cycle`
+/// (honoring `-u-hc-*` under `ClockCycle.Auto`).
 pub fn format_time(
     locale: Locale,
     time: std.time.TimeOfDay,
     style: TimeStyle,
     cycle: ClockCycle,
 ) -> str {
-    let pat = date_pattern_for(locale)
-    let use_12h = match cycle {
-        .Auto => pat.hour12_default
-        .Hour12 => true
-        .Hour24 => false
-    }
-    let b = std.text.Builder.with_capacity(24u64)
-    let hour24 = time.hour
-    if use_12h {
-        let is_pm = hour24 >= 12u8
-        let h12 = hour24 % 12u8
-        let display_h = if h12 == 0u8 { 12u8 } else { h12 }
-        let marker = if is_pm { pat.pm_label } else { pat.am_label }
-        if pat.pm_prefix {
-            b.push_str(marker)
-            b.push_str(NBSP)
-        }
-        b.push_u64(display_h.to_u64())
-        b.push_byte(58u8) // ':'
-        push_2digits(mut b, time.minute)
-        if style == .Medium {
-            b.push_byte(58u8)
-            push_2digits(mut b, time.second)
-        }
-        if !pat.pm_prefix {
-            b.push_str(NBSP)
-            b.push_str(marker)
-        }
+    let out = std.bytes.Bytes.with_capacity(24u64)
+    format_time_into(locale, time, style, cycle, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Zero-allocation buffer writer for a civil `std.time.DateTime` when `out` has capacity.
+pub fn format_datetime_into(
+    locale: Locale,
+    dt: std.time.DateTime,
+    date_style: DateStyle,
+    time_style: TimeStyle,
+    mut out: std.bytes.Bytes,
+) {
+    format_date_into(locale, dt.date, date_style, mut out)
+    let glue = if locale.language == LANG_ZH || locale.language == LANG_JA || locale.language == LANG_KO {
+        " "
+    } else if locale.language == LANG_AR {
+        "، "
     } else {
-        push_2digits(mut b, hour24)
-        b.push_byte(58u8)
-        push_2digits(mut b, time.minute)
-        if style == .Medium {
-            b.push_byte(58u8)
-            push_2digits(mut b, time.second)
-        }
+        ", "
     }
-    b.finish()
+    out.push_str(glue)
+    format_time_into(locale, dt.time, time_style, .Auto, mut out)
 }
 
 /// Formats a civil `std.time.DateTime` by joining localized date and time.
@@ -141,118 +190,106 @@ pub fn format_datetime(
     date_style: DateStyle,
     time_style: TimeStyle,
 ) -> str {
-    let d_str = format_date(locale, dt.date, date_style)
-    let t_str = format_time(locale, dt.time, time_style, .Auto)
-    let glue = match locale.language {
-        "zh" | "ja" | "ko" => " "
-        "ar" => "، "
-        _ => ", "
-    }
-    let b = std.text.into_bytes(move d_str)
-    b.push_str(glue)
-    b.push_str(t_str)
-    (try b.into_str()).ok() ?? ""
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    format_datetime_into(locale, dt, date_style, time_style, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
-priv fn format_date_short(date: std.time.Date, pat: DatePattern, mut b: std.text.Builder) {
+priv fn format_date_short_into(date: std.time.Date, pat: DatePattern, mut out: std.bytes.Bytes) {
     match pat.order {
         .Mdy => {
-            push_num_opt_pad(mut b, date.month, pat.pad_short)
-            b.push_str(pat.short_sep)
-            push_num_opt_pad(mut b, date.day, pat.pad_short)
-            b.push_str(pat.short_sep)
-            push_year(mut b, date.year)
+            push_num_opt_pad_into(mut out, date.month, pat.pad_short)
+            out.push_str(pat.short_sep)
+            push_num_opt_pad_into(mut out, date.day, pat.pad_short)
+            out.push_str(pat.short_sep)
+            push_year_into(mut out, date.year)
         }
         .Dmy => {
-            push_num_opt_pad(mut b, date.day, pat.pad_short)
-            b.push_str(pat.short_sep)
-            push_num_opt_pad(mut b, date.month, pat.pad_short)
-            b.push_str(pat.short_sep)
-            push_year(mut b, date.year)
+            push_num_opt_pad_into(mut out, date.day, pat.pad_short)
+            out.push_str(pat.short_sep)
+            push_num_opt_pad_into(mut out, date.month, pat.pad_short)
+            out.push_str(pat.short_sep)
+            push_year_into(mut out, date.year)
         }
         .Ymd => {
-            push_year(mut b, date.year)
-            b.push_str(pat.short_sep)
-            push_num_opt_pad(mut b, date.month, pat.pad_short)
-            b.push_str(pat.short_sep)
-            push_num_opt_pad(mut b, date.day, pat.pad_short)
+            push_year_into(mut out, date.year)
+            out.push_str(pat.short_sep)
+            push_num_opt_pad_into(mut out, date.month, pat.pad_short)
+            out.push_str(pat.short_sep)
+            push_num_opt_pad_into(mut out, date.day, pat.pad_short)
             if pat.day_dot {
-                b.push_byte(46u8)
+                out.push_byte(46u8)
             }
         }
     }
 }
 
-priv fn format_date_named(
+priv fn format_date_named_into(
     locale: Locale,
     date: std.time.Date,
     pat: DatePattern,
     short_month: bool,
     with_weekday: bool,
-    mut b: std.text.Builder,
+    mut out: std.bytes.Bytes,
 ) {
     if pat.cjk_style == 1u8 {
-        push_year(mut b, date.year)
-        b.push_str("年")
-        b.push_u64(date.month.to_u64())
-        b.push_str("月")
-        b.push_u64(date.day.to_u64())
-        b.push_str("日")
+        push_year_into(mut out, date.year)
+        out.push_str("年")
+        out.push_u64(date.month.to_u64())
+        out.push_str("月")
+        out.push_u64(date.day.to_u64())
+        out.push_str("日")
         if with_weekday {
-            b.push_str(weekday_name(locale, std.time.weekday(date), false))
+            out.push_str(weekday_name(locale, std.time.weekday(date), false))
         }
         return
     }
     if pat.cjk_style == 2u8 {
-        push_year(mut b, date.year)
-        b.push_str("년 ")
-        b.push_u64(date.month.to_u64())
-        b.push_str("월 ")
-        b.push_u64(date.day.to_u64())
-        b.push_str("일")
+        push_year_into(mut out, date.year)
+        out.push_str("년 ")
+        out.push_u64(date.month.to_u64())
+        out.push_str("월 ")
+        out.push_u64(date.day.to_u64())
+        out.push_str("일")
         if with_weekday {
-            b.push_byte(32u8)
-            b.push_str(weekday_name(locale, std.time.weekday(date), false))
+            out.push_byte(32u8)
+            out.push_str(weekday_name(locale, std.time.weekday(date), false))
         }
         return
     }
 
     if with_weekday {
-        b.push_str(weekday_name(locale, std.time.weekday(date), false))
-        b.push_str(if locale.language == "ar" { "، " } else { ", " })
+        out.push_str(weekday_name(locale, std.time.weekday(date), false))
+        out.push_str(if locale.language == LANG_AR { "، " } else { ", " })
     }
     let m_str = month_name_with(locale, date.month, short_month, .Format)
     match pat.order {
         .Mdy => {
-            b.push_str(m_str)
-            b.push_byte(32u8)
-            b.push_u64(date.day.to_u64())
-            b.push_str(", ")
-            push_year(mut b, date.year)
+            out.push_str(m_str)
+            out.push_byte(32u8)
+            out.push_u64(date.day.to_u64())
+            out.push_str(", ")
+            push_year_into(mut out, date.year)
         }
         _ => {
-            b.push_u64(date.day.to_u64())
+            out.push_u64(date.day.to_u64())
             if pat.day_dot {
-                b.push_byte(46u8)
+                out.push_byte(46u8)
             }
-            if locale.language == "es" && !short_month {
-                b.push_str(" de ")
-                b.push_str(m_str)
-                b.push_str(" de ")
-            } else if locale.language == "pt" && !short_month {
-                b.push_str(" de ")
-                b.push_str(m_str)
-                b.push_str(" de ")
-            } else if locale.language == "he" {
-                b.push_str(" ב")
-                b.push_str(m_str)
-                b.push_byte(32u8)
+            if (locale.language == LANG_ES || locale.language == LANG_PT) && !short_month {
+                out.push_str(" de ")
+                out.push_str(m_str)
+                out.push_str(" de ")
+            } else if locale.language == LANG_HE {
+                out.push_str(" ב")
+                out.push_str(m_str)
+                out.push_byte(32u8)
             } else {
-                b.push_byte(32u8)
-                b.push_str(m_str)
-                b.push_byte(32u8)
+                out.push_byte(32u8)
+                out.push_str(m_str)
+                out.push_byte(32u8)
             }
-            push_year(mut b, date.year)
+            push_year_into(mut out, date.year)
         }
     }
 }
@@ -269,31 +306,31 @@ priv fn weekday_index(wd: std.time.Weekday) -> u64 {
     }
 }
 
-priv fn push_2digits(mut b: std.text.Builder, n: u8) {
+priv fn push_2digits_into(mut out: std.bytes.Bytes, n: u8) {
     if n < 10u8 {
-        b.push_byte(48u8)
+        out.push_byte(48u8)
     }
-    b.push_u64(n.to_u64())
+    out.push_u64(n.to_u64())
 }
 
-priv fn push_num_opt_pad(mut b: std.text.Builder, n: u8, pad: bool) {
+priv fn push_num_opt_pad_into(mut out: std.bytes.Bytes, n: u8, pad: bool) {
     if pad && n < 10u8 {
-        b.push_byte(48u8)
+        out.push_byte(48u8)
     }
-    b.push_u64(n.to_u64())
+    out.push_u64(n.to_u64())
 }
 
-priv fn push_year(mut b: std.text.Builder, year: i32) {
+priv fn push_year_into(mut out: std.bytes.Bytes, year: i32) {
     if year < 0i32 {
-        b.push_byte(45u8)
+        out.push_byte(45u8)
         let mag = year.to_i64().unsigned_abs()
-        push_year_u64(mut b, mag)
+        push_year_u64_into(mut out, mag)
     } else {
-        push_year_u64(mut b, year.to_u64())
+        push_year_u64_into(mut out, year.to_u64())
     }
 }
 
-priv fn push_year_u64(mut b: std.text.Builder, y: u64) {
-    if y < 10u64 { b.push_str("000") } else if y < 100u64 { b.push_str("00") } else if y < 1000u64 { b.push_byte(48u8) }
-    b.push_u64(y)
+priv fn push_year_u64_into(mut out: std.bytes.Bytes, y: u64) {
+    if y < 10u64 { out.push_str("000") } else if y < 100u64 { out.push_str("00") } else if y < 1000u64 { out.push_byte(48u8) }
+    out.push_u64(y)
 }

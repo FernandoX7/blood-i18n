@@ -1,6 +1,7 @@
 /// CLDR-pluralized relative-time formatting supporting `Second`, `Minute`, `Hour`, `Day`,
 /// `Week`, `Month`, and `Year` with `RelativeStyle.Always` (`"1 day ago"`) and
-/// `RelativeStyle.Auto` (`"yesterday"`, `"today"`, `"tomorrow"`, `"last week"`, etc.).
+/// `RelativeStyle.Auto` (`"yesterday"`, `"today"`, `"tomorrow"`, `"last week"`, etc.),
+/// plus zero-allocation `*_into` buffer writers.
 namespace i18n
 
 /// Time unit for localized relative-time expressions (`"2 days ago"`, `"in 5 minutes"`).
@@ -23,11 +24,61 @@ pub enum RelativeStyle {
     Auto
 }
 
+priv struct RelativeFrame {
+    prefix: str
+    mid: str
+    suffix: str
+}
+
+/// Zero-allocation buffer writer for numeric CLDR-pluralized relative time (`RelativeStyle.Always`).
+pub fn format_relative_time_into(
+    locale: Locale,
+    value: i64,
+    unit: RelativeUnit,
+    mut out: std.bytes.Bytes,
+) {
+    format_relative_time_with_into(locale, value, unit, .Always, mut out)
+}
+
 /// Formats a relative offset in `unit` (`value < 0` = past such as `"2 days ago"`,
 /// `value >= 0` = future such as `"in 5 minutes"`), using numeric CLDR plural rules
 /// (`RelativeStyle.Always`).
 pub fn format_relative_time(locale: Locale, value: i64, unit: RelativeUnit) -> str {
     format_relative_time_with(locale, value, unit, .Always)
+}
+
+/// Zero-allocation buffer writer for relative time with explicit `RelativeStyle` (`Always` vs `Auto`).
+pub fn format_relative_time_with_into(
+    locale: Locale,
+    value: i64,
+    unit: RelativeUnit,
+    style: RelativeStyle,
+    mut out: std.bytes.Bytes,
+) {
+    if style == .Auto && value >= -1i64 && value <= 1i64 {
+        if auto_relative_phrase(locale, value, unit) is .Some(phrase) {
+            out.push_str(phrase)
+            return
+        }
+    }
+    let past = value < 0i64
+    let mag = value.unsigned_abs()
+    let cat = plural_cardinal(locale, PluralOperands.from_u64(mag))
+    let lang = locale.language.to_str()
+    let is_hant = locale.language == LANG_ZH && effective_script_subtag(locale) == .Some(SCR_HANT)
+    let u = relative_unit_word(lang, is_hant, cat, unit, past)
+    let frame = relative_frame(lang, is_hant, past)
+    if !frame.prefix.is_empty() {
+        out.push_str(frame.prefix)
+    }
+    format_u64_into(locale, mag, mut out)
+    if !frame.mid.is_empty() {
+        out.push_str(frame.mid)
+    }
+    out.push_str(u)
+    if !frame.suffix.is_empty() {
+        out.push_str(frame.suffix)
+    }
 }
 
 /// Formats a relative offset in `unit` with explicit `RelativeStyle` (`Always` vs `Auto`).
@@ -40,40 +91,44 @@ pub fn format_relative_time_with(
     unit: RelativeUnit,
     style: RelativeStyle,
 ) -> str {
-    if style == .Auto && value >= -1i64 && value <= 1i64 {
-        if auto_relative_phrase(locale, value, unit) is .Some(phrase) {
-            return phrase
-        }
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    format_relative_time_with_into(locale, value, unit, style, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Zero-allocation buffer writer selecting `Second`, `Minute`, `Hour`, or `Day` from seconds.
+pub fn format_relative_seconds_into(
+    locale: Locale,
+    delta_seconds: i64,
+    mut out: std.bytes.Bytes,
+) {
+    let mag = delta_seconds.unsigned_abs()
+    let sign: i64 = if delta_seconds < 0i64 { -1i64 } else { 1i64 }
+    if mag < 60u64 {
+        format_relative_time_into(locale, delta_seconds, .Second, mut out)
+    } else if mag < 3600u64 {
+        let mins = (mag / 60u64).to_i64() * sign
+        format_relative_time_into(locale, mins, .Minute, mut out)
+    } else if mag < 86400u64 {
+        let hrs = (mag / 3600u64).to_i64() * sign
+        format_relative_time_into(locale, hrs, .Hour, mut out)
+    } else {
+        let days = (mag / 86400u64).to_i64() * sign
+        format_relative_time_into(locale, days, .Day, mut out)
     }
-    let past = value < 0i64
-    let mag = value.unsigned_abs()
-    let num = format_u64(locale, mag)
-    let cat = plural_cardinal(locale, PluralOperands.from_u64(mag))
-    render_relative(locale, num, cat, unit, past)
 }
 
 /// Automatically selects the most appropriate unit (`Second`, `Minute`, `Hour`, `Day`)
 /// for a signed delta in seconds (`delta_seconds < 0` = past, `>= 0` = future).
 pub fn format_relative_seconds(locale: Locale, delta_seconds: i64) -> str {
-    let mag = delta_seconds.unsigned_abs()
-    let sign: i64 = if delta_seconds < 0i64 { -1i64 } else { 1i64 }
-    if mag < 60u64 {
-        format_relative_time(locale, delta_seconds, .Second)
-    } else if mag < 3600u64 {
-        let mins = (mag / 60u64).to_i64() * sign
-        format_relative_time(locale, mins, .Minute)
-    } else if mag < 86400u64 {
-        let hrs = (mag / 3600u64).to_i64() * sign
-        format_relative_time(locale, hrs, .Hour)
-    } else {
-        let days = (mag / 86400u64).to_i64() * sign
-        format_relative_time(locale, days, .Day)
-    }
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    format_relative_seconds_into(locale, delta_seconds, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 priv fn auto_relative_phrase(locale: Locale, value: i64, unit: RelativeUnit) -> Option<str> {
-    let lang = locale.language
-    let is_hant = lang == "zh" && locale.effective_script() == .Some("Hant")
+    let lang = locale.language.to_str()
+    let is_hant = locale.language == LANG_ZH && effective_script_subtag(locale) == .Some(SCR_HANT)
     if unit == .Second && value == 0i64 {
         return .Some(match lang {
             "es" => "ahora"
@@ -118,39 +173,40 @@ priv fn auto_relative_phrase(locale: Locale, value: i64, unit: RelativeUnit) -> 
     .None
 }
 
-priv fn render_relative(locale: Locale, num: str, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
-    let lang = locale.language
-    let is_hant = lang == "zh" && locale.effective_script() == .Some("Hant")
-    let u = relative_unit_word(lang, is_hant, cat, unit, past)
+priv fn relative_frame(lang: str, is_hant: bool, past: bool) -> RelativeFrame {
     if is_hant {
-        return if past { "$num $u前" } else { "$num $u後" }
+        return if past {
+            RelativeFrame { prefix: "", mid: " ", suffix: "前" }
+        } else {
+            RelativeFrame { prefix: "", mid: " ", suffix: "後" }
+        }
     }
     match lang {
-        "es" => if past { "hace $num $u" } else { "dentro de $num $u" }
-        "zh" => if past { "$num$u前" } else { "$num$u后" }
-        "hi" => if past { "$num $u पहले" } else { "$num $u में" }
-        "fr" => if past { "il y a $num $u" } else { "dans $num $u" }
-        "de" => if past { "vor $num $u" } else { "in $num $u" }
-        "ja" => if past { "$num$u前" } else { "$num$u後" }
-        "pt" => if past { "há $num $u" } else { "em $num $u" }
-        "nl" => if past { "$num $u geleden" } else { "over $num $u" }
-        "ko" => if past { "$num$u 전" } else { "$num$u 후" }
-        "pl" => if past { "$num $u temu" } else { "za $num $u" }
-        "it" => if past { "$num $u fa" } else { "tra $num $u" }
-        "ru" => if past { "$num $u назад" } else { "через $num $u" }
-        "uk" => if past { "$num $u тому" } else { "через $num $u" }
-        "tr" => if past { "$num $u önce" } else { "$num $u sonra" }
-        "id" => if past { "$num $u yang lalu" } else { "dalam $num $u" }
-        "vi" => if past { "$num $u trước" } else { "sau $num $u" }
-        "sv" => if past { "för $num $u sedan" } else { "om $num $u" }
-        "da" => if past { "for $num $u siden" } else { "om $num $u" }
-        "fi" => if past { "$num $u sitten" } else { "$num $u päästä" }
-        "cs" => if past { "před $num $u" } else { "za $num $u" }
-        "ro" => if past { "acum $num $u" } else { "peste $num $u" }
-        "th" => if past { "$num $uที่ผ่านมา" } else { "ในอีก $num $u" }
-        "ar" => if past { "قبل $num $u" } else { "خلال $num $u" }
-        "he" => if past { "לפני $num $u" } else { "בעוד $num $u" }
-        _ => if past { "$num $u ago" } else { "in $num $u" }
+        "es" => if past { RelativeFrame { prefix: "hace ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dentro de ", mid: " ", suffix: "" } }
+        "zh" => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "后" } }
+        "hi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " पहले" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " में" } }
+        "fr" => if past { RelativeFrame { prefix: "il y a ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dans ", mid: " ", suffix: "" } }
+        "de" => if past { RelativeFrame { prefix: "vor ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "in ", mid: " ", suffix: "" } }
+        "ja" => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "後" } }
+        "pt" => if past { RelativeFrame { prefix: "há ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "em ", mid: " ", suffix: "" } }
+        "nl" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " geleden" } } else { RelativeFrame { prefix: "over ", mid: " ", suffix: "" } }
+        "ko" => if past { RelativeFrame { prefix: "", mid: "", suffix: " 전" } } else { RelativeFrame { prefix: "", mid: "", suffix: " 후" } }
+        "pl" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " temu" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
+        "it" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " fa" } } else { RelativeFrame { prefix: "tra ", mid: " ", suffix: "" } }
+        "ru" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " назад" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
+        "uk" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " тому" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
+        "tr" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " önce" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " sonra" } }
+        "id" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " yang lalu" } } else { RelativeFrame { prefix: "dalam ", mid: " ", suffix: "" } }
+        "vi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " trước" } } else { RelativeFrame { prefix: "sau ", mid: " ", suffix: "" } }
+        "sv" => if past { RelativeFrame { prefix: "för ", mid: " ", suffix: " sedan" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
+        "da" => if past { RelativeFrame { prefix: "for ", mid: " ", suffix: " siden" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
+        "fi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " sitten" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " päästä" } }
+        "cs" => if past { RelativeFrame { prefix: "před ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
+        "ro" => if past { RelativeFrame { prefix: "acum ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "peste ", mid: " ", suffix: "" } }
+        "th" => if past { RelativeFrame { prefix: "", mid: " ", suffix: "ที่ผ่านมา" } } else { RelativeFrame { prefix: "ในอีก ", mid: " ", suffix: "" } }
+        "ar" => if past { RelativeFrame { prefix: "قبل ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "خلال ", mid: " ", suffix: "" } }
+        "he" => if past { RelativeFrame { prefix: "לפני ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "בעוד ", mid: " ", suffix: "" } }
+        _ => if past { RelativeFrame { prefix: "", mid: " ", suffix: " ago" } } else { RelativeFrame { prefix: "in ", mid: " ", suffix: "" } }
     }
 }
 

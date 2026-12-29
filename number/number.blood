@@ -92,17 +92,30 @@ pub fn format_percent_i64(locale: Locale, percent: i64) -> str {
 /// Formats a percentage value already in `0..100` scale (e.g. `78.5` with `1` dp -> `"78.5%"`).
 /// Rounds before sign evaluation so negative values rounding to zero format as `"0%"` (never `"-0%"`).
 pub fn format_percent_decimal(locale: Locale, percent: decimal.Decimal, fraction_digits: u8) -> str {
-    let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
-    format_percent_decimal_range(locale, percent, dp, dp)
+    let out = std.bytes.Bytes.with_capacity(40u64)
+    format_percent_decimal_into(locale, percent, fraction_digits, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
-/// Internal range-precision percentage formatter supporting distinct `min_dp..=max_dp`.
-priv fn format_percent_decimal_range(
+/// Zero-allocation buffer writer for a percentage value in `0..100` scale.
+pub fn format_percent_decimal_into(
+    locale: Locale,
+    percent: decimal.Decimal,
+    fraction_digits: u8,
+    mut out: std.bytes.Bytes,
+) {
+    let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
+    format_percent_decimal_range_into(locale, percent, dp, dp, mut out)
+}
+
+/// Internal range-precision percentage formatter writing directly into `out` (0 heap allocs).
+priv fn format_percent_decimal_range_into(
     locale: Locale,
     percent: decimal.Decimal,
     min_dp_in: u8,
     max_dp_in: u8,
-) -> str {
+    mut out: std.bytes.Bytes,
+) {
     let syms = number_symbols(locale)
     let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
     let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
@@ -119,7 +132,6 @@ priv fn format_percent_decimal_range(
         use_grouping: true
         rounding: .HalfEven
     }
-    let out = std.bytes.Bytes.with_capacity(40u64)
 
     if neg {
         out.push_str(syms.minus_sign)
@@ -139,6 +151,17 @@ priv fn format_percent_decimal_range(
             out.push_str(syms.percent_sign)
         }
     }
+}
+
+/// Internal range-precision percentage formatter supporting distinct `min_dp..=max_dp`.
+priv fn format_percent_decimal_range(
+    locale: Locale,
+    percent: decimal.Decimal,
+    min_dp_in: u8,
+    max_dp_in: u8,
+) -> str {
+    let out = std.bytes.Bytes.with_capacity(40u64)
+    format_percent_decimal_range_into(locale, percent, min_dp_in, max_dp_in, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
@@ -173,14 +196,14 @@ priv fn divisor_exp10(divisor: u64) -> u32 {
 }
 
 priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> CompactResolved {
-    let tiers = compact_tiers(locale)
+    let (tiers, tier_count) = compact_tiers(locale)
     let neg = value.is_negative()
     let mag = value.abs()
 
     // Find highest tier where mag >= tier.divisor (tiers are ordered descending).
     let chosen_idx: Option<u64> = .None
     let idx = 0u64
-    while idx < tiers.len() {
+    while idx < tier_count {
         let div_dec = decimal.Decimal.from_u64(tiers[idx].divisor)
         if mag.ge(div_dec) {
             chosen_idx = .Some(idx)
@@ -190,8 +213,8 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
     }
 
     // If below the smallest compact tier, check whether 1-dp rounding crosses into it (e.g. 999.96 -> 1K).
-    if chosen_idx.is_none() && !tiers.is_empty() {
-        let last_idx = tiers.len() - 1u64
+    if chosen_idx.is_none() && tier_count > 0u64 {
+        let last_idx = tier_count - 1u64
         let rounded_plain = if mag.scale() > 1u8 {
             (try mag.round_dp_with(1u8, .HalfEven)).ok() ?? mag
         } else {
@@ -248,15 +271,20 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
     }
 }
 
-/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
-/// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
-pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
+/// Zero-allocation buffer writer for CLDR compact notation when `out` has sufficient capacity.
+pub fn format_compact_decimal_into(locale: Locale, value: decimal.Decimal, mut out: std.bytes.Bytes) {
     let syms = number_symbols(locale)
     let c = resolve_compact_decimal(locale, value)
     let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: c.max_dp, use_grouping: true, rounding: .HalfEven }
-    let out = std.bytes.Bytes.with_capacity(40u64)
     format_decimal_with_symbols_into(c.scaled, opts, syms, mut out)
     out.push_str(c.suffix)
+}
+
+/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
+/// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
+pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
+    let out = std.bytes.Bytes.with_capacity(40u64)
+    format_compact_decimal_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
 }
 

@@ -49,16 +49,16 @@ priv fn ref_welsh_ordinal(n: u64) -> PluralCategory {
 
 test "verify.property proves format_decimal / parse_decimal exact roundtrip across locales" {
     let locales = [
-        Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .Some("DE"), variants: [] },
-        Locale { language: "fr", script: .None, r#region: .Some("FR"), variants: [] },
-        Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
-        Locale { language: "es", script: .None, r#region: .Some("ES"), variants: [] },
-        Locale { language: "pl", script: .None, r#region: .Some("PL"), variants: [] },
-        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
-        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
-        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
+        fuzz_loc("en-US"),
+        fuzz_loc("de-DE"),
+        fuzz_loc("fr-FR"),
+        fuzz_loc("hi-IN"),
+        fuzz_loc("de-CH"),
+        fuzz_loc("es-ES"),
+        fuzz_loc("pl-PL"),
+        fuzz_loc("ar-MA"),
+        fuzz_loc("fa-IR"),
+        fuzz_loc("ur-PK"),
     ]
     verify.property(verify.TrialOptions { seed: 601u64, trials: 200u64, name: "decimal_parse_roundtrip" }) { mut t =>
         let loc = locales[t.pick(locales.len())]
@@ -96,7 +96,7 @@ test "verify.property proves plural_cardinal and plural_ordinal always belong to
 }
 
 test "verify.compare proves Arabic, Slovenian, Lithuanian, and Welsh plurals match reference oracles" {
-    let ar = Locale { language: "ar", script: .None, r#region: .None, variants: [] }
+    let ar = fuzz_loc("ar")
     verify.compare<u64, PluralCategory>(
         verify.TrialOptions { seed: 603u64, trials: 250u64, name: "arabic_plural_diff" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 5000u64) },
@@ -104,7 +104,7 @@ test "verify.compare proves Arabic, Slovenian, Lithuanian, and Welsh plurals mat
         |n: u64| -> PluralCategory { ref_arabic_cardinal(n) },
     )
 
-    let sl = Locale { language: "sl", script: .None, r#region: .None, variants: [] }
+    let sl = fuzz_loc("sl")
     verify.compare<u64, PluralCategory>(
         verify.TrialOptions { seed: 604u64, trials: 250u64, name: "slovenian_plural_diff" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 5000u64) },
@@ -112,7 +112,7 @@ test "verify.compare proves Arabic, Slovenian, Lithuanian, and Welsh plurals mat
         |n: u64| -> PluralCategory { ref_slovenian_cardinal(n) },
     )
 
-    let lt = Locale { language: "lt", script: .None, r#region: .None, variants: [] }
+    let lt = fuzz_loc("lt")
     verify.compare<u64, PluralCategory>(
         verify.TrialOptions { seed: 605u64, trials: 250u64, name: "lithuanian_plural_diff" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 5000u64) },
@@ -120,7 +120,7 @@ test "verify.compare proves Arabic, Slovenian, Lithuanian, and Welsh plurals mat
         |n: u64| -> PluralCategory { ref_lithuanian_cardinal(n) },
     )
 
-    let cy = Locale { language: "cy", script: .None, r#region: .None, variants: [] }
+    let cy = fuzz_loc("cy")
     verify.compare<u64, PluralCategory>(
         verify.TrialOptions { seed: 606u64, trials: 200u64, name: "welsh_ordinal_diff" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 50u64) },
@@ -134,7 +134,7 @@ test "verify.breaks proves Arabic and Slovenian differential oracles catch mutan
         verify.TrialOptions { seed: 607u64, trials: 128u64, name: "mutant_ar_drops_two" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 20u64) },
         |n: u64| -> PluralCategory {
-            let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+            let en = fuzz_loc("en")
             plural_cardinal(en, PluralOperands.from_u64(n))
         },
         |n: u64| -> PluralCategory { ref_arabic_cardinal(n) },
@@ -143,7 +143,7 @@ test "verify.breaks proves Arabic and Slovenian differential oracles catch mutan
         verify.TrialOptions { seed: 608u64, trials: 128u64, name: "mutant_sl_uses_pl" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 200u64) },
         |n: u64| -> PluralCategory {
-            let pl = Locale { language: "pl", script: .None, r#region: .None, variants: [] }
+            let pl = fuzz_loc("pl")
             plural_cardinal(pl, PluralOperands.from_u64(n))
         },
         |n: u64| -> PluralCategory { ref_slovenian_cardinal(n) },
@@ -198,7 +198,7 @@ test "fuzz MF2 parser, evaluator, and HTML renderer never trap or emit XSS sinks
         101u8, 105u8, 108u8, 109u8, 110u8, 111u8, 112u8, 114u8, 115u8, 116u8, 117u8,
     ]
     let tpl = draw_fuzz_utf8_str(mut t, 140u64, alpha)
-    let en = Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] }
+    let en = fuzz_loc("en-US")
     let args = [
         arg_str("a", "<script>alert(1)</script>"),
         arg_str("u", "javascript:alert(1)"),
@@ -224,14 +224,14 @@ test "fuzz MF2 parser, evaluator, and HTML renderer never trap or emit XSS sinks
 test "fuzz parse_decimal never traps across locales and enforces length cap" (seed: u64, mut t: std.Tape) {
     let _ = seed
     let locs = [
-        Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .Some("DE"), variants: [] },
-        Locale { language: "fr", script: .None, r#region: .Some("FR"), variants: [] },
-        Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
-        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
-        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
-        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
+        fuzz_loc("en-US"),
+        fuzz_loc("de-DE"),
+        fuzz_loc("fr-FR"),
+        fuzz_loc("hi-IN"),
+        fuzz_loc("de-CH"),
+        fuzz_loc("ar-MA"),
+        fuzz_loc("fa-IR"),
+        fuzz_loc("ur-PK"),
     ]
     let alpha: [u8] = [
         48u8, 49u8, 50u8, 53u8, 57u8, 44u8, 46u8, 39u8, 32u8, 45u8, 43u8, 97u8, 101u8,
@@ -256,8 +256,8 @@ test "fuzz Catalog.from_json never traps and stays atomic on malformed JSON" (se
         123u8, 125u8, 91u8, 93u8, 34u8, 58u8, 44u8, 92u8, 32u8, 10u8,
         97u8, 98u8, 110u8, 117u8, 48u8, 49u8, 116u8, 102u8, 36u8,
     ]
-    let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
-    let fr = Locale { language: "fr", script: .None, r#region: .None, variants: [] }
+    let en = fuzz_loc("en")
+    let fr = fuzz_loc("fr")
     let raw = draw_fuzz_utf8_str(mut t, 140u64, alpha)
     let _ = try Catalog.from_json(en, en, raw)
     let cat = Catalog.new(en)
@@ -271,13 +271,13 @@ test "fuzz Catalog.from_json never traps and stays atomic on malformed JSON" (se
 test "fuzz 6-category Arabic, Welsh, Hebrew, Slovenian, Lithuanian, and Slavic plurals" (seed: u64, mut t: std.Tape) {
     let _ = seed
     let locs = [
-        Locale { language: "ar", script: .None, r#region: .None, variants: [] },
-        Locale { language: "he", script: .None, r#region: .None, variants: [] },
-        Locale { language: "cy", script: .None, r#region: .None, variants: [] },
-        Locale { language: "sl", script: .None, r#region: .None, variants: [] },
-        Locale { language: "lt", script: .None, r#region: .None, variants: [] },
-        Locale { language: "pl", script: .None, r#region: .None, variants: [] },
-        Locale { language: "ru", script: .None, r#region: .None, variants: [] },
+        fuzz_loc("ar"),
+        fuzz_loc("he"),
+        fuzz_loc("cy"),
+        fuzz_loc("sl"),
+        fuzz_loc("lt"),
+        fuzz_loc("pl"),
+        fuzz_loc("ru"),
     ]
     let loc = locs[t.pick(locs.len())]
     let n = t.draw<i64>()

@@ -58,7 +58,7 @@ priv fn validate_and_extract_mf2(template: str) -> Vec<str> fails { Error } {
     let empty_env: Vec<Mf2Binding> = []
     let empty_args: Vec<ArgEntry> = []
     let dummy_parts: Vec<MessagePart> = []
-    let fallback_loc = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+    let fallback_loc = Locale { language: LANG_EN }
 
     for d in msg.decls {
         collect_expr_external_vars(d.expr, locals.view_of(), mut names)

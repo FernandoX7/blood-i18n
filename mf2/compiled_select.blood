@@ -1,0 +1,435 @@
+/// Selector matching, operand extraction, ICU1 branching, and allowlisted XSS-safe
+/// HTML tag emission for pre-compiled `CompiledMessage` IR.
+namespace i18n
+
+priv fn operand_to_decimal(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> Option<decimal.Decimal> {
+    match op {
+        .Empty => .None
+        .Literal { start, len } => {
+            let p: Option<decimal.Decimal> = try decimal.Decimal.parse(pool_slice(msg, start, len))
+            p
+        }
+        .Arg(ai) => {
+            let .Some(idx) = find_arg_idx(msg, ai, args) else { return .None }
+            match args[idx].value {
+                .Int(v) => .Some(decimal.Decimal.from_i64(v))
+                .UInt(v) => .Some(decimal.Decimal.from_u64(v))
+                .Decimal(d) => .Some(d)
+                .Text(s) => { let p: Option<decimal.Decimal> = try decimal.Decimal.parse(s); p }
+            }
+        }
+        .Decl(di) => operand_to_decimal(msg, msg.decls[di.to_u64()].eff_raw_source, args)
+    }
+}
+
+priv fn operand_to_operands(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> Option<PluralOperands> {
+    match op {
+        .Empty => .None
+        .Literal { start, len } => (try PluralOperands.parse(pool_slice(msg, start, len))).ok()
+        .Arg(ai) => {
+            let .Some(idx) = find_arg_idx(msg, ai, args) else { return .None }
+            match args[idx].value {
+                .Int(v) => .Some(PluralOperands.from_i64(v))
+                .UInt(v) => .Some(PluralOperands.from_u64(v))
+                .Decimal(d) => .Some(PluralOperands.from_decimal(d))
+                .Text(s) => (try PluralOperands.parse(s)).ok()
+            }
+        }
+        .Decl(di) => operand_to_operands(msg, msg.decls[di.to_u64()].eff_raw_source, args)
+    }
+}
+
+priv fn operand_to_byte_u64(msg: CompiledMessage, op: CompiledOperand, dec: decimal.Decimal, args: [ArgEntry]) -> u64 {
+    if op is .Arg(ai) {
+        if find_arg_idx(msg, ai, args) is .Some(idx) {
+            match args[idx].value {
+                .UInt(u) => return u
+                .Int(v) => return v.unsigned_abs()
+                _ => ()
+            }
+        }
+    }
+    (try dec.abs().to_u64_trunc()).ok() ?? 0u64
+}
+
+priv fn operand_is_present(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> bool {
+    match op {
+        .Empty => false
+        .Literal { .. } => true
+        .Arg(ai) => find_arg_idx(msg, ai, args).is_some()
+        .Decl(di) => operand_is_present(msg, msg.decls[di.to_u64()].eff_raw_source, args)
+    }
+}
+
+priv fn operand_is_numeric_arg(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> bool {
+    if op is .Arg(ai) {
+        if find_arg_idx(msg, ai, args) is .Some(idx) {
+            return match args[idx].value { .Int(_) | .UInt(_) | .Decimal(_) => true, _ => false }
+        }
+    }
+    false
+}
+
+priv fn emit_operand_raw_str_into(
+    msg: CompiledMessage,
+    op: CompiledOperand,
+    args: [ArgEntry],
+    fallback: str,
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    match op {
+        .Empty => emit_text(fallback, escape_html, mut out)
+        .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
+        .Arg(ai) => {
+            let .Some(idx) = find_arg_idx(msg, ai, args) else {
+                emit_text(fallback, escape_html, mut out)
+                return
+            }
+            match args[idx].value {
+                .Text(s) => emit_text(s, escape_html, mut out)
+                .Int(v) => {
+                    if v < 0i64 { out.push_byte(45u8) }
+                    out.push_u64(v.unsigned_abs())
+                }
+                .UInt(v) => out.push_u64(v)
+                .Decimal(d) => {
+                    let buf = [0u8; 64]
+                    let n = (try d.format_into(mut buf)).ok() ?? 0u64
+                    out.push_bytes(buf[0u64..n])
+                }
+            }
+        }
+        .Decl(di) => emit_operand_raw_str_into(msg, msg.decls[di.to_u64()].eff_raw_source, args, fallback, escape_html, mut out)
+    }
+}
+
+priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: CompiledOperand, args: [ArgEntry]) -> str {
+    match op {
+        .Empty => ""
+        .Literal { start, len } => pool_slice(msg, start, len).to_owned()
+        .Arg(ai) => {
+            let .Some(idx) = find_arg_idx(msg, ai, args) else { return "" }
+            match args[idx].value {
+                .Text(s) => s.clone()
+                .Int(v) => "$v"
+                .UInt(v) => "$v"
+                .Decimal(d) => d.to_str()
+            }
+        }
+        .Decl(di) => {
+            let out = std.bytes.Bytes.with_capacity(32u64)
+            let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
+            eval_compiled_expr_into(msg, locale, d_expr, args, false, mut out)
+            (try out.into_str()).ok() ?? ""
+        }
+    }
+}
+
+priv fn select_compiled_variant(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> u64 {
+    let best_idx = 0u64
+    let best_ranks = [0u8; 8]
+    let found_any = false
+    let sel_count = msg.selectors.len()
+    let vi = 0u64
+    while vi < msg.variants.len() {
+        let v = msg.variants[vi]
+        let cur_ranks = [0u8; 8]
+        let matched = true
+        let si = 0u64
+        while si < sel_count {
+            let key = msg.match_keys[v.key_start.to_u64() + si]
+            let r = score_compiled_key(msg, locale, msg.selectors[si], key, args)
+            if r == 0u8 { matched = false; break }
+            cur_ranks[si] = r
+            si = si + 1u64
+        }
+        if matched && (!found_any || ranks_array_greater(cur_ranks, best_ranks, sel_count)) {
+            found_any = true
+            best_idx = vi
+            best_ranks = cur_ranks
+        }
+        vi = vi + 1u64
+    }
+    best_idx
+}
+
+priv fn ranks_array_greater(a: [u8; 8], b: [u8; 8], n: u64) -> bool {
+    let i = 0u64
+    while i < n {
+        if a[i] > b[i] { return true }
+        if a[i] < b[i] { return false }
+        i = i + 1u64
+    }
+    false
+}
+
+priv fn is_numeric_builtin(kind: BuiltinKind) -> bool {
+    match kind {
+        .Number | .Integer | .Ordinal | .Compact | .Percent | .Currency | .Bytes => true
+        _ => false
+    }
+}
+
+priv fn score_compiled_key(
+    msg: CompiledMessage,
+    locale: Locale,
+    sel: CompiledOperand,
+    key: CompiledMatchKey,
+    args: [ArgEntry],
+) -> u8 {
+    if key.is_wildcard { return 1u8 }
+    let (raw_src, base_spec, is_local_decl, decl_id_opt): (CompiledOperand, CompiledFormatSpec, bool, Option<u16>) = match sel {
+        .Decl(di) => {
+            let d = msg.decls[di.to_u64()]
+            (d.eff_raw_source, d.eff_spec, d.is_local, .Some(di))
+        }
+        other => (other, CompiledFormatSpec {}, false, .None)
+    }
+    if !operand_is_present(msg, raw_src, args) { return 0u8 }
+    let spec = resolve_dynamic_spec(msg, locale, base_spec, args)
+    let is_ord = spec.kind == .Ordinal || spec.select_mode == 1u8
+    let is_num = if is_numeric_builtin(spec.kind) {
+        true
+    } else if spec.kind == .String {
+        false
+    } else {
+        operand_is_numeric_arg(msg, raw_src, args)
+    }
+
+    if is_num {
+        let .Some((dec, op)) = compiled_selector_dec_op(msg, locale, raw_src, spec, args) else { return 0u8 }
+        if key.has_exact && key.exact_dec == dec { return 3u8 }
+        if spec.select_mode != 2u8 && key.has_plural {
+            let got = if is_ord { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
+            if got == key.plural_cat { return 2u8 }
+        }
+        return 0u8
+    }
+
+    let key_s = pool_slice(msg, key.text_start, key.text_len)
+    if is_local_decl {
+        if decl_id_opt is .Some(di) {
+            let val = resolve_operand_str_val(msg, locale, .Decl(di), args)
+            return if val == key_s { 3u8 } else { 0u8 }
+        }
+    }
+    if operand_raw_eq_str(msg, raw_src, args, key_s) { 3u8 } else { 0u8 }
+}
+
+priv fn operand_raw_eq_str(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry], want: str) -> bool {
+    match op {
+        .Empty => want.is_empty()
+        .Literal { start, len } => pool_slice(msg, start, len) == want
+        .Arg(ai) => {
+            let .Some(idx) = find_arg_idx(msg, ai, args) else { return want.is_empty() }
+            match args[idx].value {
+                .Text(s) => s == want
+                .Int(v) => "$v" == want
+                .UInt(v) => "$v" == want
+                .Decimal(d) => d.to_str() == want
+            }
+        }
+        .Decl(di) => operand_raw_eq_str(msg, msg.decls[di.to_u64()].eff_raw_source, args, want)
+    }
+}
+
+priv fn compiled_selector_dec_op(
+    msg: CompiledMessage,
+    locale: Locale,
+    raw_src: CompiledOperand,
+    spec: CompiledFormatSpec,
+    args: [ArgEntry],
+) -> Option<(decimal.Decimal, PluralOperands)> {
+    let .Some(dec) = operand_to_decimal(msg, raw_src, args) else { return .None }
+    match spec.kind {
+        .Compact => {
+            let c = resolve_compact_decimal(locale, dec)
+            return .Some((c.exact, PluralOperands.from_decimal_compact(c.scaled, c.exp_c)))
+        }
+        .Integer | .Ordinal => {
+            let rounded = (try dec.round_dp_with(0u8, .HalfEven)).ok() ?? dec
+            return .Some((rounded, PluralOperands.from_decimal(rounded)))
+        }
+        .Percent => {
+            let (pct_val, min_dp, max_dp) = resolve_compiled_percent(dec, spec)
+            if format_selector_range_operands(pct_val, min_dp, max_dp) is .Some(res) { return .Some(res) }
+            return .Some((pct_val, PluralOperands.from_decimal(pct_val)))
+        }
+        .Currency => {
+            let (_, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
+            if format_selector_range_operands(dec, min_dp, max_dp) is .Some(res) { return .Some(res) }
+            return .Some((dec, PluralOperands.from_decimal(dec)))
+        }
+        .Bytes => {
+            let mag = operand_to_byte_u64(msg, raw_src, dec, args)
+            let b = resolve_bytes(mag, spec.byte_base, compiled_bytes_dp(spec))
+            if format_selector_range_operands(b.scaled, b.min_dp, b.max_dp) is .Some((_, op)) { return .Some((b.exact, op)) }
+            return .Some((b.exact, PluralOperands.from_decimal(b.scaled)))
+        }
+        .Number => {
+            let min_dp = if spec.has_min_dp { spec.min_dp } else { 0u8 }
+            if dec.scale() == 0u8 && min_dp == 0u8 { return .Some((dec, PluralOperands.from_decimal(dec))) }
+            let max_dp = std.num.max<u8>(if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }, min_dp)
+            if format_selector_range_operands(dec, min_dp, max_dp) is .Some(res) { return .Some(res) }
+        }
+        _ => ()
+    }
+    let .Some(op) = operand_to_operands(msg, raw_src, args) else { return .None }
+    .Some((dec, op))
+}
+
+priv fn select_compiled_icu_branch(
+    msg: CompiledMessage,
+    locale: Locale,
+    node: CompiledIcuNode,
+    args: [ArgEntry],
+) -> u64 {
+    let start = node.branch_start.to_u64()
+    let end = start + node.branch_len.to_u64()
+    if node.kind == .Select {
+        let i = start
+        while i < end {
+            let br = msg.icu_branches[i]
+            if operand_raw_eq_str(msg, .Arg(node.arg_idx), args, pool_slice(msg, br.text_start, br.text_len)) { return i }
+            i = i + 1u64
+        }
+        return node.other_branch_idx.to_u64()
+    }
+    let op_arg = CompiledOperand.Arg(node.arg_idx)
+    let .Some(op) = operand_to_operands(msg, op_arg, args) else { return node.other_branch_idx.to_u64() }
+    if operand_to_decimal(msg, op_arg, args) is .Some(dec) {
+        let i = start
+        while i < end {
+            let br = msg.icu_branches[i]
+            if br.has_exact && br.exact_dec == dec { return i }
+            i = i + 1u64
+        }
+    }
+    let cat = if node.kind == .SelectOrdinal { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
+    let i = start
+    while i < end {
+        let br = msg.icu_branches[i]
+        if br.has_plural && br.plural_cat == cat { return i }
+        i = i + 1u64
+    }
+    node.other_branch_idx.to_u64()
+}
+
+priv fn resolve_compiled_tag_attrs(
+    msg: CompiledMessage,
+    locale: Locale,
+    tag: CompiledTag,
+    args: [ArgEntry],
+) -> Vec<TagAttr> {
+    let attrs: Vec<TagAttr> = []
+    let start = tag.attr_start.to_u64()
+    let end = start + tag.attr_len.to_u64()
+    let i = start
+    while i < end {
+        let a = msg.tag_attrs[i]
+        attrs.push(TagAttr {
+            name: pool_slice(msg, a.name_start, a.name_len).to_owned()
+            value: resolve_operand_str_val(msg, locale, a.val_operand, args)
+        })
+        i = i + 1u64
+    }
+    attrs
+}
+
+priv fn emit_compiled_open_tag_html(
+    msg: CompiledMessage,
+    locale: Locale,
+    tag: CompiledTag,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) {
+    if tag.html_tag == .None { return }
+    if tag.attr_len == 0u16 {
+        out.push_str(html_open_tag_literal(tag.html_tag))
+        return
+    }
+    let html_name = html_tag_name(tag.html_tag)
+    let is_anchor = tag.html_tag == .A
+    out.push_byte(60u8)
+    out.push_str(html_name)
+
+    let href_val: Option<str> = .None
+    let target_val: Option<str> = .None
+    let rel_val: Option<str> = .None
+    let class_val: Option<str> = .None
+    let title_val: Option<str> = .None
+    let lang_val: Option<str> = .None
+    let dir_val: Option<str> = .None
+
+    let start = tag.attr_start.to_u64()
+    let end = start + tag.attr_len.to_u64()
+    let i = start
+    while i < end {
+        let a = msg.tag_attrs[i]
+        if a.kind != .Other {
+            let aval = resolve_operand_str_val(msg, locale, a.val_operand, args)
+            match a.kind {
+                .Href => if is_anchor && href_val.is_none() {
+                    if (try html.Url.parse(aval)).ok() is .Some(u) {
+                        let u_str = u.as_str()
+                        if !u_str.is_empty() { href_val = .Some(u_str.to_owned()) }
+                    }
+                }
+                .Target => if is_anchor && target_val.is_none() && (aval == "_blank" || aval == "_self" || aval == "_parent" || aval == "_top") {
+                    target_val = .Some(move aval)
+                }
+                .Rel => if is_anchor && rel_val.is_none() { rel_val = .Some(move aval) }
+                .Class => if class_val.is_none() { class_val = .Some(move aval) }
+                .Title => if title_val.is_none() { title_val = .Some(move aval) }
+                .Lang => if lang_val.is_none() { lang_val = .Some(move aval) }
+                .Dir => if dir_val.is_none() && (aval == "ltr" || aval == "rtl" || aval == "auto") { dir_val = .Some(move aval) }
+                .Other => ()
+            }
+        }
+        i = i + 1u64
+    }
+
+    if href_val is .Some(v) { emit_escaped_attr("href", v, mut out) }
+    if target_val is .Some(v) { emit_escaped_attr("target", v, mut out) }
+    if is_anchor {
+        if target_val == .Some("_blank") {
+            emit_escaped_attr("rel", harden_blank_rel(rel_val ?? ""), mut out)
+        } else if rel_val is .Some(v) {
+            emit_escaped_attr("rel", v, mut out)
+        }
+    }
+    if class_val is .Some(v) { emit_escaped_attr("class", v, mut out) }
+    if title_val is .Some(v) { emit_escaped_attr("title", v, mut out) }
+    if lang_val is .Some(v) { emit_escaped_attr("lang", v, mut out) }
+    if dir_val is .Some(v) { emit_escaped_attr("dir", v, mut out) }
+    out.push_byte(62u8)
+}
+
+priv fn html_tag_name(t: HtmlTagKind) -> str {
+    match t {
+        .B => "b", .Strong => "strong", .I => "i", .Em => "em", .U => "u", .Del => "del"
+        .Code => "code", .Kbd => "kbd", .Mark => "mark", .Small => "small", .Sub => "sub"
+        .Sup => "sup", .Span => "span", .A => "a", .Br => "br", .Wbr => "wbr", .None => ""
+    }
+}
+
+priv fn html_open_tag_literal(t: HtmlTagKind) -> str {
+    match t {
+        .B => "<b>", .Strong => "<strong>", .I => "<i>", .Em => "<em>", .U => "<u>", .Del => "<del>"
+        .Code => "<code>", .Kbd => "<kbd>", .Mark => "<mark>", .Small => "<small>", .Sub => "<sub>"
+        .Sup => "<sup>", .Span => "<span>", .A => "<a>", _ => ""
+    }
+}
+
+priv fn html_close_tag_literal(t: HtmlTagKind) -> str {
+    match t {
+        .B => "</b>", .Strong => "</strong>", .I => "</i>", .Em => "</em>", .U => "</u>", .Del => "</del>"
+        .Code => "</code>", .Kbd => "</kbd>", .Mark => "</mark>", .Small => "</small>", .Sub => "</sub>"
+        .Sup => "</sup>", .Span => "</span>", .A => "</a>", _ => ""
+    }
+}
+
+priv fn html_standalone_tag_literal(t: HtmlTagKind) -> str {
+    match t { .Br => "<br>", .Wbr => "<wbr>", _ => "" }
+}

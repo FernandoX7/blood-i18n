@@ -219,12 +219,13 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 p.unlink()
 
             i18n_orig = (root / "i18n.blood").read_text(encoding="utf-8")
-            (root / "i18n.blood").write_text(
-                i18n_orig.replace("MAX_JSON_CATALOG_KEYS", "MAX_OTHER"), encoding="utf-8"
-            )
-            errs = []
-            ARCH.check_library_purity_and_layering(errs, root)
-            self.assertTrue(any("MAX_JSON_CATALOG_KEYS" in e for e in errs))
+            for const_name in ("MAX_JSON_CATALOG_KEYS", "MAX_CATALOG_MAP_BYTES"):
+                (root / "i18n.blood").write_text(
+                    i18n_orig.replace(const_name, "MAX_OTHER"), encoding="utf-8"
+                )
+                errs = []
+                ARCH.check_library_purity_and_layering(errs, root)
+                self.assertTrue(any(const_name in e for e in errs))
             (root / "i18n.blood").write_text(i18n_orig, encoding="utf-8")
 
             (root / "message_parts.blood").write_text(

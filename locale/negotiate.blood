@@ -176,12 +176,13 @@ priv fn match_single_range(
     // Pass 2: RFC 4647 progressive subtag stripping on requested locale (`es-MX` -> `es`,
     // `zh-Hans-CN` -> `zh-Hans`), refusing steps that cross into an incompatible script
     // (e.g. `zh-Hant` / `zh-TW` never strips to Simplified `zh`; `sr-Latn` / `sr-ME` never strips to Cyrillic `sr`).
-    let req_script = req.effective_script()
+    let req_script = effective_script_subtag(req)
     let chain = req.fallback_chain()
+    let chain_slice = chain.as_slice()
     let ci = 1u64
-    while ci < chain.len() {
-        let step = chain[ci]
-        if !scripts_compatible(req_script, step.effective_script()) {
+    while ci < chain_slice.len() {
+        let step = chain_slice[ci]
+        if !scripts_compatible(req_script, effective_script_subtag(step)) {
             ci = ci + 1u64
             continue
         }
@@ -198,7 +199,7 @@ priv fn match_single_range(
     }
 
     // Pass 3: Script & region affinity (`pt` -> `pt-BR`, `zh` -> `zh-Hans`, `en-AU` -> `en-US`).
-    let req_region = req.effective_region()
+    let req_region = effective_region_subtag(req)
     let affinity_spec: u8 = if req.script.is_some() { 2u8 } else { 1u8 }
     let tier_b: Option<Locale> = .None
 
@@ -206,9 +207,9 @@ priv fn match_single_range(
     while j < supported.len() {
         let cand = supported[j]
         if cand.language == req.language && !is_excluded_for_range(affinity_spec, cand, all_ranges) {
-            let cand_script = cand.effective_script()
+            let cand_script = effective_script_subtag(cand)
             if scripts_compatible(req_script, cand_script) {
-                let cand_region = cand.effective_region()
+                let cand_region = effective_region_subtag(cand)
                 if req_region == cand_region {
                     return .Some(cand.clone())
                 }
@@ -223,7 +224,7 @@ priv fn match_single_range(
     tier_b
 }
 
-priv fn scripts_compatible(a: Option<str>, b: Option<str>) -> bool {
+priv fn scripts_compatible(a: Option<Script>, b: Option<Script>) -> bool {
     match (a, b) {
         (.Some(sa), .Some(sb)) => sa == sb
         _ => true
@@ -235,14 +236,14 @@ priv fn locale_matches_filter(range: Locale, candidate: Locale) -> bool {
         return false
     }
     if range.script is .Some(rs) {
-        if candidate.effective_script() != .Some(rs.clone()) {
+        if effective_script_subtag(candidate) != .Some(rs) {
             return false
         }
-    } else if range.r#region.is_some() && !scripts_compatible(range.effective_script(), candidate.effective_script()) {
+    } else if range.r#region.is_some() && !scripts_compatible(effective_script_subtag(range), effective_script_subtag(candidate)) {
         return false
     }
     if range.r#region is .Some(rr) {
-        if candidate.r#region != .Some(rr.clone()) {
+        if candidate.r#region != .Some(rr) {
             return false
         }
     }

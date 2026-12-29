@@ -48,6 +48,9 @@ pub const MAX_JSON_CATALOG_DEPTH: u64 = 16u64
 /// Maximum flattened translation entries accepted from a single JSON catalog payload.
 pub const MAX_JSON_CATALOG_KEYS: u64 = 65536u64
 
+/// Maximum logical `std.SecureMap` backing-table bytes permitted per `Catalog` / `CompiledCatalog` (16 MiB).
+pub const MAX_CATALOG_MAP_BYTES: u64 = 16_777_216u64
+
 /// Typed recoverable failure raised by parsers, formatters, and validators.
 @derive(Eq, Show)
 pub enum Error {
@@ -95,10 +98,10 @@ pub fn parse_posix_locale(raw: str) -> Option<Locale> {
     if at_pos < head_end && at_pos + 1u64 < head_end {
         let mod_raw = std.text.ascii_lower_str(trimmed[(at_pos + 1u64)..head_end].clone())
         if mod_raw == "latin" && loc.script.is_none() {
-            return .Some(Locale { script: .Some("Latn"), ..loc })
+            return .Some(Locale { script: .Some(SCR_LATN), ..loc })
         }
         if mod_raw == "cyrillic" && loc.script.is_none() {
-            return .Some(Locale { script: .Some("Cyrl"), ..loc })
+            return .Some(Locale { script: .Some(SCR_CYRL), ..loc })
         }
     }
     .Some(loc)

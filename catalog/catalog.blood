@@ -1,19 +1,52 @@
-/// Translation catalog with BCP 47 fallback resolution, structured `MessagePart`
-/// and XSS-safe `html.Html` formatting, and bounded nested-JSON loading (`std.json`).
+/// Translation catalog hardened with `std.SecureMap` (`with_key` + `capacity_bytes` budgeting),
+/// script-safe BCP 47 fallback resolution, structured `MessagePart` and XSS-safe `html.Html`
+/// formatting, and atomic bounded nested-JSON loading (`std.json.Cursor`).
 namespace i18n
 
-/// Multi-locale message catalog with automatic fallback chain resolution.
+/// Deterministic 128-bit SipHash key for `caps: []` default catalogs (`"blood-i18n-v030!"`).
+priv const DEFAULT_CATALOG_SIP_KEY_BYTES: [u8; 16] = [
+    0x62u8, 0x6Cu8, 0x6Fu8, 0x6Fu8, 0x64u8, 0x2Du8, 0x69u8, 0x31u8,
+    0x38u8, 0x6Eu8, 0x2Du8, 0x76u8, 0x30u8, 0x33u8, 0x30u8, 0x21u8,
+]
+
+priv fn default_catalog_sip_key() -> std.crypto.SipKey {
+    std.crypto.SipKey.from_bytes(DEFAULT_CATALOG_SIP_KEY_BYTES)
+}
+
+/// Multi-locale message catalog backed by HashDoS-hardened `std.SecureMap` with
+/// byte-level `capacity_bytes` budgeting and script-safe BCP 47 fallback resolution.
 pub struct Catalog {
     priv base_locale: Locale
-    priv bundles: Map<str, Map<str, str>>
+    priv sip_key: std.crypto.SipKey
+    priv max_map_bytes: u64
+    priv bundles: std.SecureMap<Locale, std.SecureMap<str, str>>
     priv locale_order: Vec<Locale>
 }
 
-/// Creates a new empty `Catalog` with `base_locale` as the authoritative source locale.
+/// Creates a new empty `Catalog` anchored at `base_locale` using the deterministic
+/// pure-Blood default SipHash key (`caps: []`) and `MAX_CATALOG_MAP_BYTES` budget.
 pub fn Catalog.new(base_locale: Locale) -> Catalog {
+    Catalog.with_budget(base_locale, default_catalog_sip_key(), MAX_CATALOG_MAP_BYTES)
+}
+
+/// Creates a new empty `Catalog` keyed with caller-supplied `key` (e.g. `std.crypto.SipKey.random()`
+/// in network servers accepting untrusted tenant translation bundles).
+pub fn Catalog.with_sip_key(base_locale: Locale, key: std.crypto.SipKey) -> Catalog {
+    Catalog.with_budget(base_locale, key, MAX_CATALOG_MAP_BYTES)
+}
+
+/// Creates a new empty `Catalog` keyed with `key` and enforcing an explicit `max_map_bytes`
+/// ceiling on combined `std.SecureMap.capacity_bytes` backing tables.
+pub fn Catalog.with_budget(
+    base_locale: Locale,
+    key: std.crypto.SipKey,
+    max_map_bytes: u64,
+) -> Catalog {
     let c = Catalog {
         base_locale: base_locale.clone()
-        bundles: Map.new<str, Map<str, str>>()
+        sip_key: key
+        max_map_bytes
+        bundles: std.SecureMap.with_key<Locale, std.SecureMap<str, str>>(key)
         locale_order: []
     }
     ensure_locale_bucket(mut c, base_locale)
@@ -23,14 +56,37 @@ pub fn Catalog.new(base_locale: Locale) -> Catalog {
 /// Creates a new `Catalog` anchored at `base` and loads nested JSON translations for `locale`
 /// (flattening nested objects with `.` separators, e.g. `{"nav": {"home": "Home"}}` -> `"nav.home"`).
 pub fn Catalog.from_json(base: Locale, locale: Locale, json_str: str) -> Catalog fails { Error } {
-    let cat = Catalog.new(base)
+    Catalog.from_json_with_sip_key(base, locale, json_str, default_catalog_sip_key())?
+}
+
+/// Creates a SipHash-keyed `Catalog` anchored at `base` and loads nested JSON translations for `locale`.
+pub fn Catalog.from_json_with_sip_key(
+    base: Locale,
+    locale: Locale,
+    json_str: str,
+    key: std.crypto.SipKey,
+) -> Catalog fails { Error } {
+    let cat = Catalog.with_sip_key(base, key)
     cat.merge_json(locale, json_str)?
     cat
 }
 
+/// Returns the logical `std.SecureMap` backing-table byte footprint across all bundles in `c`.
+pub fn Catalog.map_capacity_bytes(c: Catalog) -> u64 {
+    let total = std.SecureMap.capacity_bytes<Locale, std.SecureMap<str, str>>(c.bundles.len()) ?? std.u64.MAX
+    let vals = c.bundles.values_view()
+    let i = 0u64
+    while i < vals.len() {
+        let b_bytes = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) ?? std.u64.MAX
+        total = total.saturating_add(b_bytes)
+        i = i + 1u64
+    }
+    total
+}
+
 /// Parses a bounded UTF-8 JSON object (`<= MAX_JSON_CATALOG_LEN` bytes, `<= MAX_JSON_CATALOG_DEPTH`
-/// nesting levels, `<= MAX_JSON_CATALOG_KEYS` flattened keys) using zero-DOM `std.json.Cursor`
-/// and atomically merges all flattened `(key, template)` entries into `locale`.
+/// nesting levels, `<= MAX_JSON_CATALOG_KEYS` flattened keys, and `<= max_map_bytes` backing
+/// `SecureMap` bytes) using zero-DOM `std.json.Cursor` and atomically merges all entries into `locale`.
 pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () fails { Error } {
     if json_str.len() > MAX_JSON_CATALOG_LEN {
         fail Error.InputTooLong { len: json_str.len(), limit: MAX_JSON_CATALOG_LEN }
@@ -45,14 +101,34 @@ pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () f
         fail Error.InvalidJson { at: cur.offset(), detail: "expected top-level JSON object" }
     }
 
-    let entries: Vec<(str, str)> = []
-    flatten_json_object(mut cur, "", 0u64, mut entries)?
+    let budget = prepare_merge_budget(c, locale)?
+    let staged = std.SecureMap.with_key<str, str>(c.sip_key)
+    let state = FlattenState { parsed_count: 0u64, new_distinct: 0u64, key_bytes: 0u64 }
+    {
+        let existing = c.bundles.get_view(locale)
+        flatten_json_object(mut cur, "", 0u64, budget, existing, mut staged, mut state)?
+    }
 
     if !cur.at_end() {
         fail Error.InvalidJson { at: cur.offset(), detail: "unexpected trailing content after JSON object" }
     }
 
-    c.add_locale(locale, entries.view_of())
+    ensure_locale_bucket(mut c, locale)
+    let existing = c.bundles.remove(locale) ?? std.SecureMap.with_key<str, str>(c.sip_key)
+    if existing.is_empty() {
+        c.bundles.insert(locale.clone(), move staged)
+    } else {
+        let sk = staged.keys_view()
+        let i = 0u64
+        while i < sk.len() {
+            let k = sk[i]
+            if staged.get_view_str(k) is .Some(v) {
+                existing.insert(k.clone(), v.to_owned())
+            }
+            i = i + 1u64
+        }
+        c.bundles.insert(locale.clone(), move existing)
+    }
     ()
 }
 
@@ -64,24 +140,22 @@ pub fn Catalog.base(c: Catalog) -> Locale {
 /// Inserts or updates a single `(key, template)` translation for `locale`.
 pub fn Catalog.insert(mut c: Catalog, locale: Locale, key: str, template: str) {
     ensure_locale_bucket(mut c, locale)
-    let tag = locale.to_bcp47()
-    let existing = c.bundles.remove(tag) ?? Map.new<str, str>()
+    let existing = c.bundles.remove(locale) ?? std.SecureMap.with_key<str, str>(c.sip_key)
     existing.insert(key.clone(), template.clone())
-    c.bundles.insert(move tag, move existing)
+    c.bundles.insert(locale.clone(), move existing)
 }
 
 /// Bulk-inserts `(key, template)` pairs for `locale`.
 pub fn Catalog.add_locale(mut c: Catalog, locale: Locale, entries: [(str, str)]) {
     ensure_locale_bucket(mut c, locale)
-    let tag = locale.to_bcp47()
-    let existing = c.bundles.remove(tag) ?? Map.new<str, str>()
+    let existing = c.bundles.remove(locale) ?? std.SecureMap.with_key<str, str>(c.sip_key)
     let i = 0u64
     while i < entries.len() {
         let pair = entries[i]
         existing.insert(pair.0.clone(), pair.1.clone())
         i = i + 1u64
     }
-    c.bundles.insert(move tag, move existing)
+    c.bundles.insert(locale.clone(), move existing)
 }
 
 /// Returns all registered locales in registration order.
@@ -94,11 +168,11 @@ pub fn Catalog.locales(c: Catalog) -> Vec<Locale> {
 /// (e.g. `pt` -> `pt-BR`, `zh` -> `zh-Hans`, `zh-Hant` -> `zh-Hant-TW`, never crossing
 /// incompatible scripts), and finally `base_locale.fallback_chain()`.
 pub fn Catalog.lookup(c: Catalog, locale: Locale, key: str) -> Option<view str> {
-    let tags = build_lookup_tags(locale, c.base_locale)
+    let candidates = build_lookup_locales(locale, c.base_locale)
     let i = 0u64
-    while i < tags.len() {
-        if c.bundles.get_view(tags[i]) is .Some(bundle) {
-            if bundle.get_view(key) is .Some(val) {
+    while i < candidates.len() {
+        if c.bundles.get_view(candidates[i]) is .Some(bundle) {
+            if bundle.get_view_str(key) is .Some(val) {
                 return .Some(val)
             }
         }
@@ -152,11 +226,122 @@ pub fn Catalog.format_or_key(c: Catalog, locale: Locale, key: str, args: [ArgEnt
     (try c.format(locale, key, args)).ok() ?? key.clone()
 }
 
+@derive(Copy)
+priv struct MergeBudget {
+    used_bytes: u64
+    limit_bytes: u64
+    existing_len: u64
+    max_new_distinct: u64
+}
+
+@derive(Copy)
+priv struct FlattenState {
+    parsed_count: u64
+    new_distinct: u64
+    key_bytes: u64
+}
+
+priv fn max_bundle_entries_for_budget(existing_len: u64, bundle_byte_budget: u64) -> u64 {
+    if std.SecureMap.capacity_bytes<str, str>(MAX_JSON_CATALOG_KEYS) is .Some(max_bytes) {
+        if max_bytes <= bundle_byte_budget { return MAX_JSON_CATALOG_KEYS }
+    }
+    let lo = existing_len
+    let hi = MAX_JSON_CATALOG_KEYS
+    while lo < hi {
+        let mid = lo + (hi - lo + 1u64) / 2u64
+        let fits = match std.SecureMap.capacity_bytes<str, str>(mid) {
+            .Some(b) => b <= bundle_byte_budget
+            .None => false
+        }
+        if fits { lo = mid } else { hi = mid - 1u64 }
+    }
+    lo
+}
+
+priv fn prepare_merge_budget(c: Catalog, locale: Locale) -> MergeBudget fails { Error } {
+    let existing = c.bundles.get_view(locale)
+    let existing_len: u64 = match existing { .Some(b) => b.len(), .None => 0u64 }
+    if existing_len > MAX_JSON_CATALOG_KEYS {
+        fail Error.InputTooLong { len: existing_len, limit: MAX_JSON_CATALOG_KEYS }
+    }
+    let proj_outer = if existing.is_some() { c.bundles.len() } else { c.bundles.len().saturating_add(1u64) }
+    let .Some(outer_bytes) = std.SecureMap.capacity_bytes<Locale, std.SecureMap<str, str>>(proj_outer) else {
+        fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
+    }
+    let .Some(old_bundle_bytes) = std.SecureMap.capacity_bytes<str, str>(existing_len) else {
+        fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
+    }
+
+    let base_other = 0u64
+    let keys = c.bundles.keys_view()
+    let vals = c.bundles.values_view()
+    let i = 0u64
+    while i < vals.len() {
+        if keys[i] != locale {
+            let .Some(b_bytes) = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) else {
+                fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
+            }
+            base_other = base_other.saturating_add(b_bytes)
+        }
+        i = i + 1u64
+    }
+    let limit = c.max_map_bytes
+    if outer_bytes > limit || base_other > limit - outer_bytes {
+        fail Error.InputTooLong { len: outer_bytes.saturating_add(base_other).saturating_add(old_bundle_bytes), limit }
+    }
+    let used = outer_bytes + base_other
+    let bundle_byte_budget = limit - used
+    if old_bundle_bytes > bundle_byte_budget {
+        fail Error.InputTooLong { len: used.saturating_add(old_bundle_bytes), limit }
+    }
+    let max_entries = max_bundle_entries_for_budget(existing_len, bundle_byte_budget)
+    MergeBudget {
+        used_bytes: used
+        limit_bytes: limit
+        existing_len
+        max_new_distinct: max_entries - existing_len
+    }
+}
+
+priv fn fail_merge_budget_exceeded(budget: MergeBudget, current_new: u64) -> () fails { Error } {
+    let next_entries = budget.existing_len.saturating_add(current_new).saturating_add(1u64)
+    if next_entries > MAX_JSON_CATALOG_KEYS {
+        fail Error.InputTooLong { len: next_entries, limit: MAX_JSON_CATALOG_KEYS }
+    }
+    let next_bytes = std.SecureMap.capacity_bytes<str, str>(next_entries) ?? std.u64.MAX
+    fail Error.InputTooLong { len: budget.used_bytes.saturating_add(next_bytes), limit: budget.limit_bytes }
+}
+
+priv fn check_staged_key_budget(
+    budget: MergeBudget,
+    existing: Option<view std.SecureMap<str, str>>,
+    out: std.SecureMap<str, str>,
+    key: str,
+    mut state: FlattenState,
+) -> () fails { Error } {
+    if budget.existing_len == 0u64 {
+        if out.len() >= budget.max_new_distinct && !out.contains_str(key) {
+            fail_merge_budget_exceeded(budget, out.len())?
+        }
+        return ()
+    }
+    if existing is .Some(eb) && !out.contains_str(key) && !eb.contains_str(key) {
+        if state.new_distinct >= budget.max_new_distinct {
+            fail_merge_budget_exceeded(budget, state.new_distinct)?
+        }
+        state.new_distinct = state.new_distinct + 1u64
+    }
+    ()
+}
+
 priv fn flatten_json_object(
     mut cur: std.json.Cursor,
     prefix: str,
     depth: u64,
-    mut out: Vec<(str, str)>,
+    budget: MergeBudget,
+    existing: Option<view std.SecureMap<str, str>>,
+    mut out: std.SecureMap<str, str>,
+    mut state: FlattenState,
 ) -> () fails { Error } {
     if depth >= MAX_JSON_CATALOG_DEPTH {
         fail Error.InvalidJson { at: cur.offset(), detail: "JSON catalog nesting depth exceeded" }
@@ -174,10 +359,15 @@ priv fn flatten_json_object(
         if key_part.is_empty() {
             fail Error.InvalidJson { at: field.value.offset(), detail: "JSON catalog key cannot be empty" }
         }
+        let full_key_len = if prefix.is_empty() { key_part.len() } else { prefix.len().saturating_add(1u64).saturating_add(key_part.len()) }
+        if full_key_len > MAX_JSON_CATALOG_LEN || state.key_bytes > MAX_JSON_CATALOG_LEN - full_key_len {
+            fail Error.InputTooLong { len: state.key_bytes.saturating_add(full_key_len), limit: MAX_JSON_CATALOG_LEN }
+        }
+        state.key_bytes = state.key_bytes + full_key_len
         let full_key = if prefix.is_empty() {
             move key_part
         } else {
-            let b = std.text.Builder.with_capacity(prefix.len() + 1u64 + key_part.len())
+            let b = std.text.Builder.with_capacity(full_key_len)
             b.push_str(prefix)
             b.push_byte(46u8) // '.'
             b.push_str(key_part)
@@ -191,17 +381,19 @@ priv fn flatten_json_object(
         }
         match vkind {
             .Str => {
-                if out.len() >= MAX_JSON_CATALOG_KEYS {
+                if state.parsed_count >= MAX_JSON_CATALOG_KEYS {
                     fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog key limit exceeded" }
                 }
+                check_staged_key_budget(budget, existing, out, full_key, mut state)?
                 let val_str = match (try val_cur.as_str()) {
                     .Ok(s) => s
                     .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
                 }
-                out.push((move full_key, move val_str))
+                state.parsed_count = state.parsed_count + 1u64
+                out.insert(move full_key, move val_str)
             }
             .Object => {
-                flatten_json_object(mut val_cur, full_key, depth + 1u64, mut out)?
+                flatten_json_object(mut val_cur, full_key, depth + 1u64, budget, existing, mut out, mut state)?
             }
             _ => {
                 fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog values must be strings or nested objects" }
@@ -212,70 +404,73 @@ priv fn flatten_json_object(
 }
 
 priv fn ensure_locale_bucket(mut c: Catalog, locale: Locale) {
-    let tag = locale.to_bcp47()
-    if !c.bundles.contains(tag) {
-        c.bundles.insert(move tag, Map.new<str, str>())
+    if !c.bundles.contains(locale) {
+        c.bundles.insert(locale.clone(), std.SecureMap.with_key<str, str>(c.sip_key))
         c.locale_order.push(locale.clone())
     }
 }
 
-priv fn push_compatible_tag(mut tags: Vec<str>, candidate: Locale, req_script: Option<str>) {
-    if scripts_compatible(req_script, candidate.effective_script()) {
-        let tag = candidate.to_bcp47()
-        if !tags.contains(tag) {
-            tags.push(move tag)
+priv fn push_compatible_locale(mut list: Vec<Locale>, move candidate: Locale, req_script: Option<Script>) {
+    if scripts_compatible(req_script, effective_script_subtag(candidate)) {
+        if !list.contains(candidate) {
+            list.push(move candidate)
         }
     }
 }
 
-priv fn push_chain_compatible(
-    mut tags: Vec<str>,
+priv fn push_chain_compatible_locales(
+    mut list: Vec<Locale>,
     source: Locale,
-    req_script: Option<str>,
+    req_script: Option<Script>,
     defer_bare: bool,
 ) {
-    for step in source.fallback_chain() {
-        if defer_bare && step.script.is_none() && step.r#region.is_none() && step.variants.is_empty() {
+    let chain = source.fallback_chain()
+    for step in chain.as_slice() {
+        if defer_bare && step.script.is_none() && step.r#region.is_none() && step.variants.is_empty() && step.extensions.is_empty() {
             continue
         }
-        push_compatible_tag(mut tags, step, req_script)
-        if step.script.is_some() && step.r#region.is_some() && step.variants.is_empty() {
+        push_compatible_locale(mut list, move step.clone(), req_script)
+        if step.script.is_some() && step.r#region.is_some() && step.variants.is_empty() && step.extensions.is_empty() {
             let lang_reg = Locale {
-                language: step.language.clone()
+                language: step.language
                 script: .None
-                r#region: step.r#region.clone()
+                r#region: step.r#region
                 variants: []
+                extensions: UnicodeExtensions.empty()
             }
-            push_compatible_tag(mut tags, lang_reg, req_script)
+            push_compatible_locale(mut list, move lang_reg, req_script)
         }
     }
 }
 
-priv fn build_lookup_tags(locale: Locale, base_locale: Locale) -> Vec<str> {
-    let tags: Vec<str> = []
-    let req_script = locale.effective_script()
+priv fn build_lookup_locales(locale: Locale, base_locale: Locale) -> Vec<Locale> {
+    let list: Vec<Locale> = []
+    let req_script = effective_script_subtag(locale)
     let bare_lang = Locale {
-        language: locale.language.clone()
+        language: locale.language
         script: .None
         r#region: .None
         variants: []
+        extensions: UnicodeExtensions.empty()
     }
-    let defer_bare = locale.script.is_some() && bare_lang.effective_script() != req_script
+    let defer_bare = locale.script.is_some() && effective_script_subtag(bare_lang) != req_script
 
-    push_chain_compatible(mut tags, locale, req_script, defer_bare)
-    if locale.script.is_none() || locale.r#region.is_none() {
-        let expanded = locale.add_likely_subtags()
-        if expanded != locale {
-            push_chain_compatible(mut tags, expanded, req_script, defer_bare)
+    push_chain_compatible_locales(mut list, locale, req_script, defer_bare)
+    let base_no_ext = locale.without_extensions()
+    if base_no_ext.script.is_none() || base_no_ext.r#region.is_none() {
+        let expanded = base_no_ext.add_likely_subtags()
+        if expanded != base_no_ext {
+            push_chain_compatible_locales(mut list, expanded, req_script, defer_bare)
         }
     }
     if defer_bare {
-        push_compatible_tag(mut tags, bare_lang, req_script)
+        push_compatible_locale(mut list, move bare_lang, req_script)
     }
 
-    let base_script = base_locale.effective_script()
-    for step in base_locale.fallback_chain() {
-        push_compatible_tag(mut tags, step, base_script)
+    let base_script = effective_script_subtag(base_locale)
+    let base_chain = base_locale.fallback_chain()
+    for step in base_chain.as_slice() {
+        push_compatible_locale(mut list, move step.clone(), base_script)
     }
-    tags
+    list
 }

@@ -5,12 +5,12 @@ namespace i18n
 /// `pt-BR -> "Português (Brasil)"`, `zh-Hans -> "简体中文"`, `zh-Hant -> "繁體中文"`).
 /// Falls back to `loc.to_bcp47()` when the language is outside the built-in table.
 pub fn endonym(loc: Locale) -> str {
-    let base = match native_language_name(loc.language, loc.script_code()) {
+    let base = match native_language_name(loc.language.to_str(), loc.script) {
         .Some(name) => name
         .None => return loc.to_bcp47()
     }
     if loc.r#region is .Some(reg) {
-        if region_name(loc, reg) is .Some(reg_label) {
+        if region_name(loc, reg.to_str()) is .Some(reg_label) {
             return format_qualified_name(move base, reg_label)
         }
     }
@@ -21,15 +21,16 @@ pub fn endonym(loc: Locale) -> str {
 /// (e.g. `language_name(en, ja) == "Japanese"`, `language_name(de, ja) == "Japanisch"`,
 /// `language_name(en, pt-BR) == "Portuguese (Brazil)"`).
 pub fn language_name(display_locale: Locale, target: Locale) -> str {
-    let base = match localized_language_name(display_locale.language, target.language, target.script_code()) {
+    let target_lang = target.language.to_str()
+    let base = match localized_language_name(display_locale.language.to_str(), target_lang, target.script) {
         .Some(name) => name
-        .None => match english_language_name(target.language, target.script_code()) {
+        .None => match english_language_name(target_lang, target.script) {
             .Some(en_name) => en_name
             .None => return target.to_bcp47()
         }
     }
     if target.r#region is .Some(reg) {
-        if region_name(display_locale, reg) is .Some(reg_label) {
+        if region_name(display_locale, reg.to_str()) is .Some(reg_label) {
             return format_qualified_name(move base, reg_label)
         }
     }
@@ -41,15 +42,10 @@ pub fn language_name(display_locale: Locale, target: Locale) -> str {
 /// `region_name(de, "US") == .Some("Vereinigte Staaten")`). Returns `.None` if unknown.
 pub fn region_name(display_locale: Locale, region_code: str) -> Option<str> {
     let trimmed = region_code.trim()
-    let valid = (trimmed.len() == 2u64 && all_ascii_alpha(trimmed)) || (trimmed.len() == 3u64 && all_ascii_digit(trimmed))
-    if !valid {
+    let .Some(parsed) = (try Region.parse(trimmed)).ok() else {
         return .None
     }
-    let code = if trimmed.len() == 2u64 {
-        canonical_region_alias(std.text.ascii_upper_str(trimmed))
-    } else {
-        trimmed
-    }
+    let code = canonical_region_alias(parsed).to_str()
     if localized_region_name(display_locale, code) is .Some(loc_name) {
         return .Some(loc_name)
     }
@@ -59,7 +55,7 @@ pub fn region_name(display_locale: Locale, region_code: str) -> Option<str> {
 /// Returns the localized display name of ISO 4217 currency `code` expressed in `display_locale`
 /// (e.g. `currency_name(en, .USD) == "US Dollar"`, `currency_name(ja, .USD) == "米ドル"`).
 pub fn currency_name(display_locale: Locale, code: CurrencyCode) -> str {
-    if localized_currency_name(display_locale.language, code) is .Some(name) {
+    if localized_currency_name(display_locale.language.to_str(), code) is .Some(name) {
         return name
     }
     english_currency_name(code)
@@ -74,8 +70,8 @@ priv fn format_qualified_name(move base: str, qualifier: str) -> str {
 }
 
 priv fn localized_region_name(display_locale: Locale, code: str) -> Option<str> {
-    let display_lang = display_locale.language
-    if display_lang == "zh" && display_locale.effective_script() == .Some("Hant") {
+    let display_lang = display_locale.language.to_str()
+    if display_locale.language == LANG_ZH && effective_script_subtag(display_locale) == .Some(SCR_HANT) {
         return match code {
             "US" => .Some("美國")
             "GB" => .Some("英國")

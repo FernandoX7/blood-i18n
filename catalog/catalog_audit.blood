@@ -98,7 +98,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
     let options = audit.options
     let issues: Vec<AuditIssue> = []
     let base_tag = catalog.base_locale.to_bcp47()
-    let base_bundle = match catalog.bundles.get_view(base_tag) {
+    let base_bundle = match catalog.bundles.get_view(catalog.base_locale) {
         .Some(b) => b
         .None => return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
     }
@@ -116,7 +116,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
     let ki = 0u64
     while ki < base_keys.len() {
         let k = base_keys[ki]
-        if base_bundle.get_view(k) is .Some(v) {
+        if base_bundle.get_view_str(k) is .Some(v) {
             let v_owned = v.to_owned()
             if v_owned.trim().is_empty() {
                 issues.push(AuditIssue {
@@ -152,11 +152,11 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
             li = li + 1u64
             continue
         }
-        if catalog.bundles.get_view(tag) is .Some(target) {
+        if catalog.bundles.get_view(loc) is .Some(target) {
             let bi = 0u64
             while bi < base_keys.len() {
                 let k = base_keys[bi]
-                match target.get_view(k) {
+                match target.get_view_str(k) {
                     .None => issues.push(AuditIssue {
                         locale: tag.clone()
                         key: k.clone()
@@ -174,7 +174,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                             })
                         }
                         if options.check_untranslated && !options.allow_identical_keys.contains(k) {
-                            if base_bundle.get_view(k) is .Some(bv) {
+                            if base_bundle.get_view_str(k) is .Some(bv) {
                                 let bv_owned = bv.to_owned()
                                 if tv_owned == bv_owned && has_translatable_text(bv_owned) {
                                     issues.push(AuditIssue {
@@ -228,7 +228,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                 let ti = 0u64
                 while ti < t_keys.len() {
                     let tk = t_keys[ti]
-                    if !base_bundle.contains(tk) {
+                    if !base_bundle.contains_str(tk) {
                         issues.push(AuditIssue {
                             locale: tag.clone()
                             key: tk.clone()

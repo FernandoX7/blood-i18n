@@ -29,7 +29,7 @@ SKIP_LIB_DIRS = {"tests", "examples", ".git", ".blood", "dist"}
 
 CORE_MODULES = {
     "i18n.blood",
-    "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood", "locale/negotiate.blood",
+    "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood", "locale/negotiate.blood",
     "plural.blood", "plural_operands.blood",
     "number/number.blood", "number/number_parse.blood", "number/currency.blood",
     "units.blood",
@@ -39,11 +39,13 @@ CORE_MODULES = {
 MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",
     "mf2/mf2.blood", "mf2/mf2_builtins.blood", "mf2/mf2_eval.blood",
-    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/translator.blood",
+    "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood", "mf2/compiled_select.blood",
+    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/compiled_catalog.blood", "catalog/translator.blood",
 }
 
 FORBIDDEN_CORE_RE = re.compile(
     r"\b(?:MessagePart|MessageArg|ArgEntry|Catalog|CatalogAudit|AuditOptions|AuditReport|AuditIssue|Translator|"
+    r"CompiledMessage|CompiledCatalog|"
     r"format_message\w*|format_mf2\w*|validate_template|parse_mf2\w*|parts_to_html)\b|"
     r"\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
 )
@@ -68,6 +70,7 @@ REQUIRED_DOS_CONSTANTS = (
     "MAX_TEMPLATE_LEN", "MAX_TEMPLATE_DEPTH", "MAX_TEMPLATE_BRANCHES",
     "MAX_MF2_DECLS", "MAX_MF2_SELECTORS", "MAX_VARIANT_COUNT", "MAX_NUMBER_PARSE_LEN",
     "MAX_JSON_CATALOG_LEN", "MAX_JSON_CATALOG_DEPTH", "MAX_JSON_CATALOG_KEYS",
+    "MAX_CATALOG_MAP_BYTES",
 )
 
 TEST_DECL_RE = re.compile(

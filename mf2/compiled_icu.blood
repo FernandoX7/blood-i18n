@@ -1,0 +1,252 @@
+/// ICU1 message template compiler lowering `{name}`, typed inline formatters
+/// (`number`, `currency`, `bytes`), and nested `plural` / `selectordinal` / `select`
+/// blocks into flat `CompiledMessage` IR with fail-fast syntax validation.
+namespace i18n
+
+priv fn compile_icu1_ir(template: str) -> CompiledMessage fails { Error } {
+    let b = ir_builder_new(template.len() + 32u64)
+    let raw: [u8] = template
+    let (root_op_start, root_op_len) = compile_icu1_span_ir(mut b, template, raw, 0u64, raw.len(), false, 0u64)?
+    let pool_str = (try b.pool.into_str()).ok() ?? ""
+    CompiledMessage {
+        is_mf2: false
+        text_pool: move pool_str
+        arg_names: move b.arg_names
+        decls: move b.decls
+        selectors: move b.selectors
+        variants: move b.variants
+        match_keys: move b.match_keys
+        exprs: move b.exprs
+        dyn_opts: move b.dyn_opts
+        tags: move b.tags
+        tag_attrs: move b.tag_attrs
+        icu_nodes: move b.icu_nodes
+        icu_branches: move b.icu_branches
+        ops: move b.ops
+        root_op_start
+        root_op_len
+    }
+}
+
+priv fn ir_push_literal_into(mut b: IrBuilder, mut out_ops: Vec<CompiledOp>, s: str) {
+    if s.is_empty() { return }
+    let (start, len) = ir_intern_str(mut b, s)
+    out_ops.push(.Literal { start, len, needs_html_escape: str_needs_html_escape(s) })
+}
+
+priv fn compile_icu1_span_ir(
+    mut b: IrBuilder,
+    src: str,
+    raw: [u8],
+    start: u64,
+    end: u64,
+    in_plural: bool,
+    depth: u64,
+) -> (u32, u32) fails { Error } {
+    if depth > MAX_TEMPLATE_DEPTH { fail Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH } }
+    let local_ops: Vec<CompiledOp> = []
+    let i = start
+    let lit_start = start
+
+    while i < end {
+        let ch = raw[i]
+        if ch == 92u8 {
+            if i + 1u64 < end {
+                let next = raw[i + 1u64]
+                if next == 123u8 || next == 125u8 || next == 92u8 || next == 35u8 {
+                    if i > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..i].clone()) }
+                    let (bs, bl) = ir_intern_byte(mut b, next)
+                    local_ops.push(.Literal { start: bs, len: bl, needs_html_escape: false })
+                    i = i + 2u64
+                    lit_start = i
+                    continue
+                }
+            }
+            i = i + 1u64
+        } else if ch == 35u8 && in_plural {
+            if i > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..i].clone()) }
+            local_ops.push(.Pound)
+            i = i + 1u64
+            lit_start = i
+        } else if ch == 123u8 {
+            if i + 1u64 < end && raw[i + 1u64] == 123u8 {
+                if i > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..i].clone()) }
+                let (bs, bl) = ir_intern_byte(mut b, 123u8)
+                local_ops.push(.Literal { start: bs, len: bl, needs_html_escape: false })
+                i = i + 2u64
+                lit_start = i
+                continue
+            }
+            if i > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..i].clone()) }
+            i = compile_icu1_expr_ir(mut b, mut local_ops, src, raw, i, end, in_plural, depth)?
+            lit_start = i
+        } else if ch == 125u8 {
+            if i + 1u64 < end && raw[i + 1u64] == 125u8 {
+                if i > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..i].clone()) }
+                let (bs, bl) = ir_intern_byte(mut b, 125u8)
+                local_ops.push(.Literal { start: bs, len: bl, needs_html_escape: false })
+                i = i + 2u64
+                lit_start = i
+                continue
+            }
+            fail Error.InvalidTemplate { at: i, detail: "unmatched closing brace" }
+        } else {
+            i = i + 1u64
+        }
+    }
+
+    if end > lit_start { ir_push_literal_into(mut b, mut local_ops, src[lit_start..end].clone()) }
+    let op_start = b.ops.len().to_u32()
+    let op_len = local_ops.len().to_u32()
+    for op in local_ops { b.ops.push(op) }
+    (op_start, op_len)
+}
+
+priv fn compile_icu1_expr_ir(
+    mut b: IrBuilder,
+    mut local_ops: Vec<CompiledOp>,
+    src: str,
+    raw: [u8],
+    open_pos: u64,
+    limit: u64,
+    in_plural: bool,
+    depth: u64,
+) -> u64 fails { Error } {
+    if depth >= MAX_TEMPLATE_DEPTH { fail Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH } }
+    let pos = skip_ws(raw, open_pos + 1u64, limit)
+    let ns = pos
+    while pos < limit && is_ident_byte(raw[pos], pos == ns) { pos = pos + 1u64 }
+    let nlen = pos - ns
+    if nlen == 0u64 || nlen > 64u64 { fail Error.InvalidTemplate { at: open_pos, detail: "expected placeholder identifier" } }
+    let var_name = src[ns..pos].clone()
+    let arg_idx = ir_intern_arg(mut b, var_name)
+    pos = skip_ws(raw, pos, limit)
+    if pos >= limit { fail Error.InvalidTemplate { at: open_pos, detail: "unclosed placeholder brace" } }
+
+    if raw[pos] == 125u8 {
+        let (fb_s, fb_l) = ir_intern_str(mut b, "{$var_name}")
+        let expr_idx = b.exprs.len().to_u32()
+        b.exprs.push(CompiledExpr { operand: .Arg(arg_idx), spec: CompiledFormatSpec {}, fallback_start: fb_s, fallback_len: fb_l })
+        local_ops.push(.Expr { expr_idx })
+        return pos + 1u64
+    }
+
+    if raw[pos] != 44u8 { fail Error.InvalidTemplate { at: pos, detail: "expected '}' or ',' in expression" } }
+    pos = skip_ws(raw, pos + 1u64, limit)
+    let ks = pos
+    while pos < limit && is_ascii_alpha(raw[pos]) { pos = pos + 1u64 }
+    let kind = src[ks..pos].clone()
+    pos = skip_ws(raw, pos, limit)
+    if pos >= limit { fail Error.InvalidTemplate { at: open_pos, detail: "unclosed expression" } }
+
+    if kind == "number" || kind == "currency" || kind == "bytes" {
+        let style_pos = pos
+        let style = ""
+        if raw[pos] == 44u8 {
+            pos = skip_ws(raw, pos + 1u64, limit)
+            let ss = pos
+            while pos < limit && !is_ws(raw[pos]) && raw[pos] != 125u8 && raw[pos] != 123u8 { pos = pos + 1u64 }
+            if pos == ss || pos - ss > 32u64 { fail Error.InvalidTemplate { at: ss, detail: "expected format style token" } }
+            style = src[ss..pos].clone()
+            pos = skip_ws(raw, pos, limit)
+        }
+        if pos >= limit || raw[pos] != 125u8 { fail Error.InvalidTemplate { at: pos, detail: "expected '}' closing typed formatter" } }
+        let style_low = std.text.ascii_lower_str(style)
+        let spec = CompiledFormatSpec {}
+        if kind == "number" {
+            if style_low.is_empty() { spec.kind = .Number }
+            else if style_low == "integer" { spec.kind = .Integer }
+            else if style_low == "percent" { spec.kind = .Percent }
+            else if style_low == "compact" { spec.kind = .Compact }
+            else { fail Error.InvalidTemplate { at: style_pos, detail: "unsupported number style '$style'" } }
+        } else if kind == "currency" {
+            spec.kind = .Currency
+            if !style.is_empty() {
+                spec.has_currency = true
+                spec.currency_code = CurrencyCode.parse(style)?
+            }
+        } else {
+            spec.kind = .Bytes
+            if style_low == "binary" { spec.byte_base = .Binary }
+            else if !style_low.is_empty() && style_low != "decimal" {
+                fail Error.InvalidTemplate { at: style_pos, detail: "unsupported bytes style '$style'" }
+            }
+        }
+        let (fb_s, fb_l) = ir_intern_str(mut b, "{$var_name}")
+        let expr_idx = b.exprs.len().to_u32()
+        b.exprs.push(CompiledExpr { operand: .Arg(arg_idx), spec, fallback_start: fb_s, fallback_len: fb_l })
+        local_ops.push(.Expr { expr_idx })
+        return pos + 1u64
+    }
+
+    if raw[pos] != 44u8 { fail Error.InvalidTemplate { at: pos, detail: "expected ',' after expression kind" } }
+    pos = pos + 1u64
+    let bkind: IcuBranchKind = if kind == "plural" { .Plural } else if kind == "selectordinal" { .SelectOrdinal } else if kind == "select" { .Select } else {
+        fail Error.InvalidTemplate { at: ks, detail: "unsupported expression kind" }
+    }
+    let is_num_branch = bkind != .Select
+    let branches: Vec<BranchSpan> = []
+    let has_other = false
+    let close_pos = limit
+
+    loop {
+        pos = skip_ws(raw, pos, limit)
+        if pos >= limit { fail Error.InvalidTemplate { at: open_pos, detail: "unclosed branching expression" } }
+        if raw[pos] == 125u8 { close_pos = pos; break () }
+        if branches.len() >= MAX_TEMPLATE_BRANCHES { fail Error.InvalidTemplate { at: pos, detail: "too many branches in expression" } }
+        let ss = pos
+        while pos < limit && !is_ws(raw[pos]) && raw[pos] != 123u8 && raw[pos] != 125u8 { pos = pos + 1u64 }
+        if pos == ss || pos - ss > 64u64 { fail Error.InvalidTemplate { at: ss, detail: "invalid branch selector" } }
+        if !is_ascii_span(raw, ss, pos) { fail Error.InvalidTemplate { at: ss, detail: "non-ASCII branch selector" } }
+        let selector = src[ss..pos].clone()
+        if is_num_branch && !is_valid_plural_selector(selector) { fail Error.InvalidTemplate { at: ss, detail: "invalid plural branch selector" } }
+        if has_duplicate_selector(branches.view_of(), selector, is_num_branch) { fail Error.InvalidTemplate { at: ss, detail: "duplicate branch selector" } }
+        if selector == "other" { has_other = true }
+        pos = skip_ws(raw, pos, limit)
+        if pos >= limit || raw[pos] != 123u8 { fail Error.InvalidTemplate { at: pos, detail: "expected '{' after branch selector" } }
+        let body_start = pos + 1u64
+        let body_end = find_matching_brace(raw, pos, limit)?
+        branches.push(BranchSpan { selector: move selector, body_start, body_end })
+        pos = body_end + 1u64
+    }
+    if !has_other { fail Error.InvalidTemplate { at: open_pos, detail: "branching expression requires an 'other' clause" } }
+
+    let local_brs: Vec<CompiledIcuBranch> = []
+    let other_offset = 0u32
+    let bi = 0u64
+    while bi < branches.len() {
+        let br = branches[bi]
+        let is_other = br.selector == "other"
+        if is_other { other_offset = bi.to_u32() }
+        let (ts, tl) = ir_intern_str(mut b, br.selector)
+        let (has_exact, exact_dec) = if is_num_branch && br.selector.starts_with("=") {
+            let p: Option<decimal.Decimal> = try decimal.Decimal.parse(br.selector[1u64..br.selector.len()].clone())
+            match p { .Some(d) => (true, d), .None => (false, decimal.Decimal.ZERO) }
+        } else {
+            (false, decimal.Decimal.ZERO)
+        }
+        let (has_plural, plural_cat) = if is_num_branch && !has_exact {
+            match parse_plural_category_exact(br.selector) { .Some(c) => (true, c), .None => (false, PluralCategory.Other) }
+        } else {
+            (false, PluralCategory.Other)
+        }
+        let (br_op_start, br_op_len) = compile_icu1_span_ir(
+            mut b, src, raw, br.body_start, br.body_end, in_plural || is_num_branch, depth + 1u64,
+        )?
+        local_brs.push(CompiledIcuBranch {
+            has_exact, has_plural, is_other, plural_cat,
+            text_start: ts, text_len: tl, exact_dec, op_start: br_op_start, op_len: br_op_len,
+        })
+        bi = bi + 1u64
+    }
+
+    let branch_start = b.icu_branches.len().to_u32()
+    let branch_len = local_brs.len().to_u16()
+    for cb in local_brs { b.icu_branches.push(cb) }
+    let node_idx = b.icu_nodes.len().to_u32()
+    b.icu_nodes.push(CompiledIcuNode {
+        arg_idx, kind: bkind, branch_start, branch_len, other_branch_idx: branch_start + other_offset,
+    })
+    local_ops.push(.IcuBranch { node_idx })
+    close_pos + 1u64
+}

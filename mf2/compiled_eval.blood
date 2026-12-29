@@ -1,0 +1,476 @@
+/// Fast evaluator for pre-compiled `CompiledMessage` IR supporting zero-allocation
+/// `format_into` (plain text), `format_html_into` (XSS-safe HTML), and `format_parts`.
+namespace i18n
+
+/// Evaluates `msg` for `locale` and `args`, writing plain text directly into `out`.
+/// Performs zero heap allocations when `out` has sufficient capacity (for static options).
+pub fn CompiledMessage.format_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) {
+    eval_compiled_root_into(msg, locale, args, false, mut out)
+}
+
+/// Evaluates `msg` for `locale` and `args` into an owned plain-text `str`.
+pub fn CompiledMessage.format(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> str {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 32u64)
+    msg.format_into(locale, args, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Evaluates `msg` for `locale` and `args`, writing XSS-safe HTML directly into `out`
+/// without building an intermediate `Vec<MessagePart>`.
+/// Performs zero heap allocations when `out` has capacity (for static tags and options).
+pub fn CompiledMessage.format_html_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) {
+    eval_compiled_root_into(msg, locale, args, true, mut out)
+}
+
+/// Evaluates `msg` for `locale` and `args` into a sealed, XSS-safe `html.Html` value.
+pub fn CompiledMessage.format_html(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> html.Html {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
+    msg.format_html_into(locale, args, mut out)
+    let text = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move text)
+}
+
+/// Evaluates `msg` for `locale` and `args` into structured `MessagePart` segments.
+pub fn CompiledMessage.format_parts(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> Vec<MessagePart> {
+    let parts: Vec<MessagePart> = []
+    if !msg.is_mf2 {
+        let text = msg.format(locale, args)
+        push_text_part(mut parts, text)
+        return parts
+    }
+    let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
+    eval_ops_parts(msg, locale, op_start, op_len, args, mut parts)
+    parts
+}
+
+priv fn select_compiled_root_ops(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> (u32, u32) {
+    if msg.selectors.is_empty() {
+        return (msg.root_op_start, msg.root_op_len)
+    }
+    let chosen = select_compiled_variant(msg, locale, args)
+    let v = msg.variants[chosen]
+    (v.op_start, v.op_len)
+}
+
+priv fn eval_compiled_root_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
+    eval_ops_into(msg, locale, op_start, op_len, args, .None, escape_html, mut out)
+}
+
+priv fn eval_ops_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    op_start: u32,
+    op_len: u32,
+    args: [ArgEntry],
+    pound_arg: Option<u16>,
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let i = op_start.to_u64()
+    let end = i + op_len.to_u64()
+    while i < end {
+        match msg.ops[i] {
+            .Literal { start, len, needs_html_escape } => {
+                let s = pool_slice(msg, start, len)
+                if escape_html && needs_html_escape {
+                    html.escape_text_into(s, mut out)
+                } else {
+                    out.push_str(s)
+                }
+            }
+            .Pound => {
+                if pound_arg is .Some(pa) {
+                    emit_arg_default_into(msg, locale, pa, args, "0", escape_html, mut out)
+                }
+            }
+            .Expr { expr_idx } => {
+                eval_compiled_expr_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, escape_html, mut out)
+            }
+            .OpenTag { tag_idx } => {
+                if escape_html {
+                    emit_compiled_open_tag_html(msg, locale, msg.tags[tag_idx.to_u64()], args, mut out)
+                }
+            }
+            .CloseTag { tag_idx } => {
+                if escape_html {
+                    let close_s = html_close_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
+                    if !close_s.is_empty() {
+                        out.push_str(close_s)
+                    }
+                }
+            }
+            .StandaloneTag { tag_idx } => {
+                if escape_html {
+                    let st_s = html_standalone_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
+                    if !st_s.is_empty() {
+                        out.push_str(st_s)
+                    }
+                }
+            }
+            .IcuBranch { node_idx } => {
+                let node = msg.icu_nodes[node_idx.to_u64()]
+                let br_idx = select_compiled_icu_branch(msg, locale, node, args)
+                let br = msg.icu_branches[br_idx]
+                let next_pound: Option<u16> = if node.kind != .Select { .Some(node.arg_idx) } else { pound_arg }
+                eval_ops_into(msg, locale, br.op_start, br.op_len, args, next_pound, escape_html, mut out)
+            }
+        }
+        i = i + 1u64
+    }
+}
+
+priv fn eval_ops_parts(
+    msg: CompiledMessage,
+    locale: Locale,
+    op_start: u32,
+    op_len: u32,
+    args: [ArgEntry],
+    mut parts: Vec<MessagePart>,
+) {
+    let i = op_start.to_u64()
+    let end = i + op_len.to_u64()
+    let tmp = std.bytes.Bytes.with_capacity(32u64)
+    while i < end {
+        match msg.ops[i] {
+            .Literal { start, len, needs_html_escape: _ } => {
+                push_text_part(mut parts, pool_slice(msg, start, len).to_owned())
+            }
+            .Expr { expr_idx } => {
+                tmp.clear()
+                eval_compiled_expr_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, false, mut tmp)
+                push_text_part(mut parts, (try tmp.to_str()).ok() ?? "")
+            }
+            .OpenTag { tag_idx } => {
+                let tag = msg.tags[tag_idx.to_u64()]
+                let attrs = resolve_compiled_tag_attrs(msg, locale, tag, args)
+                parts.push(.OpenTag { name: pool_slice(msg, tag.name_start, tag.name_len).to_owned(), attrs: move attrs })
+            }
+            .CloseTag { tag_idx } => {
+                let tag = msg.tags[tag_idx.to_u64()]
+                parts.push(.CloseTag { name: pool_slice(msg, tag.name_start, tag.name_len).to_owned() })
+            }
+            .StandaloneTag { tag_idx } => {
+                let tag = msg.tags[tag_idx.to_u64()]
+                let attrs = resolve_compiled_tag_attrs(msg, locale, tag, args)
+                parts.push(.StandaloneTag { name: pool_slice(msg, tag.name_start, tag.name_len).to_owned(), attrs: move attrs })
+            }
+            _ => ()
+        }
+        i = i + 1u64
+    }
+}
+
+priv fn pool_slice(msg: CompiledMessage, start: u32, len: u32) -> view str {
+    let s = start.to_u64()
+    msg.text_pool[s..(s + len.to_u64())]
+}
+
+priv fn find_arg_idx(msg: CompiledMessage, arg_idx: u16, args: [ArgEntry]) -> Option<u64> {
+    let want = msg.arg_names[arg_idx.to_u64()]
+    let i = 0u64
+    while i < args.len() {
+        if args[i].name == want { return .Some(i) }
+        i = i + 1u64
+    }
+    .None
+}
+
+priv fn locale_has_apos_group(locale: Locale) -> bool {
+    locale.r#region == .Some(REG_CH) && (locale.language == LANG_DE || locale.language == LANG_IT)
+}
+
+/// Zero-allocation in-place HTML escaping of ASCII apostrophes (`'` -> `&#39;`)
+/// inside `out[start..]` for Swiss `de-CH` / `it-CH` formatted numbers.
+priv fn escape_apos_in_place_into(mut out: std.bytes.Bytes, start: u64) {
+    let end = out.len()
+    if start >= end { return }
+    let apos_count = 0u64
+    let i = start
+    while i < end {
+        if out.byte(i) == 39u8 { apos_count = apos_count + 1u64 }
+        i = i + 1u64
+    }
+    if apos_count == 0u64 { return }
+    let new_end = end + apos_count * 4u64
+    out.resize(new_end, 0u8)
+    let read_i = end
+    let write_i = new_end
+    while read_i > start {
+        read_i = read_i - 1u64
+        let b = out.byte(read_i)
+        if b == 39u8 {
+            write_i = write_i - 5u64
+            out.set(write_i, 38u8)        // '&'
+            out.set(write_i + 1u64, 35u8) // '#'
+            out.set(write_i + 2u64, 51u8) // '3'
+            out.set(write_i + 3u64, 57u8) // '9'
+            out.set(write_i + 4u64, 59u8) // ';'
+        } else {
+            write_i = write_i - 1u64
+            out.set(write_i, b)
+        }
+    }
+}
+
+priv fn emit_arg_default_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    arg_idx: u16,
+    args: [ArgEntry],
+    fallback: str,
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let .Some(ai) = find_arg_idx(msg, arg_idx, args) else {
+        emit_text(fallback, escape_html, mut out)
+        return
+    }
+    let start = out.len()
+    match args[ai].value {
+        .Text(s) => {
+            emit_text(s, escape_html, mut out)
+            return
+        }
+        .Int(v) => format_i64_into(locale, v, mut out)
+        .UInt(v) => format_u64_into(locale, v, mut out)
+        .Decimal(d) => format_decimal_into(locale, d, NumberOptions.default(), mut out)
+    }
+    if escape_html && locale_has_apos_group(locale) {
+        escape_apos_in_place_into(mut out, start)
+    }
+}
+
+priv fn resolve_dynamic_spec(
+    msg: CompiledMessage,
+    locale: Locale,
+    base_spec: CompiledFormatSpec,
+    args: [ArgEntry],
+) -> CompiledFormatSpec {
+    if base_spec.dyn_opt_len == 0u16 {
+        return base_spec
+    }
+    let spec = base_spec
+    let start = base_spec.dyn_opt_start.to_u64()
+    let end = start + base_spec.dyn_opt_len.to_u64()
+    let i = start
+    while i < end {
+        let dop = msg.dyn_opts[i]
+        let val = resolve_operand_str_val(msg, locale, dop.target, args)
+        match dop.key {
+            .MinFractionDigits => {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= 28u64 { spec.has_min_dp = true; spec.min_dp = v.to_u8() }
+            }
+            .MaxFractionDigits => {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= 28u64 { spec.has_max_dp = true; spec.max_dp = v.to_u8() }
+            }
+            .Decimals => {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= 28u64 { spec.has_decimals = true; spec.decimals = v.to_u8() }
+            }
+            .UseGrouping => {
+                spec.use_grouping = val != "false" && val != "never"
+            }
+            .Style => {
+                if val == "compact" && spec.kind != .String && spec.kind != .None {
+                    spec.kind = .Compact
+                } else if val == "accounting" {
+                    spec.currency_style = .Accounting
+                }
+            }
+            .Select => {
+                if val == "ordinal" { spec.select_mode = 1u8 } else if val == "exact" { spec.select_mode = 2u8 }
+            }
+            .Input => {
+                if val == "ratio" { spec.percent_ratio = true }
+            }
+            .CurrencyCode => {
+                if (try CurrencyCode.parse(val)).ok() is .Some(c) { spec.has_currency = true; spec.currency_code = c }
+            }
+            .CurrencyDisplay => {
+                spec.currency_display = match val { "symbol" => .Symbol, "code" => .Code, _ => .NarrowSymbol }
+            }
+            .ByteBase => {
+                spec.byte_base = if val == "binary" { .Binary } else { .Decimal }
+            }
+        }
+        i = i + 1u64
+    }
+    spec
+}
+
+priv fn eval_compiled_expr_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    expr: CompiledExpr,
+    args: [ArgEntry],
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    if expr.spec.kind == .None {
+        match expr.operand {
+            .Empty => ()
+            .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
+            .Arg(ai) => emit_arg_default_into(msg, locale, ai, args, pool_slice(msg, expr.fallback_start, expr.fallback_len), escape_html, mut out)
+            .Decl(di) => {
+                let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
+                eval_compiled_expr_into(msg, locale, d_expr, args, escape_html, mut out)
+            }
+        }
+        return
+    }
+
+    let spec = resolve_dynamic_spec(msg, locale, expr.spec, args)
+    let raw_src = match expr.operand {
+        .Decl(di) => msg.decls[di.to_u64()].eff_raw_source
+        other => other
+    }
+    let fb = pool_slice(msg, expr.fallback_start, expr.fallback_len)
+
+    if spec.kind == .String {
+        emit_operand_raw_str_into(msg, raw_src, args, fb, escape_html, mut out)
+        return
+    }
+
+    // Extract decimal without cloning Text args.
+    let dec_opt = operand_to_decimal(msg, raw_src, args)
+    let .Some(dec) = dec_opt else {
+        match raw_src {
+            .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
+            .Arg(ai) => {
+                if find_arg_idx(msg, ai, args) is .Some(idx) {
+                    if args[idx].value is .Text(s) {
+                        emit_text(s, escape_html, mut out)
+                        return
+                    }
+                }
+                emit_text(fb, escape_html, mut out)
+            }
+            _ => emit_text(fb, escape_html, mut out)
+        }
+        return
+    }
+
+    let start = out.len()
+    format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out)
+    if escape_html && locale_has_apos_group(locale) {
+        escape_apos_in_place_into(mut out, start)
+    }
+}
+
+priv fn format_compiled_numeric_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    spec: CompiledFormatSpec,
+    raw_src: CompiledOperand,
+    dec: decimal.Decimal,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) {
+    match spec.kind {
+        .Compact => format_compact_decimal_into(locale, dec, mut out)
+        .Integer | .Ordinal => {
+            format_decimal_into(locale, dec, NumberOptions {
+                min_fraction_digits: 0u8
+                max_fraction_digits: 0u8
+                use_grouping: spec.use_grouping
+                rounding: .HalfEven
+            }, mut out)
+        }
+        .Number => {
+            let min_dp = if spec.has_min_dp { spec.min_dp } else { 0u8 }
+            let max_dp = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
+            format_decimal_into(locale, dec, NumberOptions {
+                min_fraction_digits: min_dp
+                max_fraction_digits: max_dp
+                use_grouping: spec.use_grouping
+                rounding: .HalfEven
+            }, mut out)
+        }
+        .Percent => {
+            let (pct_val, min_dp, max_dp) = resolve_compiled_percent(dec, spec)
+            format_percent_decimal_range_into(locale, pct_val, min_dp, max_dp, mut out)
+        }
+        .Currency => {
+            let (cur_code, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
+            format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
+                style: spec.currency_style
+                display: spec.currency_display
+                rounding: .HalfEven
+                fraction_digits: .None
+            }, min_dp, max_dp, mut out)
+        }
+        .Bytes => {
+            let mag = operand_to_byte_u64(msg, raw_src, dec, args)
+            let dp_opt = compiled_bytes_dp(spec)
+            if dp_opt is .Some(dp) {
+                format_bytes_with_into(locale, mag, spec.byte_base, dp, mut out)
+            } else {
+                format_bytes_auto_into(locale, mag, spec.byte_base, mut out)
+            }
+        }
+        _ => ()
+    }
+}
+
+priv fn compiled_bytes_dp(spec: CompiledFormatSpec) -> Option<u8> {
+    if spec.has_decimals { return .Some(spec.decimals) }
+    if spec.has_min_dp { return .Some(spec.min_dp) }
+    .None
+}
+
+priv fn resolve_compiled_percent(dec: decimal.Decimal, spec: CompiledFormatSpec) -> (decimal.Decimal, u8, u8) {
+    let nat_scale = if spec.percent_ratio { if dec.scale() >= 2u8 { dec.scale() - 2u8 } else { 0u8 } } else { dec.scale() }
+    let raw_min = if spec.has_min_dp { spec.min_dp } else if spec.has_max_dp { 0u8 } else { nat_scale }
+    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
+    let raw_max = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, nat_scale) }
+    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
+    let pct_val = if spec.percent_ratio { (try dec.mul_rounded(decimal.Decimal.ONE_HUNDRED, max_dp, .HalfEven)).ok() ?? decimal.Decimal.ZERO } else { dec }
+    (pct_val, min_dp, max_dp)
+}
+
+priv fn resolve_compiled_currency(locale: Locale, spec: CompiledFormatSpec) -> (CurrencyCode, u8, u8) {
+    let cur_code = if spec.has_currency { spec.currency_code } else { default_currency(locale) }
+    let meta = currency_meta(cur_code)
+    let raw_min = if spec.has_min_dp {
+        spec.min_dp
+    } else if spec.has_max_dp {
+        std.num.min<u8>(meta.minor_units, spec.max_dp)
+    } else {
+        meta.minor_units
+    }
+    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
+    let raw_max = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, meta.minor_units) }
+    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
+    (cur_code, min_dp, max_dp)
+}
