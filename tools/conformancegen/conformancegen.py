@@ -30,8 +30,8 @@ MF2_GZ = DATA_DIR / "mf2-wg-ldml48.2.json.gz"
 CLDR_GZ = DATA_DIR / "cldr-48.2-vectors.json.gz"
 CLDR_IR_GZ = ROOT / "tools" / "cldrgen" / "data" / "cldr-48.2.3-ir.json.gz"
 
-OUT_MF2 = ROOT / "tests" / "conformance_mf2_data.blood"
-OUT_CLDR = ROOT / "tests" / "conformance_cldr_data.blood"
+OUT_MF2 = ROOT / "pkg" / "i18n" / "tests" / "conformance_mf2_data.blood"
+OUT_CLDR = ROOT / "pkg" / "i18n" / "tests" / "conformance_cldr_data.blood"
 
 if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
@@ -412,9 +412,9 @@ def build_all() -> tuple[str, str, str, dict]:
                 "sha256": sha256_bytes(src.encode("utf-8")),
             }
             for rel, src in (
-                ("tests/conformance_mf2_data.blood", mf2_blood),
-                ("tests/conformance_cldr_data.blood", cldr_blood),
-                ("tests/conformance_text_data.blood", text_blood),
+                ("pkg/i18n/tests/conformance_mf2_data.blood", mf2_blood),
+                ("pkg/i18n/tests/conformance_cldr_data.blood", cldr_blood),
+                ("pkg/i18n/tests/conformance_text_data.blood", text_blood),
             )
         },
     }
@@ -450,9 +450,9 @@ def cmd_check() -> int:
             return 1
     mf2_blood, cldr_blood, text_blood, actual = build_all()
     checks = [
-        ("tests/conformance_mf2_data.blood", OUT_MF2, mf2_blood),
-        ("tests/conformance_cldr_data.blood", OUT_CLDR, cldr_blood),
-        ("tests/conformance_text_data.blood", OUT_TEXT, text_blood),
+        ("pkg/i18n/tests/conformance_mf2_data.blood", OUT_MF2, mf2_blood),
+        ("pkg/i18n/tests/conformance_cldr_data.blood", OUT_CLDR, cldr_blood),
+        ("pkg/i18n/tests/conformance_text_data.blood", OUT_TEXT, text_blood),
     ]
     for rel, path, rendered in checks:
         if not path.is_file():

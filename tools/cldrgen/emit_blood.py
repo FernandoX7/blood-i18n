@@ -28,18 +28,18 @@ def generate_all_blood_files(ir: dict, text_ir: dict | None = None) -> dict[str,
         ir["plurals_cardinal"], ir["plurals_ordinal"], ir["plural_ranges"]
     )
     out = {
-        "data/cldr_plurals.blood": render_cldr_plurals_blood(compiled_plurals),
-        "data/cldr_locale.blood": render_cldr_locale_blood(ir),
-        "data/cldr_currencies.blood": render_cldr_currencies_blood(ir),
-        "data/cldr_numbers.blood": render_cldr_numbers_blood(ir),
-        "data/cldr_dates.blood": render_cldr_dates_blood(ir),
-        "data/cldr_display.blood": render_cldr_display_blood(ir),
-        "data/cldr_units.blood": render_cldr_units_blood(ir),
-        "data/cldr_ranges_skeletons.blood": render_cldr_ranges_skeletons_blood(ir),
+        "pkg/i18n/data/cldr_plurals.blood": render_cldr_plurals_blood(compiled_plurals),
+        "pkg/i18n/data/cldr_locale.blood": render_cldr_locale_blood(ir),
+        "pkg/i18n/data/cldr_currencies.blood": render_cldr_currencies_blood(ir),
+        "pkg/i18n/data/cldr_numbers.blood": render_cldr_numbers_blood(ir),
+        "pkg/i18n/data/cldr_dates.blood": render_cldr_dates_blood(ir),
+        "pkg/i18n/data/cldr_display.blood": render_cldr_display_blood(ir),
+        "pkg/i18n/data/cldr_units.blood": render_cldr_units_blood(ir),
+        "pkg/i18n/data/cldr_ranges_skeletons.blood": render_cldr_ranges_skeletons_blood(ir),
     }
     if text_ir is not None:
-        out["data/unicode_casing.blood"] = render_unicode_casing_blood(text_ir)
-        out["data/unicode_break.blood"] = render_unicode_break_blood(text_ir)
-        out["data/cldr_collation.blood"] = render_cldr_collation_blood(text_ir)
-        out["data/cldr_collation_han.blood"] = render_cldr_collation_han_blood(text_ir)
+        out["pkg/i18n/data/unicode_casing.blood"] = render_unicode_casing_blood(text_ir)
+        out["pkg/i18n/data/unicode_break.blood"] = render_unicode_break_blood(text_ir)
+        out["pkg/i18n/data/cldr_collation.blood"] = render_cldr_collation_blood(text_ir)
+        out["pkg/i18n/data/cldr_collation_han.blood"] = render_cldr_collation_han_blood(text_ir)
     return out

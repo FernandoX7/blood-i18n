@@ -1,7 +1,6 @@
 Package {
     name: "i18n"
-    version: "0.5.0"
-    toolchain: "0.0.26"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "decimal", source: .Blood }
