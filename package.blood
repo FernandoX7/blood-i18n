@@ -1,6 +1,6 @@
 Package {
     name: "i18n"
-    version: "0.4.1"
+    version: "0.5.0"
     toolchain: "0.0.26"
     caps: []
     deps: [

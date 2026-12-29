@@ -3,6 +3,29 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-29
+
+### Added
+- **Pure-Blood UCA 17.0.0 / CLDR 48.2 `Collator` (`collation/`, `data/cldr_collation*.blood`):**
+  - Added `Collator` (`new`, `new_with_provider`, `options`, `compare`, `equal`, `sort_key_into`, `sort_key`, `sort_strings`, `contains`), `CollatorOptions` (`default`, `numeric`, `search`), `CollationStrength` (`Primary`, `Secondary`, `Tertiary`, `Quaternary`), `CollationUsage` (`Sort`, `Search`), `CollationTailoring`, and `CaseFirst` (`Off`, `Upper`, `Lower`).
+  - Added compact, independently tree-shakeable CLDR root DUCET (`allkeys_CLDR.txt`, 38,787 single-CP mappings + contractions + expansions + NFD + implicit CJK/unassigned weights) and CLDR 48.2 language tailorings (`de` standard/`phonebk`/`search`, `sv`, `es` standard/`trad`, `fr`/`fr-CA`/`-u-kb`, `pl`, `cs`, `tr`/`az`, `da`/`nb`/`nn`/`no`, `fi`, `sk`, `lt`, `ro`, `ru`, `el`, `he`, `ja`, `zh` `pinyin`/`stroke`), honoring BCP 47 `-u-co-*`, `-u-kf-*`, `-u-kn-*`, and `-u-kb-*` extensions (`locale/extensions.blood`).
+  - Added tuned `std.simd.u8x16` ASCII fast path (`collation/collator_simd.blood`, `11.95 ns/iter` median at `-O3`) verified against the scalar reference and extended `service DataProvider` + zero-copy `.bdat` v1 with Section 15 (`COLLATION_TAILORINGS`, 16-section pack).
+- **Locale-Aware Unicode 18.0.0 Case Mapping (`text/case_map.blood`, `data/unicode_casing.blood`):**
+  - Added `to_upper`, `to_upper_into`, `to_lower`, `to_lower_into`, `to_title`, and `to_title_into` implementing all **120/120** official Unicode 18.0.0 `SpecialCasing.txt` rules including Turkish/Azerbaijani (`tr`/`az`) dotted/dotless `i`/`İ`/`ı`/`I`, German `ß` -> `SS`, Greek final sigma `ς`, Dutch `IJ` titlecasing, and Lithuanian (`lt`) soft-dotted/`More_Above` rules.
+- **Zero-Copy UAX #29 Word & Sentence Segmentation (`text/word_segmenter.blood`, `text/sentence_segmenter.blood`, `data/unicode_break.blood`):**
+  - Added `WordSegmenter` (`new`, `next`, `next_word_like`, `is_word_like`) + free `is_word_like` and `SentenceSegmenter` (`new`, `for_locale`, `with_options`, `next`) + `SentenceOptions` returning zero-copy `(u64, u64)` byte spans built directly on Blood `0.0.26` `std.text` with CLDR 48.2 sentence-break suppression tables (`de`, `en`, `es`, `fr`, `it`, `pt`, `ru`).
+- **Universal CLDR v48 `MeasureUnit`, `DurationFormat`, Ranges, `DateSkeleton` & `format_to_parts` (`measure*.blood`, `number/number_{range,parts}.blood`, `datetime/{duration,skeleton,date_range,date_parts}.blood`, `data/cldr_{units,ranges_skeletons}.blood`):**
+  - Added universal `MeasureUnit` across all 8 CLDR domains (`Length`, `Mass`, `Temperature`, `Duration`, `Digital`, `Speed`, `Volume`, `Area`, 48 simple units + compound `MeasureUnit.per`, `UnitWidth` `Short`/`Narrow`/`Long`, `MeasureOptions`, `MeasureUnit.parse`, `format_measure[_into]`, `format_measure_i64[_into]`, `format_measure_with_provider[_into]`).
+  - Added `Intl.DurationFormat`-compatible `DurationFields` / `DurationStyle` (`Long`, `Short`, `Narrow`, `Digital` with locale `timeSeparator`) and `format_duration[_into]` / `*_with_provider[_into]`.
+  - Added localized ranges (`format_number_range`, `format_currency_range`, `format_measure_range`, `format_percent_range`, `format_date_range`, `format_time_range` with CLDR plural ranges and endpoint collapse), 10 CLDR `DateSkeleton` presets (`yMd`, `yMMMd`, `MMMd`, `MMMEd`, `yMMM`, `yMMMM`, `yQQQ`, `jm`, `jms`, `yMMMdjm`) with an authentic LDML pattern interpreter, and structured `format_*_to_parts` (`NumberPart`, `DatePart`, `ListPart`).
+- **Offline SHA-256 Official Text Conformance Suites, Fuzzers, Benchmarks & Example 08:**
+  - Extended `tools/conformancegen/` with SHA-256-pinned Unicode 18.0.0 `SpecialCasing.txt` (**120/120**), `WordBreakTest.txt` (**1,944/1,944**), `SentenceBreakTest.txt` (**512/512**), and CLDR 48.2 / UCA 17.0.0 `CollationTest` (**3,000/3,000** Non-Ignorable + **3,000/3,000** Shifted stratified in `blood test`; **434,107/434,107** full upstream verified).
+  - Added runnable `examples/08_units_collation_casing_segments.blood` (8 isolated verified examples), 6 new `@tag("fuzz")` targets (22 total, **515,368** cases across 10s VM fuzzing with 0 failures), `@budget(max_heap_allocs: 0)` guards across Phase 6 & 7 hot paths, and 8 new `-O3` microbenchmarks (27 total).
+
+### Changed
+- **Release `v0.5.0`, Tree-Shakeable Tables & Lean WASM Budget:** Kept all new CLDR/Unicode tables independently tree-shakeable and compacted `locale/extensions.blood` and `data/blob.blood`, bringing the 0-import `wasm32-unknown-unknown` probe to **`346,851` B** / `360,000` B budget (`-245` B vs `347,096` B baseline); bumped version to `0.5.0` across manifests, `i18n.VERSION`, `docs/CONFORMANCE.md`, `docs/ROADMAP.md`, `SECURITY.md`, and all 15 language READMEs with fresh live `-O3` benchmark measurements.
+- **BCP 47 `-u-` Extension Retention:** `Locale.parse` and `Locale.to_bcp47` now also preserve canonical `-u-kf-*` (`upper`/`lower`/`false`), `-u-kn-*` (including valueless `-u-kn`), and `-u-kb-*` (including valueless `-u-kb`) collation subtags alongside `ca`, `co`, `hc`, `ms`, and `nu`.
+
 ## [0.4.1] - 2026-12-29
 
 ### Added

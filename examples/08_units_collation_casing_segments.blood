@@ -1,0 +1,106 @@
+/// Showcase of Phase 6 + Phase 7 pure-Blood `v0.5.0` capabilities: universal
+/// CLDR `MeasureUnit` (simple + compound `Per`), `DurationFormat`, localized
+/// currency/date ranges, CLDR `DateSkeleton`, UCA/CLDR `Collator` (tailorings,
+/// numeric sort, accent-insensitive `contains`), locale-aware case mapping
+/// (`tr`, `el`, `nl`, `de`), and zero-copy UAX #29 `WordSegmenter` +
+/// CLDR-suppressed `SentenceSegmenter`.
+namespace i18n_examples.units_collation_casing_segments
+
+priv fn join_strs(items: Vec<str>, sep: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < items.len() {
+        if i > 0u64 { out.push_str(sep) }
+        out.push_str(items[i])
+        i = i + 1u64
+    }
+    (try out.into_str()).ok() ?? ""
+}
+
+pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let pl = i18n.Locale.parse("pl-PL")?
+    let fi = i18n.Locale.parse("fi-FI")?
+    let ja = i18n.Locale.parse("ja-JP")?
+    let sv = i18n.Locale.parse("sv-SE")?
+    let de = i18n.Locale.parse("de-DE")?
+    let tr = i18n.Locale.parse("tr-TR")?
+    let el = i18n.Locale.parse("el-GR")?
+    let nl = i18n.Locale.parse("nl-NL")?
+    let fr = i18n.Locale.parse("fr-FR")?
+
+    // 1. Universal CLDR MeasureUnit (8 domains + compound Per) and DurationFormat.
+    let dist = i18n.format_measure_i64(pl, 5i64, .Length(.Kilometer), .Long)
+    let mpg = decimal.Decimal.parse("6.4")?
+    let econ = i18n.format_measure(
+        en,
+        mpg,
+        i18n.MeasureUnit.per(.Volume(.Liter), .Length(.Kilometer)),
+        i18n.MeasureOptions.default(),
+    )
+    let dur = i18n.DurationFields.from_seconds(8130i64)
+    let dur_en = i18n.format_duration(en, dur, .Long)
+    let dur_fi = i18n.format_duration(fi, dur, .Digital)
+
+    // 2. Localized currency range, date range, and CLDR DateSkeleton.
+    let lo = decimal.Decimal.parse("10.00")?
+    let hi = decimal.Decimal.parse("25.00")?
+    let price_range = i18n.format_currency_range(en, lo, hi, .USD, i18n.CurrencyOptions.default())
+    let d1 = std.time.date(2026i32, 12u8, 26u8)?
+    let d2 = std.time.date(2026i32, 12u8, 28u8)?
+    let date_range = i18n.format_date_range(en, d1, d2, .YMMMd)
+    let ja_skel = i18n.format_date_skeleton(ja, d1, .MMMEd)
+
+    // 3. UCA/CLDR Collator: Swedish tailoring, numeric sort, and search contains.
+    let sv_col = i18n.Collator.new(sv, i18n.CollatorOptions.default())
+    let sv_words: Vec<str> = ["z", "ä", "a", "ö"]
+    sv_col.sort_strings(mut sv_words)
+    let sv_joined = join_strs(sv_words, ", ")
+
+    let num_col = i18n.Collator.new(en, i18n.CollatorOptions.numeric())
+    let files: Vec<str> = ["file10.png", "file2.png", "file1.png"]
+    num_col.sort_strings(mut files)
+    let files_joined = join_strs(files, ", ")
+
+    let search_col = i18n.Collator.new(fr, i18n.CollatorOptions.search())
+    let found_cafe = search_col.contains("Un café noir", "cafe")
+
+    // 4. Locale-aware case mapping (tr, el, nl, de).
+    let tr_up = i18n.to_upper(tr, "istanbul")
+    let tr_lo = i18n.to_lower(tr, "IĞDIR")
+    let el_lo = i18n.to_lower(el, "ΟΔΟΣ")
+    let nl_ti = i18n.to_title(nl, "ijsland")
+    let de_up = i18n.to_upper(de, "straße")
+
+    // 5. Zero-copy UAX #29 WordSegmenter & CLDR-suppressed SentenceSegmenter.
+    let sample_words = "Hello, world! 42"
+    let ws = i18n.WordSegmenter.new(sample_words)
+    let word_tokens: Vec<str> = []
+    while ws.next_word_like() is .Some((s, e)) {
+        word_tokens.push(sample_words[s..e].clone())
+    }
+    let words_joined = join_strs(word_tokens, "|")
+
+    let sample_sents = "Dr. Smith visited U.S.A. Next sentence."
+    let ss = i18n.SentenceSegmenter.for_locale(en, sample_sents)
+    let sent_count = 0u64
+    while ss.next() is .Some(_) {
+        sent_count = sent_count + 1u64
+    }
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("measure_pl: $dist\n")?
+        std.sys.Stdio.write_out("measure_per: $econ\n")?
+        std.sys.Stdio.write_out("duration_en: $dur_en\n")?
+        std.sys.Stdio.write_out("duration_fi: $dur_fi\n")?
+        std.sys.Stdio.write_out("price_range: $price_range\n")?
+        std.sys.Stdio.write_out("date_range: $date_range\n")?
+        std.sys.Stdio.write_out("ja_skel: $ja_skel\n")?
+        std.sys.Stdio.write_out("sv_sort: $sv_joined\n")?
+        std.sys.Stdio.write_out("num_sort: $files_joined\n")?
+        std.sys.Stdio.write_out("search_cafe: $found_cafe\n")?
+        std.sys.Stdio.write_out("casing: tr=$tr_up/$tr_lo el=$el_lo nl=$nl_ti de=$de_up\n")?
+        std.sys.Stdio.write_out("words: $words_joined\n")?
+        std.sys.Stdio.write_out("sentences: $sent_count\n")?
+    }
+}

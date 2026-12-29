@@ -23,6 +23,8 @@ reads:
   - measure.blood
   - measure_types.blood
   - datetime/
+  - text/
+  - collation/
   - display_names.blood
   - list.blood
   - tests/AGENTS.md
@@ -38,6 +40,8 @@ forbidden:
   - measure.blood
   - measure_types.blood
   - datetime/
+  - text/
+  - collation/
   - display_names.blood
   - list.blood
   - README.md

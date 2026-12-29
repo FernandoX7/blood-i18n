@@ -2,7 +2,7 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-# Compiles and executes all 7 standalone Blood 0.0.26 examples in an isolated
+# Compiles and executes all 8 standalone Blood 0.0.26 examples in an isolated
 # temporary workspace so the root `i18n` library keeps `caps: []` with zero stdio.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -70,5 +70,6 @@ run_and_assert "i18n_examples.numbers_currency_dates.main" "indian: 12,34,567.89
 run_and_assert "i18n_examples.json_catalog_audit.main" "clean_is_clean: true"
 run_and_assert "i18n_examples.localizer_service_pseudo.main" "ar_xb: [ar-XB|rtl] [!! adA rof <strong>selif 3</strong> evaS !!]"
 run_and_assert "i18n_examples.dataprovider_mf2_bidi.main" "html: [release:V0.4.1] <bdi>יוסי</bdi> shipped Dec 28, 2026, 3:30"
+run_and_assert "i18n_examples.units_collation_casing_segments.main" "casing: tr=İSTANBUL/ığdır el=οδος nl=IJsland de=STRASSE"
 
-echo "ok: all 7 blood-i18n examples checked and executed cleanly"
+echo "ok: all 8 blood-i18n examples checked and executed cleanly"

@@ -27,12 +27,15 @@ owns:
   - tests/conformance_mf2_tests.blood
   - tests/conformance_cldr_data.blood
   - tests/conformance_cldr_tests.blood
+  - tests/conformance_text_data.blood
+  - tests/conformance_text_tests.blood
   - tests/verify_fuzz_tests.blood
   - tests/verify_fuzz_v2_tests.blood
   - tests/verify_fuzz_phase2_tests.blood
   - tests/verify_fuzz_phase4_tests.blood
   - tests/verify_fuzz_phase5_tests.blood
   - tests/verify_fuzz_phase6_tests.blood
+  - tests/verify_fuzz_phase7_tests.blood
 reads:
   - i18n.blood
   - data/
@@ -44,6 +47,8 @@ reads:
   - measure.blood
   - measure_types.blood
   - datetime/
+  - text/
+  - collation/
   - display_names.blood
   - list.blood
   - message.blood
@@ -62,6 +67,8 @@ forbidden:
   - measure.blood
   - measure_types.blood
   - datetime/
+  - text/
+  - collation/
   - display_names.blood
   - list.blood
   - message.blood
@@ -87,8 +94,8 @@ handoff_contract:
   - 'Enforce 100% file ownership across the 3 roles with zero overlaps, root `AGENTS.md <= 100` lines, nested `AGENTS.md <= 80` lines, zero vendor instruction files, zero retired claims (`docs/stale-claims.txt`), `<= 500` soft / `<= 650` hard line limits, zero `U+2014` em dashes, zero local home paths, and zero private downstream repo links via `scripts/check-harness.py`.'
   - 'Enforce pure-Blood `caps: []`, zero FFI/`std.Unsafe`, `blood-lint.json` (`lexicon: true`), pure `service Localizer`, `service DataProvider`, and `service Mf2Functions` isolation, subfolder core-to-message layering, `cldrgen.py --check` and `conformancegen.py --check` determinism, WASM byte-size budget (`WASM_MAX_BYTES`), `bench_*` `--entry` lockstep, `@tag("fuzz")` coverage, and `examples/` isolation via `scripts/check-arch.py`.'
   - 'Maintain the permanent adversarial sensor regression suite (`scripts/test-sensors.py`), modular stdlib-only sensor helpers (`<= 400` lines enforced), pure-Python CI fallback parity, and zero `__pycache__`/`*.pyc` artifacts.'
-  - 'Keep `package.blood` (`toolchain: "0.0.26"`, `version: "0.4.1"`, `caps: []`) synchronized with `examples/package.blood`, `scripts/verify-*.sh`, `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.26"` + verified SHA-256), and `i18n.VERSION`.'
-  - 'Keep all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`), `docs/CONFORMANCE.md`, 7 runnable `examples/*.blood`, and `tests/bench_tests.blood` measurements 100% factual and mechanically verified.'
+  - 'Keep `package.blood` (`toolchain: "0.0.26"`, `version: "0.5.0"`, `caps: []`) synchronized with `examples/package.blood`, `scripts/verify-*.sh`, `.github/workflows/ci.yml` (`BLOOD_VERSION: "0.0.26"` + verified SHA-256), and `i18n.VERSION`.'
+  - 'Keep all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`), `docs/CONFORMANCE.md`, 8 runnable `examples/*.blood`, and `tests/bench_tests.blood` measurements 100% factual and mechanically verified.'
 ---
 
 # Role: Docs, QA & Release Auditor

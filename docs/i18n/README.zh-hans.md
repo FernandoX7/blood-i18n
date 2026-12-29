@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>面向原生平台与 WebAssembly 的纯 Blood 国际化与 Unicode MessageFormat 2.0 库</b><br>
-  <i>零 FFI · 零 <code>std.Unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · MF2 WG 450/450 · 复数 11.2 ns</i>
+  <i>零 FFI · 零 <code>std.Unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · UCA 排序 · MF2 WG 450/450 · 复数 9.4 ns</i>
 </p>
 
 <p align="center">
@@ -55,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>纯 Blood 0.0.26 · 零 <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM 导入</b><br><sub><code>341,523</code> B / <code>360,000</code> B 预算</sub></td>
-    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 基数 · 108 序数 · 166 货币</sub></td>
-    <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML 第 9 部分 · 自动 BiDi &lt;bdi&gt;</sub></td>
+    <td align="center" width="25%"><b>0 WASM 导入</b><br><sub><code>346,851</code> B / <code>360,000</code> B 预算</sub></td>
+    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 复数 · 166 货币 · 48 单位</sub></td>
+    <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% 大小写/分词/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code>（<code>namespace i18n</code>）是专为 Blood <code>0.0.26</code> 打造的独立国际化基础库。它在有界且防 HashDoS 的 <code>caps: []</code> 包中集成了内联 <code>Copy</code> BCP 47 语言标签、Unicode 18.0.0 双向文本检测与隔离、SHA-256 锁定离线 CLDR v48 数据与可插拔 <code>service i18n.DataProvider</code>、完整 Unicode MessageFormat 2.0（LDML 第 9 部分）与自定义 <code>service i18n.Mf2Functions</code>、预编译 <code>CompiledCatalog</code>、纯代数效应 <code>service i18n.Localizer</code>、伪本地化以及防 XSS 的 HTML 渲染。</sub></p>
+<p align="center"><sub><code>blood-i18n</code>（<code>namespace i18n</code>）是专为 Blood <code>0.0.26</code> 打造的独立国际化基础库。它在有界且防 HashDoS 的 <code>caps: []</code> 包中集成了内联 <code>Copy</code> BCP 47 语言标签、Unicode 18.0.0 双向文本检测与隔离、SHA-256 锁定离线 CLDR v48 数据与可插拔 <code>service i18n.DataProvider</code>、通用 <code>MeasureUnit</code> / <code>DurationFormat</code> / 范围 / <code>DateSkeleton</code> / <code>*_to_parts</code>、带 SIMD ASCII 加速的纯 Blood UCA/CLDR <code>Collator</code>、区域敏感大小写转换、零拷贝 UAX #29 词句分词器、完整 Unicode MessageFormat 2.0（LDML 第 9 部分）与自定义 <code>service i18n.Mf2Functions</code>、预编译 <code>CompiledCatalog</code>、纯代数效应 <code>service i18n.Localizer</code>、伪本地化以及防 XSS 的 HTML 渲染。</sub></p>
 
 ---
 
@@ -78,7 +78,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.5.0" }
         }
     ]
 }
@@ -108,13 +108,14 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | 领域 | 能力说明 | 模块 |
 |---|---|---|
-| **CLDR v48 数据与 `DataProvider`** | 离线 SHA-256 锁定 CLDR `48.2.3` 数据表（轻量核心 `BakedProvider` + 零拷贝 `.bdat` v1 数据包 `BlobProvider.from_bytes`）以及纯 `service i18n.DataProvider`（`caps: []`）。 | `data/provider.blood`, `data/blob.blood`, `data/cldr_*.blood` |
-| **BCP 47、RTL 与 BiDi** | 内联 `Copy` 子标签（`Language`、`Script`、`Region`）、规范 `-u-` 扩展（`ca`、`co`、`hc`、`ms`、`nu`）、`NonEmptyVec` 回退链、CLDR 潜在子标签与别名、37 种 RTL 文字以及零分配 Unicode 18.0.0 `TextDirection.detect`。 | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
+| **CLDR v48 数据与 `DataProvider`** | 离线 SHA-256 锁定 CLDR `48.2.3` 数据表（轻量核心 `BakedProvider` + 零拷贝 16 段 `.bdat` v1 数据包 `BlobProvider.from_bytes`）以及纯 `service i18n.DataProvider`（`caps: []`）。 | `data/provider.blood`, `data/blob*.blood`, `data/cldr_*.blood`, `data/unicode_*.blood` |
+| **BCP 47、RTL 与 BiDi** | 内联 `Copy` 子标签（`Language`、`Script`、`Region`）、规范 `-u-` 扩展（`ca`、`co`、`hc`、`kb`、`kf`、`kn`、`ms`、`nu`）、`NonEmptyVec` 回退链、CLDR 潜在子标签与别名、37 种 RTL 文字以及零分配 Unicode 18.0.0 `TextDirection.detect`。 | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
 | **HTTP 与 POSIX 协商** | 有界 RFC 9110 `Accept-Language` 解析器（精确千分比 `q` 权重与 `;q=0` 排除）、RFC 4647 查找与过滤、`LC_ALL` / `LC_MESSAGES` / `LANG` 检测。 | `locale/negotiate.blood`, `i18n.blood` |
 | **6 形式 CLDR 复数与范围** | 基于 `PluralOperands`（`i`, `v`, `w`, `f`, `t`, `c`）覆盖 224 种基数、108 种序数及 91 种复数范围规则的 `Zero`、`One`、`Two`、`Few`、`Many`、`Other`。 | `plural.blood`, `plural_operands.blood` |
 | **完整 MF2、编译 IR 与 `<bdi>` HTML** | LDML 第 9 部分 `.input`/`.local`/`.match`、`:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`、自定义 `:ns:func`（`FunctionRegistry` 与 `service Mf2Functions`）、`@attr`、诊断 `FormatResult`、自动 `FSI`..`PDI` 与 `<bdi>` 隔离、预编译 `CompiledMessage`、防 XSS `html.Html`（17 个允许标签）。 | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
-| **精确数字与 166 种货币** | 96 位 `decimal.Decimal` 格式化（西方 `3,3` 与印度 `3,2` 分组）、5 种数字系统（`latn`, `arab`, `arabext`, `deva`, `beng`）、零分配 `*_into` 与 `parse_decimal`、全部 166 种现行 ISO 4217 货币 + 255 个地区默认值、`Standard` 与 `Accounting` 样式。 | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
-| **单位、日期、列表与本地化名称** | SI/IEC 字节、`MP`、`px`、`ms`、`dB`、带 `CalendarForm`（`Format` / `Standalone`）的 `std.time` 日期/季度/纪元/时段、`RelativeStyle.Auto`、CLDR 列表、`Intl.DisplayNames`（语言、文字、地区、货币）。 | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **精确数字、166 种货币与范围** | 96 位 `decimal.Decimal` 格式化（西方 `3,3` 与印度 `3,2` 分组）、5 种数字系统（`latn`, `arab`, `arabext`, `deva`, `beng`）、零分配 `*_into` 与 `parse_decimal`、全部 166 种现行 ISO 4217 货币 + 255 个地区默认值、`Standard`/`Accounting` 样式、本地化数字/货币/百分比/单位范围与 `format_*_to_parts`（`NumberPart`）。 | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
+| **单位、时长、日期、骨架与名称** | 8 大领域 CLDR `MeasureUnit`（48 种单位 + 复合 `Per`、`Short`/`Narrow`/`Long`）、`DurationFormat`（`Long`/`Short`/`Narrow`/`Digital`）、SI/IEC 字节、带 `CalendarForm` 的 `std.time` 日期、CLDR `DateSkeleton`（`yMMMd`、`MMMEd`、`yQQQ`、`jm` 等）、日期/时间范围、`DatePart`/`ListPart`、`RelativeStyle.Auto`、CLDR 列表、`Intl.DisplayNames`。 | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
+| **排序规则、大小写与分词** | 纯 Blood UCA 17.0.0 / CLDR 48.2 `Collator`（4 级强度、多语种裁剪、数字自然排序、`sort_key_into`、`contains`、`std.simd.u8x16` ASCII 快速路径）、区域敏感 `to_upper`/`to_lower`/`to_title`（`tr`/`az`、`de`、`el`、`nl`、`lt`；120/120 `SpecialCasing.txt`），以及零拷贝 UAX #29 `WordSegmenter`（`is_word_like`）与带 CLDR 抑制规则的 `SentenceSegmenter`。 | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
 | **`Localizer`、`Catalog` 与 Audit v2** | 纯 `service i18n.Localizer`（`Catalog`、`CatalogWithProviders`、`CatalogWithFunctions`、`Static`、`StaticWithData`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 预算、`CompiledCatalog`、零克隆 `Translator`，以及 `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON 与 SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
@@ -137,6 +138,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | 嵌套 `Catalog.from_json` + `CatalogAudit` 捕获波兰语 `MissingPluralBranch` 对比通过审计的 4 形式目录。 |
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `service i18n.Localizer` 搭配 `Localizer.Catalog`、`Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)` 与 `Localizer.Keys`。 |
 | [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`、MF2 `:datetime` / `:unit` / `:list`、通过 `FunctionRegistry` 注册自定义 `:acme:badge` 以及自动 `<bdi>` 隔离。 |
+| [`examples/08_units_collation_casing_segments.blood`](../../examples/08_units_collation_casing_segments.blood) | CLDR `MeasureUnit`（`Per` 与复数宽度）、`DurationFormat`、货币/日期范围、`DateSkeleton`、`Collator`（`sv`、数字排序、`contains`）、`tr`/`el`/`nl`/`de` 大小写转换、`WordSegmenter` 与 `SentenceSegmenter`。 |
 
 ---
 
@@ -147,25 +149,33 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | 基准测试 | 工作负载 | 中位数 (ns/iter) | p95 (ns/iter) | 峰值 RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 阿拉伯语 + 斯洛文尼亚语 + 立陶宛语 6 形式复数（0 次分配） | `11.23` | `11.31` | `2.4 MiB` |
-| `i18n.bench_plural_cardinal` | 波兰语 + 俄语 + 法语基数复数（0 次分配） | `11.39` | `11.40` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 复数 + 范围 + 货币 + 月份 | `28.54` | `29.67` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect`（0 次分配） | `29.56` | `29.63` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` 印度 `3,2` 分组（0 次分配） | `32.32` | `33.58` | `2.4 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal`（0 次分配） | `37.15` | `38.16` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | 在 `de-DE` 下对 `"1.234.567,89"` 执行 `parse_decimal`（0 次分配） | `38.43` | `38.85` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | 东阿拉伯数字（`ar-SA`）归一化 + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 预编译 ICU1 复数 + 防 XSS HTML `*_into`（0 次分配） | `67.24` | `67.90` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | 规范化 3 个 BCP 47 语言标签（`Copy` 子标签） | `72.75` | `73.37` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | 零克隆 `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 预编译 MF2 `:datetime` + 自动 `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 回退（`es-MX` 到 `es`）+ `html_into` | `142.0` | `142.3` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 预编译 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 5 项 `Accept-Language` 匹配 15 种语言 | `289.1` | `295.1` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | 解释执行 ICU1 复数 + 防 XSS `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | 嵌套 JSON 解析与 `SecureMap` 扁平化 | `529.7` | `603.6` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | 解释执行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 阿拉伯语 + 斯洛文尼亚语 + 立陶宛语 6 形式复数（0 次分配） | `9.40` | `9.60` | `2.5 MiB` |
+| `i18n.bench_plural_cardinal` | 波兰语 + 俄语 + 法语基数复数（0 次分配） | `10.32` | `11.89` | `2.5 MiB` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII 快速路径（0 次分配） | `11.95` | `12.79` | `2.5 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 复数 + 范围 + 货币 + 月份 | `24.70` | `25.84` | `2.6 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect`（0 次分配） | `25.67` | `27.57` | `2.4 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` 印度 `3,2` 分组（0 次分配） | `31.28` | `33.00` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | 在 `de-DE` 下对 `"1.234.567,89"` 执行 `parse_decimal`（0 次分配） | `35.96` | `36.92` | `2.5 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal`（0 次分配） | `39.67` | `40.58` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | 东阿拉伯数字（`ar-SA`）归一化 + `parse_decimal` | `41.25` | `42.58` | `2.5 MiB` |
+| `i18n.bench_compiled_message_plural_html` | 预编译 ICU1 复数 + 防 XSS HTML `*_into`（0 次分配） | `70.26` | `78.36` | `2.7 MiB` |
+| `i18n.bench_locale_parse` | 规范化 3 个 BCP 47 语言标签（`Copy` 子标签） | `72.97` | `73.87` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | 零克隆 `Translator.from_compiled` + `html_into` | `95.01` | `96.44` | `2.8 MiB` |
+| `i18n.bench_format_measure_into` | `format_measure_into` 简单与复合 `Per` 单位（0 次分配） | `140.1` | `140.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 预编译 MF2 `:datetime` + 自动 `<bdi>` `html_into` | `142.7` | `145.8` | `2.8 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | 预编译 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `144.4` | `145.7` | `2.8 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.2` | `164.3` | `2.8 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 回退（`es-MX` 到 `es`）+ `html_into` | `159.4` | `164.1` | `2.8 MiB` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into`（`yMMMd`、`MMMEd`、`yQQQ`、`jm`） | `185.6` | `186.6` | `2.6 MiB` |
+| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` 样式（0 次分配） | `242.1` | `247.6` | `2.7 MiB` |
+| `i18n.bench_case_map_locale_into` | 区域敏感 `to_upper_into`/`to_lower_into`/`to_title_into`（`tr`/`el`/`nl`） | `268.8` | `274.6` | `2.5 MiB` |
+| `i18n.bench_negotiate_lookup` | 5 项 `Accept-Language` 匹配 15 种语言 | `288.7` | `294.2` | `2.5 MiB` |
+| `i18n.bench_format_ranges_into` | 本地化货币 + 日期 + 单位 `*_range_into`（0 次分配） | `298.9` | `300.7` | `2.8 MiB` |
+| `i18n.bench_format_message_plural_html` | 解释执行 ICU1 复数 + 防 XSS `html.Html` | `315.4` | `323.7` | `2.7 MiB` |
+| `i18n.bench_catalog_from_json` | 嵌套 JSON 解析与 `SecureMap` 扁平化 | `464.8` | `531.5` | `2.6 MiB` |
+| `i18n.bench_mf2_match_markup` | 解释执行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,161.0` | `1,164.1` | `2.9 MiB` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into`（NFD + 裁剪，0 次分配） | `1,374.2` | `1,904.3` | `2.6 MiB` |
+| `i18n.bench_segmenter_word_sentence` | 零拷贝 UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,503.2` | `1,536.2` | `2.5 MiB` |
 
 ---
 
@@ -179,14 +189,14 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="compatibility"></a>
 ## 兼容性与验证
 
-- **工具链与目标平台：** 专为 Blood `0.0.26` 构建；已在原生 macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM 上通过验证，并通过机械校验确保 `wasm32-unknown-unknown` 零导入（`341,523` B / `360,000` B 预算，见 `./scripts/verify-wasm.sh`）。
-- **标准一致性：** 已离线机械验证官方 Unicode MF2 WG 测试套件（`LDML48.2`，非 NFC 测试 **450/450** 全部通过；11 项 NFC 用例已明确记录）与 Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 复数范围、**166/166** ISO 4217 货币、**37/37** 核心数字符号、**452/452** 核心 `likelySubtags`）；详见 [docs/CONFORMANCE.md](../CONFORMANCE.md)。
+- **工具链与目标平台：** 专为 Blood `0.0.26` 构建；已在原生 macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM 上通过验证，并通过机械校验确保 `wasm32-unknown-unknown` 零导入（`346,851` B / `360,000` B 预算，见 `./scripts/verify-wasm.sh`）。
+- **标准一致性：** 已离线机械验证官方 Unicode MF2 WG 测试套件（`LDML48.2`，非 NFC 测试 **450/450** 全部通过；11 项 NFC 用例已明确记录）、Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 复数范围、**166/166** ISO 4217 货币、**37/37** 核心数字符号、**452/452** 核心 `likelySubtags`）、Unicode 18.0.0（`120/120` `SpecialCasing.txt`、`1,944/1,944` `WordBreakTest.txt`、`512/512` `SentenceBreakTest.txt`）与 CLDR 48.2 / UCA 17.0.0 `CollationTest`（`blood test` 分层样本 `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted，上游全量 `434,107/434,107`）；详见 [docs/CONFORMANCE.md](../CONFORMANCE.md)。
 - **安全性与 DoS 防护边界：** 使用防溢出算术（`a > limit || b > limit - a`）强制限制输入字节数、嵌套深度、分支数、声明数、目录键数量、`MAX_DATA_BLOB_BYTES` 以及 `std.SecureMap` `capacity_bytes`；详见 [SECURITY.md](../../SECURITY.md)。
 - **验证套件：**
 
 ```sh
-./scripts/gate.sh                      # 规则检查、架构、传感器、cldrgen+conformancegen --check、check、lint --dead + lexicon、test、guard、7 个示例、0 导入 wasm32
-blood test --fuzz 10s --tag fuzz       # 针对 16 个模糊测试目标的覆盖率引导 VM 模糊测试
+./scripts/gate.sh                      # 规则检查、架构、传感器、cldrgen+conformancegen --check、check、lint --dead + lexicon、test、guard、8 个示例、0 导入 wasm32
+blood test --fuzz 10s --tag fuzz       # 针对 22 个模糊测试目标的覆盖率引导 VM 模糊测试
 blood test --asan --skip-tag fuzz      # 原生 AddressSanitizer 测试套件
 blood bench --samples 5                # 统计微基准测试 (-O3)
 ```
@@ -196,7 +206,7 @@ blood bench --samples 5                # 统计微基准测试 (-O3)
 <a id="roadmap"></a>
 ## 路线图与 1.0 前状态
 
-`blood-i18n` 正在积极演进，目标达到 **Blood 官方一等标准包 `pkg/i18n` 品质**（`v1.0.0`）：在 `v0.4.0` 的离线 CLDR v48 数据管线、可插拔 `service i18n.DataProvider`、完整 Unicode MF2 一致性与自动 BiDi 隔离基础上，后续版本将陆续加入通用 CLDR `MeasureUnit` 与范围格式化、Unicode UCA 排序规则、`i18n.gen` 编译期类型安全代码生成以及生态桥接包（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）。
+`blood-i18n` 正在积极演进，目标达到 **Blood 官方一等标准包 `pkg/i18n` 品质**（`v1.0.0`）：在 `v0.5.0` 的离线 CLDR v48 数据管线、可插拔 `service i18n.DataProvider`、通用 `MeasureUnit`/范围/`DateSkeleton`、纯 Blood UCA/CLDR `Collator`、区域敏感大小写、UAX #29 分词与完整 Unicode MF2 一致性基础上，后续版本将陆续加入 `i18n.gen` 编译期类型安全代码生成、TMS 格式（ARB、XLIFF 2.0、Gettext `.po`）以及生态桥接包（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）。
 
 > [!NOTE]
 > Blood（`0.0.x`）与 `blood-i18n`（`0.x`）均处于 1.0 之前的快速演进阶段。迈向 `v1.0.0` 的后续次版本可能包含有意的 API 破坏性变更。完整里程碑与设计目标请参阅 [docs/ROADMAP.md](../ROADMAP.md)。
