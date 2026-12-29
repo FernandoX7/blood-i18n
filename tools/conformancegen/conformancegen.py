@@ -33,6 +33,10 @@ CLDR_IR_GZ = ROOT / "tools" / "cldrgen" / "data" / "cldr-48.2.3-ir.json.gz"
 OUT_MF2 = ROOT / "tests" / "conformance_mf2_data.blood"
 OUT_CLDR = ROOT / "tests" / "conformance_cldr_data.blood"
 
+if str(TOOL_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOL_DIR))
+from phase7_vectors import OUT_TEXT, TEXT_VECTORS_GZ, build_phase7_conformance  # noqa: E402
+
 ERR_CODE_MAP = {
     "syntax-error": 0,
     "duplicate-declaration": 1,
@@ -352,7 +356,7 @@ def render_cldr_blood(
     return "\n".join(lines)
 
 
-def build_all() -> tuple[str, str, dict]:
+def build_all() -> tuple[str, str, str, dict]:
     mf2_pkg = json.loads(gzip.decompress(MF2_GZ.read_bytes()).decode("utf-8"))
     cldr_pkg = json.loads(gzip.decompress(CLDR_GZ.read_bytes()).decode("utf-8"))
     cldr_ir = json.loads(gzip.decompress(CLDR_IR_GZ.read_bytes()).decode("utf-8"))
@@ -370,76 +374,65 @@ def build_all() -> tuple[str, str, dict]:
     cur_blob, cur_n = encode_cldr_currencies(cldr_ir)
 
     cldr_stats = {
-        "cardinal_locales": card_loc,
-        "cardinal_samples": card_n,
-        "ordinal_locales": ord_loc,
-        "ordinal_samples": ord_n,
-        "range_locales": rng_loc,
-        "range_rules": rng_n,
-        "likely_rows": likely_n,
-        "canon_rows": canon_n,
-        "number_locales": num_n,
-        "currency_count": cur_n,
+        "cardinal_locales": card_loc, "cardinal_samples": card_n,
+        "ordinal_locales": ord_loc, "ordinal_samples": ord_n,
+        "range_locales": rng_loc, "range_rules": rng_n,
+        "likely_rows": likely_n, "canon_rows": canon_n,
+        "number_locales": num_n, "currency_count": cur_n,
     }
     cldr_blood = render_cldr_blood(
         card_blob, ord_blob, rng_blob, likely_blob, canon_blob, num_blob, cur_blob, cldr_stats
     )
+    text_blood, text_stats, text_upstream = build_phase7_conformance()
 
     lock = {
         "schema_version": 1,
         "upstream": {
             "mf2_wg": {
-                "repo": mf2_pkg["upstream_repo"],
-                "tag": mf2_pkg["upstream_tag"],
+                "repo": mf2_pkg["upstream_repo"], "tag": mf2_pkg["upstream_tag"],
                 "commit": mf2_pkg["upstream_commit"],
                 "snapshot_path": "tools/conformancegen/data/mf2-wg-ldml48.2.json.gz",
                 "snapshot_bytes": MF2_GZ.stat().st_size,
-                "snapshot_sha256": sha256_file(MF2_GZ),
-                "file_sha256": mf2_pkg["file_sha256"],
+                "snapshot_sha256": sha256_file(MF2_GZ), "file_sha256": mf2_pkg["file_sha256"],
             },
             "cldr_vectors": {
-                "cldr_tag": cldr_pkg["cldr_tag"],
-                "cldr_commit": cldr_pkg["cldr_commit"],
-                "cldr_json_tag": cldr_pkg["cldr_json_tag"],
-                "cldr_json_commit": cldr_pkg["cldr_json_commit"],
+                "cldr_tag": cldr_pkg["cldr_tag"], "cldr_commit": cldr_pkg["cldr_commit"],
+                "cldr_json_tag": cldr_pkg["cldr_json_tag"], "cldr_json_commit": cldr_pkg["cldr_json_commit"],
                 "snapshot_path": "tools/conformancegen/data/cldr-48.2-vectors.json.gz",
                 "snapshot_bytes": CLDR_GZ.stat().st_size,
-                "snapshot_sha256": sha256_file(CLDR_GZ),
-                "file_sha256": cldr_pkg["file_sha256"],
+                "snapshot_sha256": sha256_file(CLDR_GZ), "file_sha256": cldr_pkg["file_sha256"],
             },
+            "unicode_text_vectors": text_upstream,
         },
-        "stats": {
-            "mf2_wg": mf2_stats,
-            "cldr_v48": cldr_stats,
-        },
+        "stats": {"mf2_wg": mf2_stats, "cldr_v48": cldr_stats, "unicode_text": text_stats},
         "generated_blood": {
-            "tests/conformance_mf2_data.blood": {
-                "bytes": len(mf2_blood.encode("utf-8")),
-                "lines": mf2_blood.count("\n"),
-                "sha256": sha256_bytes(mf2_blood.encode("utf-8")),
-            },
-            "tests/conformance_cldr_data.blood": {
-                "bytes": len(cldr_blood.encode("utf-8")),
-                "lines": cldr_blood.count("\n"),
-                "sha256": sha256_bytes(cldr_blood.encode("utf-8")),
-            },
+            rel: {
+                "bytes": len(src.encode("utf-8")),
+                "lines": src.count("\n"),
+                "sha256": sha256_bytes(src.encode("utf-8")),
+            }
+            for rel, src in (
+                ("tests/conformance_mf2_data.blood", mf2_blood),
+                ("tests/conformance_cldr_data.blood", cldr_blood),
+                ("tests/conformance_text_data.blood", text_blood),
+            )
         },
     }
-    return mf2_blood, cldr_blood, lock
+    return mf2_blood, cldr_blood, text_blood, lock
 
 
 def cmd_generate() -> int:
-    mf2_blood, cldr_blood, lock = build_all()
+    mf2_blood, cldr_blood, text_blood, lock = build_all()
     OUT_MF2.write_text(mf2_blood, encoding="utf-8")
     OUT_CLDR.write_text(cldr_blood, encoding="utf-8")
+    OUT_TEXT.write_text(text_blood, encoding="utf-8")
     LOCK_PATH.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    mf2_s = lock["stats"]["mf2_wg"]
-    c_s = lock["stats"]["cldr_v48"]
+    mf2_s, c_s, t_s = lock["stats"]["mf2_wg"], lock["stats"]["cldr_v48"], lock["stats"]["unicode_text"]
     print(
-        f"[conformancegen] generated MF2 WG ({mf2_s['total_tests']} tests) + "
-        f"CLDR v48 ({c_s['cardinal_samples']} cardinal, {c_s['ordinal_samples']} ordinal, "
-        f"{c_s['range_rules']} ranges, {c_s['likely_rows']} likely, {c_s['canon_rows']} canon, "
-        f"{c_s['number_locales']} number locales)"
+        f"[conformancegen] generated MF2 WG ({mf2_s['total_tests']}) + "
+        f"CLDR v48 ({c_s['cardinal_samples']}+{c_s['ordinal_samples']}+{c_s['range_rules']}) + "
+        f"Unicode18/UCA ({t_s['special_casing_entries']} sc, {t_s['word_break_tests']} wb, "
+        f"{t_s['sentence_break_tests']} sb, {t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']} uca)"
     )
     return 0
 
@@ -449,16 +442,17 @@ def cmd_check() -> int:
         print("[conformancegen] error: missing conformance-lock.json", file=sys.stderr)
         return 1
     expected = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
-    for key, path in [("mf2_wg", MF2_GZ), ("cldr_vectors", CLDR_GZ)]:
+    for key, path in [("mf2_wg", MF2_GZ), ("cldr_vectors", CLDR_GZ), ("unicode_text_vectors", TEXT_VECTORS_GZ)]:
         want_sha = expected["upstream"][key]["snapshot_sha256"]
         got_sha = sha256_file(path)
         if got_sha != want_sha:
             print(f"[conformancegen] error: {path.name} sha256 mismatch ({got_sha} != {want_sha})", file=sys.stderr)
             return 1
-    mf2_blood, cldr_blood, actual = build_all()
+    mf2_blood, cldr_blood, text_blood, actual = build_all()
     checks = [
         ("tests/conformance_mf2_data.blood", OUT_MF2, mf2_blood),
         ("tests/conformance_cldr_data.blood", OUT_CLDR, cldr_blood),
+        ("tests/conformance_text_data.blood", OUT_TEXT, text_blood),
     ]
     for rel, path, rendered in checks:
         if not path.is_file():
@@ -476,12 +470,11 @@ def cmd_check() -> int:
     if actual != expected:
         print("[conformancegen] error: conformance-lock.json metadata drift detected", file=sys.stderr)
         return 1
-    mf2_s = expected["stats"]["mf2_wg"]
-    c_s = expected["stats"]["cldr_v48"]
+    mf2_s, c_s, t_s = expected["stats"]["mf2_wg"], expected["stats"]["cldr_v48"], expected["stats"]["unicode_text"]
     print(
-        f"[conformancegen] ok (MF2 WG LDML48.2 {mf2_s['total_tests']} tests + "
-        f"CLDR v48 {c_s['cardinal_samples']}+{c_s['ordinal_samples']}+{c_s['range_rules']}+"
-        f"{c_s['likely_rows']}+{c_s['canon_rows']} vectors, SHA-256 verified byte-for-byte)"
+        f"[conformancegen] ok (MF2 WG {mf2_s['total_tests']} + CLDR v48 {c_s['cardinal_samples']}+{c_s['ordinal_samples']}+"
+        f"{c_s['range_rules']} + Unicode18/UCA {t_s['special_casing_entries']}+{t_s['word_break_tests']}+"
+        f"{t_s['sentence_break_tests']}+{t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']}, SHA-256 verified)"
     )
     return 0
 

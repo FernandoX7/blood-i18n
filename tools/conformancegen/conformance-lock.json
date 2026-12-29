@@ -9,6 +9,11 @@
       "bytes": 98532,
       "lines": 9,
       "sha256": "e5c7bd92554bafaddebdbaa281e0662a20e2f3a2df88e2c8e1bd5bb4fb019a48"
+    },
+    "tests/conformance_text_data.blood": {
+      "bytes": 288816,
+      "lines": 16,
+      "sha256": "90bff0e900ab3d8113e6892ff222ea75c96856d91763e9b2efd6cccfe26a03cb"
     }
   },
   "schema_version": 1,
@@ -48,6 +53,15 @@
       },
       "suites": 16,
       "total_tests": 461
+    },
+    "unicode_text": {
+      "collation_non_ignorable_lines": 3000,
+      "collation_non_ignorable_upstream_total": 206298,
+      "collation_shifted_lines": 3000,
+      "collation_shifted_upstream_total": 227809,
+      "sentence_break_tests": 512,
+      "special_casing_entries": 120,
+      "word_break_tests": 1944
     }
   },
   "upstream": {
@@ -92,6 +106,22 @@
       "snapshot_path": "tools/conformancegen/data/mf2-wg-ldml48.2.json.gz",
       "snapshot_sha256": "a967abc2fdb52081828ed3be566d7148eaea93ed0824dafec2275aff6eeca24a",
       "tag": "LDML48.2"
+    },
+    "unicode_text_vectors": {
+      "cldr_commit": "11299982335beb974c1c63c45265184e759c0f41",
+      "cldr_tag": "release-48-2",
+      "file_sha256": {
+        "CollationTest_CLDR_NON_IGNORABLE_SHORT.txt": "7063c05ad292803f8d4269abc64e2ce50ab96d0038f799670ed325f9a5e20bb8",
+        "CollationTest_CLDR_SHIFTED_SHORT.txt": "51a2f9d9d0ed4a54bb123c72df7211e9f3b83ca15249ad350cd8780f8ccbf7c5",
+        "SentenceBreakTest.txt": "84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c",
+        "SpecialCasing.txt": "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
+        "WordBreakTest.txt": "3dd70c071781276067c680d87303f60434adce7b067bd063194af374edad86a5"
+      },
+      "snapshot_bytes": 29503,
+      "snapshot_path": "tools/conformancegen/data/unicode18-text-vectors.json.gz",
+      "snapshot_sha256": "b4509639c636207bfff8fe054922b892c205f222bf8b92c2fd5e6deb56b5bbd3",
+      "uca_version": "17.0.0",
+      "unicode_version": "18.0.0"
     }
   }
 }

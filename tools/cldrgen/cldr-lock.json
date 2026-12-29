@@ -1,26 +1,36 @@
 {
   "bdat_profiles": {
     "core": {
-      "bytes": 4060509,
-      "sha256": "b9707db197d23ba52d998a6ff28089c8e4114097fa2dbbf6c4996fa8e4df9326"
+      "bytes": 4061197,
+      "sha256": "9d668dbaf08cf7b8449fb15249abeacbf6f85b74d2a5c553855cc34d84f40de6"
     },
     "full": {
-      "bytes": 6153715,
-      "sha256": "3fc236c7fcfdced9d3b3093c2f05b0d9e9e67f61fdd9d6780559985e714452a6"
+      "bytes": 6154403,
+      "sha256": "0b4e51d76f281d17bcaca5b60b9ff8e2f988a39c19e77c7438746814ba397f71"
     },
     "subset_en_es_ja_ar": {
-      "bytes": 1230946,
+      "bytes": 1231034,
       "locales": [
         "en",
         "es",
         "ja",
         "ar"
       ],
-      "sha256": "a59f20245f6426f3228716a992df15a712a8626cfa125c6964f7024129572a20"
+      "sha256": "fd367b90bcd9341a3bdd0a0c0609763ef71bdfc0cd509de00fba2c4cb008cbab"
     }
   },
   "cldr_version": "48.2.3",
   "generated_blood": {
+    "data/cldr_collation.blood": {
+      "bytes": 669990,
+      "lines": 19,
+      "sha256": "115d0fe732d33b916752e9b05e6aad8444af12b0e5eba861dd26bdb72390707b"
+    },
+    "data/cldr_collation_han.blood": {
+      "bytes": 336437,
+      "lines": 12,
+      "sha256": "03740f96a99914b900c4744eb27634568f787f329bfb8436dc966170ac653985"
+    },
     "data/cldr_currencies.blood": {
       "bytes": 40670,
       "lines": 480,
@@ -60,6 +70,16 @@
       "bytes": 146669,
       "lines": 112,
       "sha256": "0ed60f37c6048337624605498ed979117b95c20b1896bc21fb9bf9006ee9c7e1"
+    },
+    "data/unicode_break.blood": {
+      "bytes": 162836,
+      "lines": 75,
+      "sha256": "7d46d07f44df842ebbdb044f3003ccb169567c550428742ba35fb608d7afa8b9"
+    },
+    "data/unicode_casing.blood": {
+      "bytes": 35348,
+      "lines": 72,
+      "sha256": "cca304ded6975060e9cfca89129784cd8909ea972b868ec37f46c296fcc005ac"
     }
   },
   "ir_snapshot": {
@@ -68,6 +88,11 @@
     "sha256": "f60aefc13a1af40917ba6c127a9a8ffab3dedb1a53700a12763a60a096cc2a8a"
   },
   "schema_version": 1,
+  "text_ir_snapshot": {
+    "bytes": 235081,
+    "path": "tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz",
+    "sha256": "718bf8d8e7f7bb278f065cd98089d3b93de497dd137c28045a1be776bd4eb1c0"
+  },
   "upstream": {
     "archive": "cldr-48.2.3-json-full.zip",
     "sha256": "d580253a99baea84f7fc361b91a73023f2268331a1671244cf8180b4e008e0e4",
