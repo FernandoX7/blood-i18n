@@ -45,6 +45,12 @@ def _resolve_locale_dict(table: dict[str, dict], loc: str) -> dict:
     return {}
 
 
+def _fallback_locale_dict(table: dict[str, dict], loc: str) -> dict:
+    if "-" in loc:
+        return _resolve_locale_dict(table, loc.split("-", 1)[0])
+    return _resolve_locale_dict(table, "en")
+
+
 def _build_unit_width_tables(
     ir_units: dict[str, dict],
     loc_keys: list[tuple[int, int, str]],
@@ -57,12 +63,14 @@ def _build_unit_width_tables(
     rec_count = 0
     for l3, qr, loc in loc_keys:
         w_map = _resolve_locale_dict(ir_units, loc).get(width, {})
+        fb_w = _fallback_locale_dict(ir_units, loc).get(width, {})
         start_i = rec_count
         for uid, ukey in enumerate(CLDR_BASE_UNIT_KEYS):
             pats = w_map.get(ukey)
             if not pats:
                 continue
-            if loc != "en" and pats == en_w.get(ukey):
+            fb_pats = fb_w.get(ukey) or en_w.get(ukey)
+            if loc != "en" and pats == fb_pats:
                 continue
             if "*" in pats:
                 pfx, body = _encode_unit_prefix(pats["*"])
@@ -111,12 +119,13 @@ def render_cldr_units_blood(ir: dict) -> str:
     per_rows: list[tuple[tuple[int, int, int], bytes]] = []
     for l3, qr, loc in loc_keys:
         pmap = _resolve_locale_dict(ir_units, loc).get("per", {})
+        fb_per = _fallback_locale_dict(ir_units, loc).get("per", {})
         for width in UNIT_WIDTHS:
             wid = UNIT_WIDTH_TO_ID[width]
             pat = pmap.get(width)
             if not pat:
                 continue
-            if loc != "en" and pat == en_per.get(width):
+            if loc != "en" and pat == (fb_per.get(width) or en_per.get(width)):
                 continue
             so, sl = per_pool.intern(pat)
             assert sl <= 255
@@ -281,12 +290,13 @@ def render_cldr_ranges_skeletons_blood(ir: dict) -> str:
     sk_n = 0
     for l3, qr, loc in loc_keys:
         sk_map = _resolve_locale_dict(ir_skels, loc)
+        fb_sk = _fallback_locale_dict(ir_skels, loc)
         s0 = sk_n
         for sid, sk_key in enumerate(DATE_SKELETON_KEYS):
             val = sk_map.get(sk_key)
             if not val:
                 continue
-            if loc != "en" and val == en_sk.get(sk_key):
+            if loc != "en" and val == (fb_sk.get(sk_key) or en_sk.get(sk_key)):
                 continue
             so, sl = sk_pool.intern(val)
             assert sl <= 255
@@ -306,9 +316,11 @@ def render_cldr_ranges_skeletons_blood(ir: dict) -> str:
     iv_n = 0
     for l3, qr, loc in loc_keys:
         iv_map = _resolve_locale_dict(ir_ivs, loc)
+        fb_iv = _fallback_locale_dict(ir_ivs, loc)
         s0 = iv_n
         for kid, grp_name, diff_keys in DATE_INTERVAL_GROUPS:
             g_obj = iv_map.get(grp_name, {})
+            fb_g = fb_iv.get(grp_name, {})
             en_g = en_iv.get(grp_name, {})
             if not isinstance(g_obj, dict):
                 continue
@@ -316,14 +328,17 @@ def render_cldr_ranges_skeletons_blood(ir: dict) -> str:
                 val = g_obj.get(dk)
                 if not val:
                     continue
-                if loc != "en" and isinstance(en_g, dict) and val == en_g.get(dk):
+                parent_val = fb_g.get(dk) if isinstance(fb_g, dict) else None
+                en_val = en_g.get(dk) if isinstance(en_g, dict) else None
+                if loc != "en" and val == (parent_val or en_val):
                     continue
                 so, sl = iv_pool.intern(val)
                 assert sl <= 255
                 iv_rec.extend(bytes([kid, did]) + pack_u16_le(so) + bytes([sl]))
                 iv_n += 1
         fb = iv_map.get("fb")
-        if isinstance(fb, str) and fb and (loc == "en" or fb != en_iv.get("fb")):
+        fb_parent = fb_iv.get("fb") or en_iv.get("fb")
+        if isinstance(fb, str) and fb and (loc == "en" or fb != fb_parent):
             so, sl = iv_pool.intern(fb)
             assert sl <= 255
             iv_rec.extend(bytes([7, 0]) + pack_u16_le(so) + bytes([sl]))

@@ -66,6 +66,7 @@ priv fn date_range_diff(start: std.time.Date, end: std.time.Date, skeleton: Date
             else if start.day != end.day { .Some(.Day) }
             else { .None }
         }
+        .TimeShort => .None
         _ => {
             if start.year != end.year { .Some(.Year) }
             else if start.month != end.month { .Some(.Month) }

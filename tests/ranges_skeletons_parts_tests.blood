@@ -49,6 +49,13 @@ test "number, percent, currency, and pluralized measure ranges collapse identica
     assert plural_range_decimal(sl, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(101i64)) == .Few
     assert format_measure_range(sl, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(101i64), .Length(.Kilometer), m_long) == "1\u{2013}101 kilometri"
     assert format_measure_range(ar, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_long) == "1\u{2013}5 كيلومترات"
+    // French NNBSP (prefix code 4) preserved identically across baked and DataProvider measure ranges.
+    let m_short = MeasureOptions.default().with_width(.Short).with_number(n0)
+    assert format_measure_range(fr, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_short) == "1\u{2013}5\u{202F}km"
+    provide { DataProvider.Baked } {
+        assert format_measure_range_with_provider(fr, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_short) == "1\u{2013}5\u{202F}km"
+        assert format_percent_range_with_provider(fr, decimal.Decimal.from_i64(10i64), decimal.Decimal.from_i64(20i64), 0u8) == "10\u{2013}20\u{00A0}%"
+    }
 }
 
 test "CLDR DateSkeleton honors locale field order, standalone months, and -u-hc-* hour cycles" {
@@ -129,15 +136,26 @@ test "CLDR date and time interval ranges collapse identical endpoints and honor 
     assert format_date_range(de, dec26, dec28, .YMMMd) == "26.\u{2013}28. Dez. 2026"
     assert format_date_range(ja, dec26, dec28, .YMMMd) == "2026年12月26日\u{FF5E}28日"
 
-    // YMMMM collapses when year & month match even if day differs.
+    // YMMMM collapses when year & month match even if day differs; TimeShort collapses Date endpoints.
     assert format_date_range(en, dec26, dec28, .YMMMM) == "December 2026"
+    assert format_date_range(en, dec26, dec28, .TimeShort) == "12:00\u{202F}AM"
+    let leap1 = std.time.date(2024i32, 2u8, 28u8)?
+    let leap2 = std.time.date(2024i32, 2u8, 29u8)?
+    assert format_date_range(en, leap1, leap2, .YMMMd) == "Feb 28\u{2009}\u{2013}\u{2009}29, 2024"
+    let zh_hant = Locale.parse("zh-Hant")?
+    provide { DataProvider.Baked } {
+        assert DataProvider.date_interval_pattern(zh_hant, .YMMMd, .Fallback) == "{0}\u{2009}\u{2013}\u{2009}{1}"
+    }
 
-    // Time ranges honoring AM/PM collapse and -u-hc-h23.
+    // Time ranges honoring AM/PM collapse, midnight crossing, and -u-hc-h23.
     let t9 = std.time.TimeOfDay { hour: 9u8, minute: 0u8, second: 0u8, nano: 0u32 }
     let t11 = std.time.TimeOfDay { hour: 11u8, minute: 30u8, second: 0u8, nano: 0u32 }
     let t14 = std.time.TimeOfDay { hour: 14u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    let t2355 = std.time.TimeOfDay { hour: 23u8, minute: 55u8, second: 0u8, nano: 0u32 }
+    let t0005 = std.time.TimeOfDay { hour: 0u8, minute: 5u8, second: 0u8, nano: 0u32 }
     assert format_time_range(en, t9, t11) == "9:00\u{2009}\u{2013}\u{2009}11:30\u{202F}AM"
     assert format_time_range(en, t9, t14) == "9:00\u{202F}AM\u{2009}\u{2013}\u{2009}2:30\u{202F}PM"
+    assert format_time_range(en, t2355, t0005) == "11:55\u{202F}PM\u{2009}\u{2013}\u{2009}12:05\u{202F}AM"
     assert format_time_range(en, t9, t9) == "9:00\u{202F}AM"
     assert format_time_range(en_h23, t9, t11) == "09:00\u{2009}\u{2013}\u{2009}11:30"
     assert format_time_range(de, t9, t11) == "09:00\u{2013}11:30 Uhr"
@@ -184,6 +202,30 @@ test "structured format_to_parts (NumberPart, DatePart, ListPart) matches format
 
     let per_parts = format_measure_to_parts(zh, decimal.Decimal.from_i64(5i64), .Per(.Volume(.Liter), .Length(.Kilometer)), m_opts)
     assert number_parts_to_str(per_parts.view_of()) == format_measure(zh, decimal.Decimal.from_i64(5i64), .Per(.Volume(.Liter), .Length(.Kilometer)), m_opts)
+
+    // Leading unit prefix with trailing whitespace splits cleanly into Unit + Literal + Integer + Literal + Unit.
+    let ja = Locale.parse("ja-JP")?
+    let ja_c_parts = format_measure_to_parts(ja, decimal.Decimal.from_i64(22i64), .Temperature(.Celsius), m_opts)
+    assert number_parts_to_str(ja_c_parts.view_of()) == "摂氏 22 度"
+    assert ja_c_parts.len() == 5u64
+    assert ja_c_parts[0u64] == NumberPart { kind: .Unit, value: "摂氏" }
+    assert ja_c_parts[1u64] == NumberPart { kind: .Literal, value: " " }
+    assert ja_c_parts[2u64] == NumberPart { kind: .Integer, value: "22" }
+    assert ja_c_parts[3u64] == NumberPart { kind: .Literal, value: " " }
+    assert ja_c_parts[4u64] == NumberPart { kind: .Unit, value: "度" }
+
+    // LDML week-year 'Y', escaped single quotes ('' and '''K'''), and 'K'/'k' hour symbols in DateSkeleton + DatePart.
+    let mid_dt = std.time.DateTime { date: std.time.date(2026i32, 12u8, 26u8)?, time: std.time.TimeOfDay { hour: 0u8, minute: 5u8, second: 0u8, nano: 0u32 } }
+    let q_parts = provide { DataProvider.Baked } {
+        render_ldml_pattern_to_parts_provider(en, mid_dt, "LLL Y '''K''' K:mm k:mm ''")
+    }
+    assert date_parts_to_str(q_parts.view_of()) == "Dec 2026 'K' 0:05 24:05 '"
+    assert q_parts[0u64] == DatePart { kind: .Month, value: "Dec" }
+    assert q_parts[2u64] == DatePart { kind: .Year, value: "2026" }
+    assert q_parts[3u64] == DatePart { kind: .Literal, value: " 'K' " }
+    assert q_parts[4u64] == DatePart { kind: .Hour, value: "0" }
+    assert q_parts[8u64] == DatePart { kind: .Hour, value: "24" }
+    assert q_parts[q_parts.len() - 1u64] == DatePart { kind: .Literal, value: " '" }
 
     // DatePart: DateStyle, TimeStyle, DateTime, DateSkeleton.
     let dec26 = std.time.date(2026i32, 12u8, 26u8)?

@@ -168,6 +168,16 @@ test "CLDR MeasureUnit honors Slavic, Arabic, and French pluralization plus comp
     assert format_measure_i64(ar, 3i64, .Length(.Kilometer), .Long) == "3 كيلومترات"
     assert format_measure_i64(ar, 15i64, .Length(.Kilometer), .Long) == "15 كيلومترًا"
 
+    // Arabic & Hebrew CLDR no-{0} morphological singular/dual patterns emit directly without redundant digits.
+    let he = Locale.parse("he-IL")?
+    assert format_measure_i64(ar, 1i64, .Duration(.Day), .Long) == "يوم"
+    assert format_measure_i64(ar, 2i64, .Duration(.Day), .Long) == "يومان"
+    assert format_measure_i64(ar, 1i64, .Duration(.Year), .Short) == "سنة واحدة"
+    assert format_measure_i64(ar, 2i64, .Duration(.Year), .Short) == "سنتان"
+    assert format_measure_i64(he, 2i64, .Duration(.Day), .Long) == "יומיים"
+    let ar_day2_parts = format_measure_to_parts(ar, decimal.Decimal.from_i64(2i64), .Duration(.Day), MeasureOptions.default().with_width(.Long).with_number(NumberOptions.fixed(0u8)))
+    assert ar_day2_parts.len() == 1u64 && ar_day2_parts[0u64] == NumberPart { kind: .Unit, value: "يومان" }
+
     // French NNBSP / NBSP unit spacing.
     assert format_measure_i64(fr, 5i64, .Length(.Kilometer), .Short) == "5\u{202F}km"
     assert format_measure_i64(fr, 5i64, .Length(.Kilometer), .Long) == "5\u{00A0}kilomètres"
@@ -195,11 +205,20 @@ test "MF2 :unit leverages MeasureUnit while preserving media shorthands" {
     assert format_mf2(en, r#"{$r :unit unit=liter-per-kilometer}"#, [arg_decimal("r", decimal.Decimal.parse("6.5")?)])? == "6.5 L/km"
     assert format_mf2(en, r#"{$t :unit}"#, [arg_unit("t", decimal.Decimal.from_i64(22i64), "celsius")])? == "22°C"
 
-    // CompiledMessage :unit also resolves CLDR units and keeps media shorthands backward-compatible.
+    // CompiledMessage :unit also resolves CLDR units, keeps media shorthands compatible,
+    // escapes hostile custom unit labels in HTML, matches bare MessageArg.Unit, and rejects invalid width.
     let c_km = CompiledMessage.compile(r#"{$d :unit unit=kilometer}"#)?
     assert c_km.format(en, [arg_i64("d", 12i64)]) == "12 km"
     let c_ms = CompiledMessage.compile(r#"{$t :unit decimals=1}"#)?
     assert c_ms.format(ru, [arg_unit("t", decimal.Decimal.parse("14.2")?, "ms")]) == "14,2\u{00A0}мс"
+    let c_bare = CompiledMessage.compile(r#"{$t}"#)?
+    assert c_bare.format(en, [arg_unit("t", decimal.Decimal.from_i64(22i64), "celsius")]) == "22°C"
+    let xss_u = [arg_unit("x", decimal.Decimal.from_i64(5i64), "<script>alert(1)</script>")]
+    let c_u_xss = CompiledMessage.compile(r#"{$x :unit}"#)?
+    assert c_u_xss.format_html(en, xss_u).as_str() == "5\u{00A0}&lt;script&gt;alert(1)&lt;/script&gt;"
+    let c_b_xss = CompiledMessage.compile(r#"{$x}"#)?
+    assert c_b_xss.format_html(en, xss_u).as_str() == "5\u{00A0}&lt;script&gt;alert(1)&lt;/script&gt;"
+    assert (try CompiledMessage.compile(r#"{$d :unit unit=kilometer width=bogus}"#)).is_err()
 }
 
 test "DurationFormat handles Long, Short, Narrow, Digital, zero, negatives, subseconds, and locales" {
@@ -234,6 +253,21 @@ test "DurationFormat handles Long, Short, Narrow, Digital, zero, negatives, subs
     assert format_duration(en, neg, .Long) == "-1 hour, 1 minute, 1 second"
     let min_dur = DurationFields.from_seconds(std.i64.MIN)
     assert format_duration(en, min_dur, .Digital).starts_with("-")
+
+    // Overflow-safe digital subsecond carry (ns -> us -> ms -> s), mixed signs, and Arabic dual durations.
+    assert format_duration(en, DurationFields { milliseconds: 1000i64 }, .Digital) == "0:00:01"
+    assert format_duration(en, DurationFields { milliseconds: 1500i64 }, .Digital) == "0:00:01.500"
+    assert format_duration(en, DurationFields { microseconds: 1500i64 }, .Digital) == "0:00:00.001500"
+    assert format_duration(en, DurationFields { nanoseconds: 1500i64 }, .Digital) == "0:00:00.000001500"
+    assert format_duration(en, DurationFields { hours: 1i64, minutes: -30i64 }, .Long) == "1 hour, -30 minutes"
+    assert format_duration(en, DurationFields { days: 1i64, hours: -2i64 }, .Digital) == "1 day, -2:00:00"
+    let extreme_sub = DurationFields {
+        hours: std.i64.MIN, seconds: std.i64.MIN,
+        milliseconds: std.i64.MIN, microseconds: std.i64.MIN, nanoseconds: std.i64.MIN,
+    }
+    assert format_duration(en, extreme_sub, .Digital).starts_with("-")
+    let ar = Locale.parse("ar")?
+    assert format_duration(ar, DurationFields { days: 2i64, hours: 1i64 }, .Long) == "يومان وساعة"
 }
 
 test "15-section BDAT BlobProvider serves out-of-band units, per, ranges, timeSeparator, skeletons, and intervals" {

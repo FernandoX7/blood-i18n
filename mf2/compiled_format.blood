@@ -72,6 +72,46 @@ pub fn CompiledMessage.format_parts_with_providers(
     parts
 }
 
+priv fn escape_html_span_in_place_into(mut out: std.bytes.Bytes, start: u64) {
+    let end = out.len()
+    let i = start
+    let needs_esc = false
+    while i < end {
+        let ch = out.byte(i)
+        if ch == 38u8 || ch == 60u8 || ch == 62u8 || ch == 34u8 || ch == 39u8 {
+            needs_esc = true
+            break
+        }
+        i = i + 1u64
+    }
+    if !needs_esc { return }
+    let raw_s = (try out.to_str_range(start, end)).ok() ?? ""
+    out.truncate(start)
+    html.escape_text_into(raw_s, mut out)
+}
+
+priv fn emit_compiled_unit_into(
+    locale: Locale,
+    raw_arg: Option<MessageArg>,
+    unit_opt: Option<str>,
+    min_dp: Option<u8>,
+    max_dp: Option<u8>,
+    use_grouping: bool,
+    fb: str,
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    let start = out.len()
+    if format_mf2_unit_into(locale, raw_arg, unit_opt, .None, min_dp, max_dp, use_grouping, mut out).is_err() {
+        out.truncate(start)
+        emit_text(fb, escape_html, mut out)
+        return
+    }
+    if escape_html {
+        escape_html_span_in_place_into(mut out, start)
+    }
+}
+
 priv fn eval_compiled_extended_into(
     msg: CompiledMessage,
     locale: Locale,
@@ -92,7 +132,6 @@ priv fn eval_compiled_extended_into(
         _ => .None
     }
     let eff_loc = locale_with_hour_cycle(locale, hc_opt)
-    let start = out.len()
     match spec.kind {
         .Date => {
             if arg_to_date(raw_arg) is .Some(d) {
@@ -136,11 +175,7 @@ priv fn eval_compiled_extended_into(
             let unit_opt: Option<str> = if str_opt.is_empty() { .None } else { .Some(str_opt) }
             let eff_min: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.min_dp != 255u8 { .Some(spec.min_dp) } else { .None }
             let eff_max: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.max_dp != 255u8 { .Some(spec.max_dp) } else { .None }
-            if format_mf2_unit_into(locale, raw_arg, unit_opt, .None, eff_min, eff_max, spec.use_grouping, mut out).is_err() {
-                emit_text(fb, escape_html, mut out)
-            } else if escape_html && locale_has_apos_group(locale) {
-                escape_apos_in_place_into(mut out, start)
-            }
+            emit_compiled_unit_into(locale, raw_arg, unit_opt, eff_min, eff_max, spec.use_grouping, fb, escape_html, mut out)
         }
         _ => ()
     }
