@@ -15,9 +15,10 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from arch_localizer import check_pure_services  # noqa: E402
+from arch_workspace import CORE_PKG_REL, check_companion_purity, check_workspace_and_manifests  # noqa: E402
 from blood_lexer import (  # noqa: E402
     extract_balanced_parens, iter_preceding_attrs, lex_char_literal, lex_raw_string,
-    mask_blood_for_fuzz_scan, strip_blood_comments_and_strings, strip_blood_comments_only,
+    mask_blood_for_fuzz_scan, strip_blood_comments_and_strings,
 )
 
 ROOT = SCRIPT_DIR.parent
@@ -85,13 +86,26 @@ BENCH_FN_RE = re.compile(
 
 
 def _iter_library_blood_files(root: pathlib.Path) -> list[pathlib.Path]:
+    core_root = root / CORE_PKG_REL
+    if not core_root.is_dir():
+        return []
     files: list[pathlib.Path] = []
-    for path in sorted(root.rglob("*.blood")):
-        rel = path.relative_to(root)
+    for path in sorted(core_root.rglob("*.blood")):
+        rel = path.relative_to(core_root)
         if rel.as_posix() == "package.blood" or any(part in SKIP_LIB_DIRS for part in rel.parts):
             continue
         files.append(path)
     return files
+
+
+def _iter_all_pkg_blood_files(root: pathlib.Path) -> list[pathlib.Path]:
+    pkg_root = root / "pkg"
+    if not pkg_root.is_dir():
+        return []
+    return sorted(
+        path for path in pkg_root.rglob("*.blood")
+        if path.name != "package.blood" and ".blood" not in path.relative_to(pkg_root).parts
+    )
 
 
 def _find_non_priv_bench(code: str) -> re.Match[str] | None:
@@ -137,28 +151,8 @@ def extract_lint_dead(path: pathlib.Path) -> tuple[list[str], list[str]] | None:
 
 
 def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> None:
-    """Verifies `caps: []` / zero-FFI manifest rules, `blood-lint.json` lexicon opt-in, and version/toolchain sync."""
-    pkg = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
-    ex_pkg = strip_blood_comments_only((root / "examples" / "package.blood").read_text(encoding="utf-8"))
-    i18n_src = strip_blood_comments_only((root / "i18n.blood").read_text(encoding="utf-8"))
-    verify_ex = (root / "scripts" / "verify-examples.sh").read_text(encoding="utf-8")
-    verify_wasm = (root / "scripts" / "verify-wasm.sh").read_text(encoding="utf-8")
-
-    pkg_caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", pkg)]
-    if not pkg_caps or any(c != "" for c in pkg_caps):
-        errors.append("package.blood must declare only `caps: []` (zero root or dep capabilities)")
-    if re.search(r"\btest_caps\s*:\s*\[\s*[^\s\]]", pkg):
-        errors.append("package.blood must not grant non-empty `test_caps`")
-    if re.search(r"\b(?:grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", pkg):
-        errors.append("package.blood must not declare `grants`, `ffi`, `allow_ffi`, or `allow_callbacks`")
-
-    ex_caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", ex_pkg)]
-    if ".Stdio" not in ex_caps or any(c not in ("", ".Stdio") for c in ex_caps):
-        errors.append("examples/package.blood must declare only `caps: [.Stdio]`")
-    if re.search(r"\b(?:grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", ex_pkg):
-        errors.append("examples/package.blood must not declare `grants`, `ffi`, `allow_ffi`, or `allow_callbacks`")
-    if not re.search(r'source\s*:\s*\.Path\s*\{\s*path\s*:\s*"\.\."\s*\}', ex_pkg):
-        errors.append('examples/package.blood must depend on i18n via `source: .Path { path: ".." }`')
+    """Verifies workspace/companion isolation, `blood-lint.json` lexicon opt-in, and version/toolchain sync."""
+    check_workspace_and_manifests(errors, root)
 
     lint_cfg = root / "blood-lint.json"
     if not lint_cfg.is_file():
@@ -173,86 +167,63 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"blood-lint.json is not valid JSON: {exc}")
 
-    m_pkg_ver = re.search(r'version\s*:\s*"([^"]+)"', pkg)
-    m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg)
-    m_ex_ver = re.search(r'version\s*:\s*"([^"]+)"', ex_pkg)
-    m_ex_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', ex_pkg)
-    m_i18n_ver = re.search(r'pub\s+const\s+VERSION\s*:\s*str\s*=\s*"([^"]+)"', i18n_src)
-
-    if not m_pkg_ver or not m_i18n_ver or m_pkg_ver.group(1) != m_i18n_ver.group(1):
-        errors.append("version mismatch between package.blood and i18n.blood")
-    if not m_pkg_ver or not m_ex_ver or m_pkg_ver.group(1) != m_ex_ver.group(1):
-        errors.append("version mismatch between package.blood and examples/package.blood")
-    if not m_pkg_tc or not m_ex_tc or m_pkg_tc.group(1) != m_ex_tc.group(1):
-        errors.append("toolchain mismatch between package.blood and examples/package.blood")
-
-    if m_pkg_tc:
-        tc_pin = f'toolchain: "{m_pkg_tc.group(1)}"'
-        if tc_pin not in verify_ex:
-            errors.append(f"scripts/verify-examples.sh: missing synced `{tc_pin}`")
-        if tc_pin not in verify_wasm:
-            errors.append(f"scripts/verify-wasm.sh: missing synced `{tc_pin}`")
-    if m_pkg_ver:
-        ver_pin = f'version: "{m_pkg_ver.group(1)}"'
-        if ver_pin not in verify_wasm:
-            errors.append(f"scripts/verify-wasm.sh: missing synced `{ver_pin}`")
-    wasm_code = "\n".join(ln for ln in verify_wasm.splitlines() if not ln.lstrip().startswith("#"))
-    if not re.search(r'\bWASM_MAX_BYTES="\$\{WASM_MAX_BYTES:-[1-9]\d*\}"', wasm_code) or "len(data) > max_bytes" not in wasm_code:
-        errors.append("scripts/verify-wasm.sh: missing mechanical `WASM_MAX_BYTES` size budget")
-
 
 def check_library_purity_and_layering(errors: list[str], root: pathlib.Path = ROOT) -> None:
     """Enforces zero FFI/std.Unsafe, subfolder layout, downward core layering, DoS caps, and html.Url.parse."""
+    core_root = root / CORE_PKG_REL
     for path in _iter_library_blood_files(root):
-        rel = path.relative_to(root).as_posix()
+        rel = path.relative_to(core_root).as_posix()
+        full_rel = path.relative_to(root).as_posix()
         if path.name == "package.blood":
-            errors.append(f"{rel}: internal library subfolders must not declare child package.blood manifests")
+            errors.append(f"{full_rel}: internal library subfolders must not declare child package.blood manifests")
             continue
         if rel not in CORE_MODULES and rel not in MESSAGE_MODULES and rel not in GEN_MODULES:
-            errors.append(f"{rel}: unclassified library module (add to CORE_MODULES, MESSAGE_MODULES, or GEN_MODULES)")
+            errors.append(f"{full_rel}: unclassified library module (add to CORE_MODULES, MESSAGE_MODULES, or GEN_MODULES)")
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
         ns_pat = r"(?m)^\s*namespace\s+i18n\.gen(?:\s*;|\s*$)" if rel in GEN_MODULES else r"(?m)^\s*namespace\s+i18n(?:\s*;|\s*$)"
         if not re.search(ns_pat, code):
             want_ns = "`namespace i18n.gen`" if rel in GEN_MODULES else "flat `namespace i18n`"
-            errors.append(f"{rel}: library module must declare {want_ns}")
+            errors.append(f"{full_rel}: library module must declare {want_ns}")
         for pat, msg in FORBIDDEN_LIB_PATTERNS:
             m = pat.search(code)
             if m:
                 lineno = code.count("\n", 0, m.start()) + 1
-                errors.append(f"{rel}:{lineno}: {msg}")
+                errors.append(f"{full_rel}:{lineno}: {msg}")
         bm = _find_non_priv_bench(code)
         if bm:
             lineno = code.count("\n", 0, bm.start()) + 1
-            errors.append(f"{rel}:{lineno}: benchmarks allowed only in tests/bench_tests.blood")
+            errors.append(f"{full_rel}:{lineno}: benchmarks allowed only in {CORE_PKG_REL}/tests/bench_tests.blood")
         if rel in CORE_MODULES:
             m = FORBIDDEN_CORE_RE.search(code)
             if m:
                 lineno = code.count("\n", 0, m.start()) + 1
-                errors.append(f"{rel}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)")
+                errors.append(f"{full_rel}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)")
 
-    i18n_code = strip_blood_comments_and_strings((root / "i18n.blood").read_text(encoding="utf-8"))
+    i18n_code = strip_blood_comments_and_strings((core_root / "i18n.blood").read_text(encoding="utf-8"))
     for const_name in REQUIRED_DOS_CONSTANTS:
         if not re.search(rf"\bpub\s+const\s+{const_name}\b", i18n_code):
-            errors.append(f"i18n.blood: missing required DoS bound constant `{const_name}`")
+            errors.append(f"{CORE_PKG_REL}/i18n.blood: missing required DoS bound constant `{const_name}`")
 
-    parts_code = strip_blood_comments_and_strings((root / "message_parts.blood").read_text(encoding="utf-8"))
+    parts_code = strip_blood_comments_and_strings((core_root / "message_parts.blood").read_text(encoding="utf-8"))
     if not re.search(r"\bhtml\s*\.\s*Url\s*\.\s*parse\b", parts_code):
-        errors.append("message_parts.blood: must validate anchor URLs via `html.Url.parse`")
+        errors.append(f"{CORE_PKG_REL}/message_parts.blood: must validate anchor URLs via `html.Url.parse`")
+
+    check_companion_purity(errors, root)
 
 
 def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT) -> None:
     """Enforces benchmark isolation and `blood lint --dead --entry` lockstep across gate and hook."""
-    bench_file = root / "tests" / "bench_tests.blood"
+    bench_file = root / CORE_PKG_REL / "tests" / "bench_tests.blood"
     if not bench_file.is_file():
-        errors.append("tests/bench_tests.blood is missing")
+        errors.append(f"{CORE_PKG_REL}/tests/bench_tests.blood is missing")
         return
 
-    for path in sorted((root / "tests").glob("*.blood")):
-        if path.name == "bench_tests.blood":
+    for path in sorted((root / "pkg").glob("*/tests/*.blood")):
+        if path == bench_file:
             continue
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
         if re.search(r"\bstd\s*\.\s*perf\s*\.\s*Bencher\b", code) or _find_non_priv_bench(code):
-            errors.append(f"tests/{path.name}: benchmarks must live only in tests/bench_tests.blood")
+            errors.append(f"{path.relative_to(root).as_posix()}: benchmarks must live only in {CORE_PKG_REL}/tests/bench_tests.blood")
 
     bench_code = strip_blood_comments_and_strings(bench_file.read_text(encoding="utf-8"))
     bench_names: set[str] = set()
@@ -262,7 +233,7 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         if vis != "priv" and (name.startswith("bench_") or re.search(r"\bstd\s*\.\s*perf\s*\.\s*Bencher\b", params)):
             bench_names.add(name)
     if not bench_names:
-        errors.append("tests/bench_tests.blood: no benchmark functions found")
+        errors.append(f"{CORE_PKG_REL}/tests/bench_tests.blood: no benchmark functions found")
         return
     expected = {f"i18n.{name}" for name in bench_names}
 
@@ -337,8 +308,8 @@ def _has_fuzz_tag(attrs: list[tuple[int, str, int, int]], no_comments: str) -> b
 
 
 def check_fuzz_tags(errors: list[str], root: pathlib.Path = ROOT) -> None:
-    """Requires every `(..., std.Tape)` VM fuzz test to carry `@tag("fuzz")`."""
-    blood_files = _iter_library_blood_files(root) + sorted((root / "tests").glob("*.blood"))
+    """Requires every `(..., std.Tape)` VM fuzz test across `pkg/*` to carry `@tag("fuzz")`."""
+    blood_files = _iter_all_pkg_blood_files(root)
     for path in blood_files:
         no_comments, masked = mask_blood_for_fuzz_scan(path.read_text(encoding="utf-8"))
         rel = path.relative_to(root).as_posix()
@@ -386,8 +357,8 @@ def main(root: pathlib.Path = ROOT) -> int:
         return 1
 
     print(
-        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, pure services Localizer+DataProvider+Mf2Functions, '
-        'subfolder core layering, WASM budget, bench --entry sync, @tag("fuzz"), examples isolation)'
+        '[check-arch] ok (workspace/companion isolation, pkg/i18n caps: [], 0 FFI/std.Unsafe, lexicon: true, '
+        'pure services, subfolder core layering, WASM budget, bench --entry sync, @tag("fuzz"), examples)'
     )
     return 0
 

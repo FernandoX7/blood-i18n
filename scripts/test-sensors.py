@@ -19,6 +19,7 @@ import sensor_tests_arch  # noqa: E402
 import sensor_tests_ci  # noqa: E402
 import sensor_tests_harness  # noqa: E402
 import sensor_tests_localizer  # noqa: E402
+import sensor_tests_workspace  # noqa: E402
 
 SCRIPT_MAX_LINES = 400
 
@@ -69,7 +70,7 @@ class BytecodeHygieneTests(unittest.TestCase):
 def main() -> int:
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for mod in (sensor_tests_arch, sensor_tests_harness, sensor_tests_ci, sensor_tests_localizer):
+    for mod in (sensor_tests_arch, sensor_tests_harness, sensor_tests_ci, sensor_tests_localizer, sensor_tests_workspace):
         suite.addTests(loader.loadTestsFromModule(mod))
     suite.addTests(loader.loadTestsFromTestCase(BytecodeHygieneTests))
 

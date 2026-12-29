@@ -77,15 +77,18 @@ def _extract_ci_blood_version(ci_doc: object, ci_clean: str) -> str | None:
 
 def check_ci_and_sync(errors: list[str], root: Path) -> None:
     """Checks `ci.yml` toolchain/checksum/gate sync and audits all workflows via pure-Python parser."""
-    pkg_text = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
+    ws_path = root / "workspace.blood"
+    pkg_path = root / "pkg" / "i18n" / "package.blood"
+    tc_path = ws_path if ws_path.is_file() else (pkg_path if pkg_path.is_file() else root / "package.blood")
+    tc_text = strip_blood_comments_only(tc_path.read_text(encoding="utf-8"))
     ci_raw = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     ci_clean = "\n".join(strip_yaml_comment_line(line) for line in ci_raw.splitlines())
     ci_docs = parse_yaml_workflow_docs(ci_raw)
 
-    m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg_text)
+    m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', tc_text)
     ci_tc = _extract_ci_blood_version(ci_docs[0] if ci_docs else None, ci_clean)
     if not m_pkg_tc or not ci_tc or m_pkg_tc.group(1) != ci_tc:
-        errors.append("toolchain mismatch between package.blood and .github/workflows/ci.yml")
+        errors.append(f"toolchain mismatch between {tc_path.relative_to(root).as_posix()} and .github/workflows/ci.yml")
 
     for pat, desc in (
         (r"sha256sum\s+-c\s+-", "must verify downloaded Blood tarball via `sha256sum -c -`"),

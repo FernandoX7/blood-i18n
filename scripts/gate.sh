@@ -86,18 +86,18 @@ blood test
 echo "==> [5/8] blood test --release --guard"
 blood test --release --guard --skip-tag fuzz
 
-echo "==> [6/8] Verify zero FFI / caps: [] manifest contract"
+echo "==> [6/8] Verify workspace & core pkg/i18n zero FFI / caps: [] manifest contract"
 python3 -B - <<'PY'
-import pathlib, re, sys
+import pathlib, sys
 sys.path.insert(0, "scripts")
-from blood_lexer import strip_blood_comments_only
-manifest = strip_blood_comments_only(pathlib.Path("package.blood").read_text(encoding="utf-8"))
-caps = [m.group(1).strip() for m in re.finditer(r"\bcaps\s*:\s*\[([^\]]*)\]", manifest)]
-if not caps or any(c != "" for c in caps):
-    sys.exit("error: package.blood must declare only caps: []")
-if re.search(r"\b(?:test_caps\s*:\s*\[\s*[^\s\]]|grants\s*:|ffi\s*:|allow_ffi\b|allow_callbacks\b)", manifest):
-    sys.exit("error: package.blood must remain pure Blood with zero grants/FFI")
-print("ok: pure Blood caps: [] manifest verified")
+from arch_workspace import check_workspace_and_manifests
+errors: list[str] = []
+check_workspace_and_manifests(errors, pathlib.Path("."))
+if errors:
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    sys.exit(1)
+print("ok: workspace & pure Blood pkg/i18n caps: [] manifests verified")
 PY
 
 echo "==> [7/8] Standalone runnable examples & i18n.gen golden codegen verification"

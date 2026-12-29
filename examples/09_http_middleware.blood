@@ -1,0 +1,70 @@
+/// Full-stack `i18n.http` middleware demo: localized `http.Router` + `http.call_req`
+/// dispatch across URL prefix, cookie, and `Accept-Language` with `Content-Language`,
+/// `Vary: Accept-Language`, `hreflang` HTML tags, and per-request `Localizer`.
+namespace i18n_examples.http_middleware
+
+priv layer LocalizedHttpApp(
+    options: i18n.http.NegotiateOptions,
+    catalog: i18n.CompiledCatalog,
+): http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/greet", 1u32)?
+        b.add(http.Method.Get, "/de/greet", 2u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(err_res) {
+            return err_res
+        }
+        let detected = i18n.http.detect_request_locale(req, options)
+        let loc = detected.locale.clone()
+        let res = provide { i18n.Localizer.Catalog(loc.clone(), catalog) } {
+            let greeting = i18n.Localizer.t_or_key("greeting", [i18n.arg_str("name", "Ada")])
+            let attrs = i18n.http.html_lang_attrs(loc.clone())
+            http.Response.ok("${detected.stripped_path}|${detected.source}|$attrs|$greeting")
+        }
+        i18n.http.with_locale_headers(move res, loc, options.vary_accept_language)
+    }
+}
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let ar = i18n.Locale.parse("ar")?
+
+    let cat = i18n.Catalog.new(en)
+    cat.insert(en, "greeting", "Hello, {$$name}!")
+    cat.insert(de, "greeting", "Hallo, {$$name}!")
+    cat.insert(ar, "greeting", "مرحبا {$$name}")
+    let compiled = cat.compile()?
+
+    let supported: Vec<i18n.Locale> = [en.clone(), de.clone(), ar.clone()]
+    let options = i18n.http.NegotiateOptions.new(supported.clone(), en.clone())
+
+    let prefix_res = provide { LocalizedHttpApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/de/greet").header("Cookie", "locale=ar"))
+    }
+    let cookie_res = provide { LocalizedHttpApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/greet").header("Cookie", "locale=ar"))
+    }
+    let accept_res = provide { LocalizedHttpApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/greet").header("Accept-Language", "de-DE, en;q=0.5"))
+    }
+
+    let href_links = i18n.http.build_hreflang_links("https://example.com", "/greet", supported.view_of(), .Some(en))
+    let href_html = i18n.http.render_hreflang_tags(href_links.view_of())
+    let cookie_hdr = i18n.http.format_locale_cookie(de) ?? ""
+
+    let prefix_body = (try prefix_res.body_text()).ok() ?? ""
+    let cookie_body = (try cookie_res.body_text()).ok() ?? ""
+    let accept_body = (try accept_res.body_text()).ok() ?? ""
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("prefix: $prefix_body\n")?
+        std.sys.Stdio.write_out("cookie: $cookie_body\n")?
+        std.sys.Stdio.write_out("accept: $accept_body\n")?
+        std.sys.Stdio.write_out("set_cookie: $cookie_hdr\n")?
+        let href_s = href_html.as_str()
+        std.sys.Stdio.write_out("hreflang:\n$href_s\n")?
+    }
+}

@@ -11,11 +11,11 @@ Every PR and release change must pass `./scripts/gate.sh`:
 
 1. `python3 -B scripts/check-harness.py` + `python3 -B scripts/check-arch.py` + `python3 -B scripts/test-sensors.py` + `bash -n scripts/*.sh .githooks/*`
 2. `blood check`
-3. `blood lint --dead` (with every `tests/bench_tests.blood` `fn bench_*` registered via `--entry i18n.<fn>`) + `blood lint --json` asserting `count == 0` under `blood-lint.json` `{"lexicon": true}`
-4. `blood test` (dev + VM fuzz seeds)
+3. `blood lint --dead` (with every `pkg/i18n/tests/bench_tests.blood` `fn bench_*` registered via `--entry i18n.<fn>`) + `blood lint --json` asserting `count == 0` under `blood-lint.json` `{"lexicon": true}`
+4. `blood test` (dev + VM fuzz seeds across `workspace.blood` members `pkg/i18n` and `pkg/i18n_{time,http,ui,tui}`)
 5. `blood test --release --guard --skip-tag fuzz`
-6. `package.blood` `caps: []` / zero-FFI check
-7. `./scripts/verify-examples.sh` (isolated workspace staging root + library subfolders, compiling & asserting stdout for all `examples/01..07_*.blood`)
+6. `workspace.blood` & `pkg/i18n/package.blood` `caps: []` / zero-FFI check
+7. `./scripts/verify-examples.sh` (isolated workspace staging all 5 `pkg/*` members + `examples/`, compiling & asserting stdout for all `examples/01..12_*.blood`)
 8. `./scripts/verify-wasm.sh` (`wasm32-unknown-unknown` `--release --opt z --frozen` cdylib checked in Python + Node.js for `0` host imports, `<= WASM_MAX_BYTES` size budget `360,000` B with baseline delta, and smoke pass `0x18100200`)
 
 ## 2. Deep Verification (Before Tagging or After Parser/Perf Changes)
@@ -35,13 +35,13 @@ Never fabricate benchmark numbers. Every performance figure in `README.md` or `d
   - Full cross-links to all other 14 READMEs.
   - `assets/blood-i18n-mark.svg` visual mark and `docs/ROADMAP.md` pre-1.0 notice.
   - `https://tinyblood.com/` in Used in Production (never link private proprietary repos).
-  - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `package.blood`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`).
+  - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `pkg/i18n/package.blood`, `path: "pkg/i18n"`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`).
 - Record retired filenames, deprecated CLIs, removed Blood APIs, old skill names, or superseded toolchain pins in `docs/stale-claims.txt` so `scripts/check-harness.py` blocks regressions automatically.
 
 ## 4. AI Harness & CI Maintenance
 
 - Keep root `AGENTS.md` `<= 100` lines and every nested `**/AGENTS.md` `<= 80` lines.
 - Keep the repository 100% agent-agnostic: zero tool-specific instruction files or vendor config directories (`scripts/check-harness.py` rejects them mechanically).
-- Keep all 3 roles in `.agents/roles/` covering 100% of repo files (including `blood-lint.json` and library subfolders) with zero overlaps, and keep every skill in `.agents/skills/<name>/SKILL.md` valid (`name` matches folder, concise `description` `<= 300` chars, body `<= 150` lines) and referenced in roles, `.agents/AGENTS.md`, and root `AGENTS.md`.
-- Keep `.github/workflows/ci.yml` SHA-pinned (`uses: ...@<40-hex>`), `permissions: contents: read`, `persist-credentials: false`, `timeout-minutes` set, and `BLOOD_VERSION` + `BLOOD_LINUX_X86_64_SHA256` synced with `package.blood`, `examples/package.blood`, and release `SHA256SUMS.txt`.
+- Keep all 4 roles in `.agents/roles/` covering 100% of repo files (including `workspace.blood`, `blood-lint.json`, `pkg/i18n` subfolders, and `pkg/i18n_{time,http,ui,tui}`) with zero overlaps, and keep every skill in `.agents/skills/<name>/SKILL.md` valid (`name` matches folder, concise `description` `<= 300` chars, body `<= 150` lines) and referenced in roles, `.agents/AGENTS.md`, and root `AGENTS.md`.
+- Keep `.github/workflows/ci.yml` SHA-pinned (`uses: ...@<40-hex>`), `permissions: contents: read`, `persist-credentials: false`, `timeout-minutes` set, and `BLOOD_VERSION` + `BLOOD_LINUX_X86_64_SHA256` synced with `workspace.blood`, `examples/package.blood`, and release `SHA256SUMS.txt`.
 - Keep `.githooks/pre-commit` and `scripts/gate.sh` identical on `blood lint --dead --entry ...` flags. Do not place `.md` files inside `.githooks/`.

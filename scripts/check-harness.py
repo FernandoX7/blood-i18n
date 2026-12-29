@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI harness, 3-role ownership, vendor-ban, AGENTS.md caps, skills, stale-claims, hygiene, links, CI & 15-README sensor."""
+"""AI harness, 4-role ownership, vendor-ban, AGENTS.md caps, skills, stale-claims, hygiene, links, CI & 15-README sensor."""
 
 from __future__ import annotations
 
@@ -24,7 +24,12 @@ REQUIRED_ROLE_KEYS = {
     "name", "owns", "reads", "forbidden", "required_skills", "gate_commands", "handoff_contract",
 }
 ROLE_LIST_KEYS = ("owns", "reads", "forbidden", "required_skills", "gate_commands", "handoff_contract")
-EXPECTED_ROLES = {"core-standards-engineer", "message-catalog-engineer", "docs-qa-release-auditor"}
+EXPECTED_ROLES = {
+    "core-standards-engineer",
+    "message-catalog-engineer",
+    "ecosystem-bridges-engineer",
+    "docs-qa-release-auditor",
+}
 ALLOWED_SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -138,7 +143,7 @@ def check_agents_docs(
 def check_roles_skills_and_ownership(
     repo_files: list[str], resolved_links: dict[Path, set[Path]], errors: list[str], root: Path = ROOT
 ) -> int:
-    """Validates 3-role schemas, 100% zero-overlap ownership, and progressive skill contracts."""
+    """Validates 4-role schemas, 100% zero-overlap ownership, and progressive skill contracts."""
     role_files = sorted((root / ".agents" / "roles").glob("*.md"))
     if not role_files:
         errors.append(".agents/roles/: no role files found")

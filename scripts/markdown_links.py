@@ -125,11 +125,16 @@ def check_readme_parity(
         return
     all_resolved = {p.resolve() for p in readmes}
     mark_path = (root / "assets" / "blood-i18n-mark.svg").resolve()
-    pkg_text = strip_blood_comments_only((root / "package.blood").read_text(encoding="utf-8"))
-    m_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', pkg_text)
-    m_ver = re.search(r'version\s*:\s*"([^"]+)"', pkg_text)
+    ws_path = root / "workspace.blood"
+    core_pkg = root / "pkg" / "i18n" / "package.blood"
+    legacy_pkg = root / "package.blood"
+    tc_text = strip_blood_comments_only((ws_path if ws_path.is_file() else legacy_pkg).read_text(encoding="utf-8"))
+    ver_text = strip_blood_comments_only((core_pkg if core_pkg.is_file() else legacy_pkg).read_text(encoding="utf-8"))
+    m_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', tc_text)
+    m_ver = re.search(r'version\s*:\s*"([^"]+)"', ver_text)
     expected_tc = f'toolchain: "{m_tc.group(1)}"' if m_tc else None
     expected_tag = f'tag: "v{m_ver.group(1)}"' if m_ver else None
+    expected_path = 'path: "pkg/i18n"' if core_pkg.is_file() else None
 
     for p in readmes:
         rel = p.relative_to(root)
@@ -146,3 +151,5 @@ def check_readme_parity(
             errors.append(f"{rel}: must pin `{expected_tc}` in quick start manifest snippet")
         if expected_tag and expected_tag not in text:
             errors.append(f"{rel}: must cite `{expected_tag}` in quick start dependency snippet")
+        if expected_path and expected_path not in text:
+            errors.append(f"{rel}: must cite `{expected_path}` in quick start dependency snippet")

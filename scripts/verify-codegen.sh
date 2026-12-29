@@ -15,12 +15,12 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/generator" "$TMP_DIR/consumer" "$TMP_DIR/dead_probe" "$TMP_DIR/type_err_probe"
 
-python3 -B - "$ROOT" "$TMP_DIR/i18n" <<'PY'
+python3 -B - "$ROOT/pkg/i18n" "$TMP_DIR/i18n" <<'PY'
 import pathlib, shutil, sys
 
 root = pathlib.Path(sys.argv[1])
 dst = pathlib.Path(sys.argv[2])
-skip_dirs = {"tests", "examples", "tools", ".git", ".blood", "dist"}
+skip_dirs = {"tests", ".git", ".blood", "dist"}
 for src in sorted(root.rglob("*.blood")):
     rel = src.relative_to(root)
     if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):
@@ -29,7 +29,7 @@ for src in sorted(root.rglob("*.blood")):
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, out)
 PY
-grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
+grep -v '^[[:space:]]*toolchain:' "$ROOT/pkg/i18n/package.blood" > "$TMP_DIR/i18n/package.blood"
 cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
@@ -42,7 +42,7 @@ EOF
 cat > "$TMP_DIR/generator/package.blood" <<'EOF'
 Package {
     name: "codegen_runner"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: [.Stdio]
     entry: "codegen_runner.main"
     deps: [
@@ -52,6 +52,8 @@ Package {
     ]
 }
 EOF
+
+(cd "$TMP_DIR" && blood pkg lock --offline >/dev/null)
 
 cat > "$TMP_DIR/generator/main.blood" <<'EOF'
 namespace codegen_runner
@@ -167,7 +169,7 @@ PY
 cat > "$TMP_DIR/consumer/package.blood" <<'EOF'
 Package {
     name: "consumer"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: [.Stdio]
     entry: "consumer.main"
     deps: [
@@ -177,6 +179,8 @@ Package {
     ]
 }
 EOF
+
+(cd "$TMP_DIR" && blood pkg lock --offline >/dev/null)
 printf '{"lexicon": true}\n' > "$TMP_DIR/consumer/blood-lint.json"
 cat > "$TMP_DIR/consumer/main.blood" <<'EOF'
 namespace consumer

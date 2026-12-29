@@ -30,7 +30,7 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
   - Keep `:compact`, `:percent input=ratio`, `:currency`, and `:bytes` selector plural operands aligned with formatted output.
   - Enforce `MAX_TEMPLATE_LEN`, `MAX_TEMPLATE_DEPTH`, `MAX_TEMPLATE_BRANCHES`, `MAX_MF2_DECLS`, and `MAX_MF2_SELECTORS`.
 - **XSS-Safe Rich Markup (`message_parts.blood`, `message.blood`):**
-  - Allow only the 16 allowlisted tags (`strong/bold`, `b`, `em/italic`, `i`, `u`, `del/s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a/link`, `br`, `wbr`).
+  - Allow only the 17 allowlisted tags (`strong/bold`, `b`, `em/italic`, `i`, `u`, `del/s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`, `a/link`, `br`, `wbr`).
   - Validate every anchor `href` through `html.Url.parse` (allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while stripping `javascript:`, `data:`, `vbscript:`, and control bytes).
   - Always enforce `rel="noopener noreferrer"` on `target="_blank"` links and escape text/attributes via `html`.
 - **Catalog, Effects & Audit (`catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood`):**

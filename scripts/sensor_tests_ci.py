@@ -291,8 +291,11 @@ class CiWorkflowParityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "workspace.blood").write_text(
+                '// toolchain: "0.0.26"\nWorkspace { toolchain: "0.0.25" }\n', encoding="utf-8"
+            )
             (root / "package.blood").write_text(
-                '// toolchain: "0.0.26"\nPackage { toolchain: "0.0.25" }\n', encoding="utf-8"
+                '// toolchain: "0.0.26"\nPackage { toolchain: "0.0.26" }\n', encoding="utf-8"
             )
             (root / ".github" / "workflows" / "ci.yml").write_text(
                 'env:\n  BLOOD_VERSION: "0.0.26"\npermissions:\n  contents: read\n'

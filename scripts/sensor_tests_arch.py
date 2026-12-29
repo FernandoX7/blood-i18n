@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 
+from sensor_tests_workspace import make_full_workspace_fixture  # noqa: E402
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -36,30 +38,7 @@ ARCH = _load_module("check_arch_mod", SCRIPT_DIR / "check-arch.py")
 
 
 def _make_minimal_arch_repo(tmp: Path) -> Path:
-    """Creates a minimal valid repo fixture for check-arch.py mutation tests."""
-    for d in ("tests", "examples", "scripts", ".githooks", "locale"):
-        (tmp / d).mkdir()
-    consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
-    lint_cmd = 'blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n'
-    files = {
-        "package.blood": 'Package {\n  name: "i18n"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: []\n}\n',
-        "blood-lint.json": '{"lexicon": true}\n',
-        "examples/package.blood": (
-            'Package {\n  name: "ex"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
-            '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n'
-        ),
-        "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.3.0"\n{consts}\npub fn ok_env(e: std.sys.EnvMap) -> u64 {{ 0u64 }}\n',
-        "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
-        "tests/bench_tests.blood": "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n./scripts/verify-codegen.sh\n{lint_cmd}",
-        ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
-        "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
-        "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
-        "scripts/verify-wasm.sh": 'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.3.0"\nif len(data) > max_bytes:\n  pass\n',
-    }
-    for rel, body in files.items():
-        (tmp / rel).write_text(body, encoding="utf-8")
-    return tmp
+    return make_full_workspace_fixture(tmp, version="0.6.0")
 
 
 class BloodLexerAndPurityTests(unittest.TestCase):
@@ -145,12 +124,12 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 ("bare fn bench_", "fn bench_leak() {}"),
             ]
             for label, snippet in bad_snippets:
-                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{snippet}\n", encoding="utf-8")
+                (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text(f"namespace i18n\n{snippet}\n", encoding="utf-8")
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(errs, f"expected purity failure for {label}")
 
-            (root / "locale" / "locale.blood").write_text(
+            (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text(
                 "namespace i18n\npub fn ok(e: std.sys.EnvMap) { let _ = b\"std.sys.Fs\" }\n"
                 "priv  fn bench_local() {}\n",
                 encoding="utf-8",
@@ -160,15 +139,16 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             self.assertEqual(ok_errs, [])
 
             # Empty whitespace/newline `test_caps` must pass; non-empty `test_caps` must fail
-            pkg_orig = (root / "package.blood").read_text(encoding="utf-8")
+            pkg_p = root / "pkg" / "i18n" / "package.blood"
+            pkg_orig = pkg_p.read_text(encoding="utf-8")
             for tc_val, expect_err in (("[ ]", False), ("[\n]", False), ("[.Stdio]", True)):
-                (root / "package.blood").write_text(
+                pkg_p.write_text(
                     pkg_orig.replace("caps: []", f"caps: []\n  test_caps: {tc_val}"), encoding="utf-8"
                 )
                 m_errs: list[str] = []
                 ARCH.check_manifest_contracts(m_errs, root)
                 self.assertEqual(bool(m_errs), expect_err, f"test_caps={tc_val!r}: {m_errs}")
-            (root / "package.blood").write_text(pkg_orig, encoding="utf-8")
+            pkg_p.write_text(pkg_orig, encoding="utf-8")
 
             # blood-lint.json lexicon opt-in (no `allow` bypass) & mechanical WASM_MAX_BYTES budget
             lint_p = root / "blood-lint.json"
@@ -185,8 +165,8 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             wasm_p = root / "scripts" / "verify-wasm.sh"
             wasm_orig = wasm_p.read_text(encoding="utf-8")
             for bad_wasm in (
-                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.3.0"\n',
-                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.3.0"\n',
+                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.6.0"\n',
+                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.6.0"\n',
             ):
                 wasm_p.write_text(bad_wasm, encoding="utf-8")
                 m_errs = []
@@ -201,15 +181,15 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 "pub fn bad() { let _ = html.Html; let _ = std.json.Cursor }",
                 "pub fn bad() { let _ = format_message_html(); let _ = validate_template(); let _ = parse_mf2() }",
             ):
-                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), leak)
 
             for rel, content, needle in (
-                ("locale/locale.blood", "namespace i18n.evil\npub fn ok() {}\n", "must declare flat `namespace i18n`"),
-                ("locale/package.blood", 'Package { name: "sub" }\n', "child package.blood"),
-                ("locale/orphan_mod.blood", "namespace i18n\n", "unclassified library module"),
+                ("pkg/i18n/locale/locale.blood", "namespace i18n.evil\npub fn ok() {}\n", "must declare flat `namespace i18n`"),
+                ("pkg/i18n/locale/package.blood", 'Package { name: "sub" }\n', "child package.blood"),
+                ("pkg/i18n/locale/orphan_mod.blood", "namespace i18n\n", "unclassified library module"),
             ):
                 p = root / rel
                 p.write_text(content, encoding="utf-8")
@@ -218,17 +198,16 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 self.assertTrue(any(needle in e for e in errs), (rel, errs))
                 p.unlink()
 
-            i18n_orig = (root / "i18n.blood").read_text(encoding="utf-8")
+            i18n_p = root / "pkg" / "i18n" / "i18n.blood"
+            i18n_orig = i18n_p.read_text(encoding="utf-8")
             for const_name in ("MAX_JSON_CATALOG_KEYS", "MAX_CATALOG_MAP_BYTES"):
-                (root / "i18n.blood").write_text(
-                    i18n_orig.replace(const_name, "MAX_OTHER"), encoding="utf-8"
-                )
+                i18n_p.write_text(i18n_orig.replace(const_name, "MAX_OTHER"), encoding="utf-8")
                 errs = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any(const_name in e for e in errs))
-            (root / "i18n.blood").write_text(i18n_orig, encoding="utf-8")
+            i18n_p.write_text(i18n_orig, encoding="utf-8")
 
-            (root / "message_parts.blood").write_text(
+            (root / "pkg" / "i18n" / "message_parts.blood").write_text(
                 "namespace i18n\n// html.Url.parse(s)\npub fn noop() {}\n", encoding="utf-8"
             )
             errs = []
@@ -240,7 +219,7 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
     def test_fuzz_tags_multiline_stacked_and_missing(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_minimal_arch_repo(Path(td))
-            (root / "tests" / "fuzz_ok.blood").write_text(
+            (root / "pkg" / "i18n" / "tests" / "fuzz_ok.blood").write_text(
                 "namespace i18n\n"
                 'let fake = r#"line1\ntest "fake" (seed: u64, mut t: std.Tape)\nline3"#\n'
                 'let fake2 = r#"test "fake2" (seed: u64, mut t: std.Tape)"#\n'
@@ -259,7 +238,7 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             ARCH.check_fuzz_tags(errs, root)
             self.assertEqual(errs, [])
 
-            (root / "tests" / "fuzz_bad.blood").write_text(
+            (root / "pkg" / "i18n" / "tests" / "fuzz_bad.blood").write_text(
                 "namespace i18n\n"
                 '@tag("slow")\n'
                 'test "missing_tag" (seed: u64, mut t: std.Tape) {}\n'
@@ -289,7 +268,7 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             self.assertEqual(errs, [])
 
             # Bare `fn bench_bare` and same-line `@inline pub fn bench_attr` must be detected
-            (root / "tests" / "bench_tests.blood").write_text(
+            (root / "pkg" / "i18n" / "tests" / "bench_tests.blood").write_text(
                 "namespace i18n\npriv  fn bench_helper() {}\n"
                 "pub fn bench_sample(mut b: std.perf.Bencher) {}\n"
                 "fn bench_bare(mut b: std.perf.Bencher) {}\n"

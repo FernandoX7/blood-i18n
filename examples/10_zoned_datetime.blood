@@ -1,0 +1,103 @@
+/// Full-stack `i18n.time` demo: TZif zone loading via `MemFs`, DST gap/fold civil
+/// resolution, localized zone names across locales, and MF2 `:time:zoned`.
+namespace i18n_examples.zoned_datetime
+
+priv fn push_u32_be(mut buf: Vec<u8>, v: u32) {
+    buf.push(((v >> 24u32) & 0xFFu32).to_u8())
+    buf.push(((v >> 16u32) & 0xFFu32).to_u8())
+    buf.push(((v >> 8u32) & 0xFFu32).to_u8())
+    buf.push((v & 0xFFu32).to_u8())
+}
+
+priv fn push_i32_be(mut buf: Vec<u8>, v: i32) {
+    push_u32_be(mut buf, v.to_u32())
+}
+
+priv fn push_i64_be(mut buf: Vec<u8>, v: i64) {
+    let u = v.to_u64()
+    push_u32_be(mut buf, ((u >> 32u64) & 0xFFFF_FFFFu64).to_u32())
+    push_u32_be(mut buf, (u & 0xFFFF_FFFFu64).to_u32())
+}
+
+priv fn push_tzif_header(mut buf: Vec<u8>, timecnt: u32, typecnt: u32, charcnt: u32) {
+    for b in [0x54u8, 0x5Au8, 0x69u8, 0x66u8, 50u8] { buf.push(b) }
+    for _i in 0u64..15u64 { buf.push(0u8) }
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, timecnt)
+    push_u32_be(mut buf, typecnt)
+    push_u32_be(mut buf, charcnt)
+}
+
+priv fn build_ny_tzif_bytes() -> Vec<u8> fails { std.Malformed } {
+    let t_spring = std.i64.div_floor(std.time.parse_rfc3339("2026-03-08T07:00:00Z")?.ns, 1_000_000_000i64)
+    let t_fall = std.i64.div_floor(std.time.parse_rfc3339("2026-11-01T06:00:00Z")?.ns, 1_000_000_000i64)
+    let buf: Vec<u8> = []
+    push_tzif_header(mut buf, 0u32, 1u32, 1u32)
+    push_i32_be(mut buf, -18000i32)
+    for b in [0u8, 0u8, 0u8] { buf.push(b) }
+    push_tzif_header(mut buf, 2u32, 2u32, 8u32)
+    push_i64_be(mut buf, t_spring)
+    push_i64_be(mut buf, t_fall)
+    buf.push(1u8)
+    buf.push(0u8)
+    push_i32_be(mut buf, -18000i32)
+    buf.push(0u8)
+    buf.push(0u8)
+    push_i32_be(mut buf, -14400i32)
+    buf.push(1u8)
+    buf.push(4u8)
+    for b in [69u8, 83u8, 84u8, 0u8, 69u8, 68u8, 84u8, 0u8] { buf.push(b) }
+    buf.push(10u8)
+    buf.push(10u8)
+    buf
+}
+
+pub fn main() fails { i18n.Error, i18n.time.Error, std.Malformed, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    let ja = i18n.Locale.parse("ja-JP")?
+    let ny_bytes = build_ny_tzif_bytes()?
+
+    let ny = provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/zoneinfo")?
+        std.sys.Fs.create_dir("/zoneinfo/America")?
+        std.sys.Fs.write("/zoneinfo/America/New_York", ny_bytes)?
+        i18n.time.load_zone_from_dir("/zoneinfo", "America/New_York")?
+    }
+
+    let ts = std.time.parse_rfc3339("2026-07-15T16:30:00Z")?
+    let z_ny = i18n.time.ZonedDateTime.from_timestamp(ny, "America/New_York", ts)?
+    let z_tok = i18n.time.ZonedDateTime.fixed(32400i32, "JST", "Asia/Tokyo", ts)?
+
+    let en_fmt = i18n.time.format_zoned(en, z_ny)
+    let fr_fmt = i18n.time.format_zoned(fr, z_ny)
+    let ja_fmt = i18n.time.format_zoned(ja, z_tok)
+
+    let gap_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 3u8, 8u8)?
+        time: std.time.TimeOfDay { hour: 2u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    }
+    let gap_resolved = i18n.time.ZonedDateTime.from_civil(ny, "America/New_York", gap_dt, .Compatible)?
+    let gap_fmt = i18n.time.format_zoned(en, gap_resolved)
+
+    let long_name = i18n.time.format_zone_name(en, "America/New_York", z_ny.zone, .Long)
+    let city_fr = i18n.time.exemplar_city(fr, "Europe/Warsaw")
+    let mf2_out = i18n.time.format_mf2_zoned(
+        en,
+        ny,
+        "America/New_York",
+        r#"Deploy window: {$when :time:zoned dateStyle=long timeStyle=medium hourCycle=h23 timeZoneName=long}"#,
+        [i18n.arg_str("when", "2026-07-15T16:30:00Z")],
+    )?
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("ny_en: $en_fmt\n")?
+        std.sys.Stdio.write_out("ny_fr: $fr_fmt\n")?
+        std.sys.Stdio.write_out("tok_ja: $ja_fmt\n")?
+        std.sys.Stdio.write_out("gap_compat: $gap_fmt\n")?
+        std.sys.Stdio.write_out("zone_long: $long_name | city_fr: $city_fr\n")?
+        std.sys.Stdio.write_out("mf2_zoned: $mf2_out\n")?
+    }
+}

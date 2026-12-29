@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from sensor_tests_workspace import make_full_workspace_fixture  # noqa: E402
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -87,36 +89,12 @@ VALID_MF2_FUNCTIONS_SRC = (
 
 
 def _make_pure_services_repo(tmp: Path) -> Path:
-    for d in ("tests", "examples", "scripts", ".githooks", "locale", "catalog", "data", "mf2", "tools"):
-        (tmp / d).mkdir()
-    consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
-    lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n"
-    files = {
-        "package.blood": 'Package {\n  name: "i18n"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: []\n}\n',
-        "blood-lint.json": '{"lexicon": true}\n',
-        "examples/package.blood": (
-            'Package {\n  name: "ex"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
-            '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n'
-        ),
-        "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.3.0"\n{consts}\n',
-        "locale/locale.blood": "namespace i18n\npub fn ok() -> u64 { 1u64 }\n",
-        "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
-        "catalog/localizer.blood": VALID_LOCALIZER_SRC,
-        "data/provider.blood": VALID_DATA_PROVIDER_SRC,
-        "mf2/mf2_functions.blood": VALID_MF2_FUNCTIONS_SRC,
-        "tests/bench_tests.blood": "namespace i18n\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n./scripts/verify-codegen.sh\n{lint_cmd}",
-        ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
-        "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
-        "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
-        "scripts/verify-wasm.sh": (
-            'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\n'
-            'toolchain: "0.0.26"\nversion: "0.3.0"\nif len(data) > max_bytes:\n  pass\n'
-        ),
-    }
-    for rel, body in files.items():
-        (tmp / rel).write_text(body, encoding="utf-8")
-    return tmp
+    root = make_full_workspace_fixture(tmp, version="0.6.0")
+    (root / "tools").mkdir()
+    (root / "pkg" / "i18n" / "catalog" / "localizer.blood").write_text(VALID_LOCALIZER_SRC, encoding="utf-8")
+    (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(VALID_DATA_PROVIDER_SRC, encoding="utf-8")
+    (root / "pkg" / "i18n" / "mf2" / "mf2_functions.blood").write_text(VALID_MF2_FUNCTIONS_SRC, encoding="utf-8")
+    return root
 
 
 class PureServicesSensorTests(unittest.TestCase):
@@ -132,7 +110,7 @@ class PureServicesSensorTests(unittest.TestCase):
     def test_rejects_localizer_host_service_leaks(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
-            (root / "catalog" / "pseudo.blood").write_text(
+            (root / "pkg" / "i18n" / "catalog" / "pseudo.blood").write_text(
                 "namespace i18n\n"
                 "pub layer Localizer.Bad: Localizer needs { std.sys.Fs } {\n"
                 "    fn locale() -> Locale { Localizer.locale() }\n"
@@ -148,7 +126,7 @@ class PureServicesSensorTests(unittest.TestCase):
                 "fn locale() -> Locale needs { std.sys.Clock };",
                 1,
             )
-            (root / "catalog" / "localizer.blood").write_text(bad_src, encoding="utf-8")
+            (root / "pkg" / "i18n" / "catalog" / "localizer.blood").write_text(bad_src, encoding="utf-8")
             errs = []
             check_localizer_purity(errs, root)
             self.assertTrue(any("std.sys.Clock" in e for e in errs), errs)
@@ -156,7 +134,7 @@ class PureServicesSensorTests(unittest.TestCase):
     def test_localizer_may_use_data_provider_but_data_provider_cannot_use_localizer_or_host(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
-            (root / "catalog" / "pseudo.blood").write_text(
+            (root / "pkg" / "i18n" / "catalog" / "pseudo.blood").write_text(
                 "namespace i18n\n"
                 "pub layer Localizer.WithData: Localizer needs { Localizer, DataProvider } {\n"
                 "    fn locale() -> Locale { Localizer.locale() }\n"
@@ -173,7 +151,7 @@ class PureServicesSensorTests(unittest.TestCase):
                     f"pub layer DataProvider.Blob(provider: BlobProvider): DataProvider needs {{ {leak_svc} }} {{",
                     1,
                 )
-                (root / "data" / "provider.blood").write_text(bad_dp, encoding="utf-8")
+                (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(bad_dp, encoding="utf-8")
                 errs: list[str] = []
                 check_data_provider_purity(errs, root)
                 self.assertTrue(any(leak_svc in e and "DataProvider.Blob" in e for e in errs), (leak_svc, errs))
@@ -183,7 +161,7 @@ class PureServicesSensorTests(unittest.TestCase):
                 "fn cldr_version() -> str needs { std.sys.Clock };",
                 1,
             )
-            (root / "data" / "provider.blood").write_text(bad_op, encoding="utf-8")
+            (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(bad_op, encoding="utf-8")
             errs = []
             check_data_provider_purity(errs, root)
             self.assertTrue(any("std.sys.Clock" in e for e in errs), errs)
@@ -191,7 +169,7 @@ class PureServicesSensorTests(unittest.TestCase):
     def test_rejects_missing_data_provider_layers_and_unexpected_services(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
-            (root / "data" / "provider.blood").write_text(
+            (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(
                 "namespace i18n\npub service DataProvider { fn cldr_version() -> str; }\n",
                 encoding="utf-8",
             )
@@ -200,7 +178,7 @@ class PureServicesSensorTests(unittest.TestCase):
             self.assertTrue(any("DataProvider.Baked" in e for e in errs), errs)
             self.assertTrue(any("DataProvider.Blob" in e for e in errs), errs)
 
-            (root / "data" / "provider.blood").write_text(
+            (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(
                 VALID_DATA_PROVIDER_SRC
                 + "pub service Sneaky { fn x() -> u64; }\n"
                 + "pub layer BadHost: std.sys.Fs { fn x() -> u64 { 0u64 } }\n",
@@ -210,6 +188,31 @@ class PureServicesSensorTests(unittest.TestCase):
             check_pure_services(errs, root)
             self.assertTrue(any("unexpected library service `Sneaky`" in e for e in errs), errs)
             self.assertTrue(any("forbidden non-library service `std.sys.Fs`" in e for e in errs), errs)
+
+            # Companion ZonedFunctions & LocalizedHeadersApp positive/negative layer enforcement.
+            zoned_p = root / "pkg" / "i18n_time" / "mf2_zoned.blood"
+            zoned_orig = zoned_p.read_text(encoding="utf-8")
+            zoned_p.write_text("namespace i18n.time\npub layer ZonedFunctions(): i18n.Mf2Functions needs { std.sys.Fs } {}\n", encoding="utf-8")
+            errs = []
+            check_pure_services(errs, root)
+            self.assertTrue(any("std.sys.Fs" in e for e in errs), errs)
+            zoned_p.write_text("namespace i18n.time\n", encoding="utf-8")
+            errs = []
+            check_pure_services(errs, root)
+            self.assertTrue(any("ZonedFunctions" in e for e in errs), errs)
+            zoned_p.write_text(zoned_orig, encoding="utf-8")
+
+            mw_p = root / "pkg" / "i18n_http" / "middleware.blood"
+            mw_orig = mw_p.read_text(encoding="utf-8")
+            mw_p.write_text("namespace i18n.http\npub layer LocalizedHeadersApp(): http.App needs { http.App, std.sys.Net } {}\n", encoding="utf-8")
+            errs = []
+            check_pure_services(errs, root)
+            self.assertTrue(any("std.sys.Net" in e for e in errs), errs)
+            mw_p.write_text("namespace i18n.http\npub layer OtherApp(): http.App needs { http.App } {}\n", encoding="utf-8")
+            errs = []
+            check_pure_services(errs, root)
+            self.assertTrue(any("forbidden non-library service `http.App`" in e for e in errs), errs)
+            mw_p.write_text(mw_orig, encoding="utf-8")
 
     def test_tools_dir_excluded_and_core_modules_and_blob_cap_enforced(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -229,15 +232,16 @@ class PureServicesSensorTests(unittest.TestCase):
                 "pub fn bad() needs { Localizer } {}",
                 "pub fn bad(m: PseudoMode) -> str { pseudolocalize(m, \"hi\") }",
             ):
-                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
                 errs = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), (leak, errs))
-            (root / "locale" / "locale.blood").write_text("namespace i18n\npub fn ok() -> u64 { 1u64 }\n", encoding="utf-8")
+            (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text("namespace i18n\npub fn ok() -> u64 { 1u64 }\n", encoding="utf-8")
 
             # Missing MAX_DATA_BLOB_BYTES or cldrgen --check in gate.sh must fail.
-            i18n_orig = (root / "i18n.blood").read_text(encoding="utf-8")
-            (root / "i18n.blood").write_text(i18n_orig.replace("MAX_DATA_BLOB_BYTES", "MAX_OTHER"), encoding="utf-8")
+            i18n_p = root / "pkg" / "i18n" / "i18n.blood"
+            i18n_orig = i18n_p.read_text(encoding="utf-8")
+            i18n_p.write_text(i18n_orig.replace("MAX_DATA_BLOB_BYTES", "MAX_OTHER"), encoding="utf-8")
             errs = []
             ARCH.check_library_purity_and_layering(errs, root)
             self.assertTrue(any("MAX_DATA_BLOB_BYTES" in e for e in errs), errs)
@@ -269,15 +273,16 @@ class PureServicesSensorTests(unittest.TestCase):
                 ARCH.CORE_MODULES = orig - {"data/provider.blood"}
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
-                self.assertTrue(any("data/provider.blood: unclassified library module" in e for e in errs), errs)
+                self.assertTrue(any("pkg/i18n/data/provider.blood: unclassified library module" in e for e in errs), errs)
             finally:
                 ARCH.CORE_MODULES = orig
 
     def test_mf2_functions_purity_layering_and_required_layers(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
+            mf2_p = root / "pkg" / "i18n" / "mf2" / "mf2_functions.blood"
             # Missing required built-in layers must fail.
-            (root / "mf2" / "mf2_functions.blood").write_text(
+            mf2_p.write_text(
                 "namespace i18n\npub service Mf2Functions { fn has_function(name: str) -> bool; }\n",
                 encoding="utf-8",
             )
@@ -293,7 +298,7 @@ class PureServicesSensorTests(unittest.TestCase):
                     f"pub layer Mf2Functions.Empty: Mf2Functions needs {{ {leak_svc} }} {{",
                     1,
                 )
-                (root / "mf2" / "mf2_functions.blood").write_text(bad_mf2, encoding="utf-8")
+                mf2_p.write_text(bad_mf2, encoding="utf-8")
                 errs = []
                 check_mf2_functions_purity(errs, root)
                 self.assertTrue(any(leak_svc in e and "Mf2Functions.Empty" in e for e in errs), (leak_svc, errs))
@@ -303,7 +308,7 @@ class PureServicesSensorTests(unittest.TestCase):
                 "pub layer Mf2Functions.Empty: Mf2Functions needs { DataProvider } {",
                 1,
             )
-            (root / "mf2" / "mf2_functions.blood").write_text(ok_mf2, encoding="utf-8")
+            mf2_p.write_text(ok_mf2, encoding="utf-8")
             ok_errs: list[str] = []
             check_pure_services(ok_errs, root)
             self.assertEqual(ok_errs, [])
@@ -315,7 +320,7 @@ class PureServicesSensorTests(unittest.TestCase):
                 "pub fn bad() -> Option<PlaceholderType> { .None }",
                 "pub fn bad() { let _ = i18n.gen.CodegenOptions.default() }",
             ):
-                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                (root / "pkg" / "i18n" / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
                 errs = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), (leak, errs))
@@ -323,20 +328,21 @@ class PureServicesSensorTests(unittest.TestCase):
     def test_gen_modules_namespace_purity_and_gate_codegen_check(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
-            (root / "gen").mkdir()
-            (root / "gen" / "model.blood").write_text("namespace i18n.gen\npub const X: u64 = 1u64\n", encoding="utf-8")
+            gen_dir = root / "pkg" / "i18n" / "gen"
+            gen_dir.mkdir()
+            (gen_dir / "model.blood").write_text("namespace i18n.gen\npub const X: u64 = 1u64\n", encoding="utf-8")
             ok_errs: list[str] = []
             ARCH.check_library_purity_and_layering(ok_errs, root)
             self.assertEqual(ok_errs, [])
 
             # Wrong namespace in gen/ must fail.
-            (root / "gen" / "model.blood").write_text("namespace i18n\npub const X: u64 = 1u64\n", encoding="utf-8")
+            (gen_dir / "model.blood").write_text("namespace i18n\npub const X: u64 = 1u64\n", encoding="utf-8")
             ns_errs: list[str] = []
             ARCH.check_library_purity_and_layering(ns_errs, root)
             self.assertTrue(any("namespace i18n.gen" in e for e in ns_errs), ns_errs)
 
             # Host capability / FFI inside gen/ must fail.
-            (root / "gen" / "model.blood").write_text("namespace i18n.gen\npub fn bad() needs { std.sys.Fs } {}\n", encoding="utf-8")
+            (gen_dir / "model.blood").write_text("namespace i18n.gen\npub fn bad() needs { std.sys.Fs } {}\n", encoding="utf-8")
             cap_errs: list[str] = []
             ARCH.check_library_purity_and_layering(cap_errs, root)
             self.assertTrue(any("std.sys.*" in e for e in cap_errs), cap_errs)

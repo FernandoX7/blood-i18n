@@ -30,7 +30,7 @@ REQUIRED_MF2_FUNCTIONS_LAYERS = (
 # Pure algebraic library services, their canonical files, built-in layers, and allowed `needs` targets.
 PURE_SERVICE_SPECS: dict[str, dict[str, object]] = {
     "Localizer": {
-        "file": "catalog/localizer.blood",
+        "file": "pkg/i18n/catalog/localizer.blood",
         "required_layers": REQUIRED_LOCALIZER_LAYERS,
         "allowed_needs": frozenset({
             "Localizer", "i18n.Localizer",
@@ -39,18 +39,25 @@ PURE_SERVICE_SPECS: dict[str, dict[str, object]] = {
         }),
     },
     "DataProvider": {
-        "file": "data/provider.blood",
+        "file": "pkg/i18n/data/provider.blood",
         "required_layers": REQUIRED_DATA_PROVIDER_LAYERS,
         "allowed_needs": frozenset({"DataProvider", "i18n.DataProvider"}),
     },
     "Mf2Functions": {
-        "file": "mf2/mf2_functions.blood",
+        "file": "pkg/i18n/mf2/mf2_functions.blood",
         "required_layers": REQUIRED_MF2_FUNCTIONS_LAYERS,
         "allowed_needs": frozenset({
             "Mf2Functions", "i18n.Mf2Functions",
             "DataProvider", "i18n.DataProvider",
         }),
     },
+}
+
+COMPANION_LAYER_SPECS: dict[tuple[str, str, str], frozenset[str]] = {
+    ("pkg/i18n_time/mf2_zoned.blood", "ZonedFunctions", "i18n.Mf2Functions"): frozenset({
+        "Mf2Functions", "i18n.Mf2Functions", "DataProvider", "i18n.DataProvider",
+    }),
+    ("pkg/i18n_http/middleware.blood", "LocalizedHeadersApp", "http.App"): frozenset({"http.App"}),
 }
 
 SERVICE_DECL_RE = re.compile(
@@ -128,6 +135,8 @@ def _parse_service_layers(
     target_services: set[str],
     check_unknown: bool,
     errors: list[str],
+    companion_specs: dict[tuple[str, str, str], frozenset[str]] | None = None,
+    seen_companion: set[tuple[str, str, str]] | None = None,
 ) -> dict[str, set[str]]:
     """Finds all `layer ... : <Service>` declarations in `code` and validates their `needs` clauses."""
     found: dict[str, set[str]] = {name: set() for name in target_services}
@@ -147,18 +156,25 @@ def _parse_service_layers(
             continue
         raw_target = re.sub(r"\s+", "", tm.group(1))
         norm_target = _norm_svc(raw_target)
-        if norm_target not in PURE_SERVICE_SPECS:
+        comp_key = (rel, layer_name, raw_target)
+        allowed_needs: frozenset[str] | None = None
+        if companion_specs is not None and comp_key in companion_specs:
+            allowed_needs = companion_specs[comp_key]
+            if seen_companion is not None:
+                seen_companion.add(comp_key)
+        elif norm_target not in PURE_SERVICE_SPECS:
             if check_unknown:
                 lineno = code.count("\n", 0, lm.start()) + 1
                 errors.append(
                     f"{rel}:{lineno}: layer `{layer_name}` targets forbidden non-library service `{raw_target}`"
                 )
             continue
-        if norm_target not in target_services:
+        elif norm_target not in target_services:
             continue
+        else:
+            found[norm_target].add(layer_name)
+            allowed_needs = PURE_SERVICE_SPECS[norm_target]["allowed_needs"]  # type: ignore[assignment]
 
-        found[norm_target].add(layer_name)
-        allowed_needs: frozenset[str] = PURE_SERVICE_SPECS[norm_target]["allowed_needs"]  # type: ignore[assignment]
         header_pos = _skip_ws(code, tm.end())
 
         while header_pos < len(code):
@@ -202,10 +218,12 @@ def _check_services(
     saw_pub: dict[str, bool] = {name: False for name in service_names}
     found_builtin: dict[str, set[str]] = {name: set() for name in service_names}
 
-    for path in sorted(root.rglob("*.blood")):
-        rel_path = path.relative_to(root)
-        rel = rel_path.as_posix()
-        if rel == "package.blood" or any(part in SKIP_LIB_DIRS for part in rel_path.parts):
+    core_root = root / "pkg" / "i18n"
+    scan_root = core_root if core_root.is_dir() else root
+    for path in sorted(scan_root.rglob("*.blood")):
+        rel_local = path.relative_to(scan_root)
+        rel = path.relative_to(root).as_posix()
+        if rel_local.as_posix() == "package.blood" or any(part in SKIP_LIB_DIRS for part in rel_local.parts):
             continue
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
 
@@ -263,6 +281,33 @@ def check_mf2_functions_purity(errors: list[str], root: pathlib.Path) -> None:
     _check_services(errors, root, ("Mf2Functions",), check_unknown=False)
 
 
+def check_companion_layers(errors: list[str], root: pathlib.Path) -> None:
+    """Validates allowlisted companion layers (`ZonedFunctions`, `LocalizedHeadersApp`) and rejects others."""
+    seen_companion: set[tuple[str, str, str]] = set()
+    for comp_name in ("i18n_time", "i18n_http", "i18n_ui", "i18n_tui"):
+        comp_root = root / "pkg" / comp_name
+        if not comp_root.is_dir():
+            continue
+        for path in sorted(comp_root.rglob("*.blood")):
+            rel_local = path.relative_to(comp_root)
+            if rel_local.as_posix() == "package.blood" or any(part in SKIP_LIB_DIRS for part in rel_local.parts):
+                continue
+            rel = path.relative_to(root).as_posix()
+            code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
+            for sm in SERVICE_DECL_RE.finditer(code):
+                lineno = code.count("\n", 0, sm.start()) + 1
+                errors.append(f"{rel}:{lineno}: unexpected companion service `{re.sub(r'\\s+', '', sm.group(2))}`")
+            _parse_service_layers(
+                code, rel, set(), check_unknown=True, errors=errors,
+                companion_specs=COMPANION_LAYER_SPECS, seen_companion=seen_companion,
+            )
+    for (req_file, req_layer, req_svc) in COMPANION_LAYER_SPECS:
+        pkg_dir = req_file.split("/", 2)[1]
+        if (root / "pkg" / pkg_dir).is_dir() and (req_file, req_layer, req_svc) not in seen_companion:
+            errors.append(f"{req_file}: missing required `pub layer {req_layer}(...): {req_svc}`")
+
+
 def check_pure_services(errors: list[str], root: pathlib.Path) -> None:
     """Enforces purity, canonical locations, and required layers for all library algebraic services."""
     _check_services(errors, root, ("Localizer", "DataProvider", "Mf2Functions"), check_unknown=True)
+    check_companion_layers(errors, root)
