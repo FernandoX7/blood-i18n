@@ -59,7 +59,7 @@ priv fn format_mf2_builtin_checked(
     strict_ldml: bool,
     env: [Mf2Binding],
     args: [ArgEntry],
-) -> Result<(str, Option<decimal.Decimal>), FormatErrorKind> {
+) -> Result<(str, Option<decimal.Decimal>), FormatErrorKind> needs { DataProvider } {
     if fn_name == "string" {
         let .Some(_) = raw_arg else { return .Err(.BadOperand) }
         return .Ok((arg_to_raw_str(raw_arg), .None))
@@ -160,7 +160,9 @@ priv fn format_mf2_builtin_checked(
     }
 
     if fn_name == "compact" || has_option_eq(options, "style", "compact", env, args) {
-        return .Ok((format_compact_decimal(locale, dec), .Some(dec)))
+        let out = std.bytes.Bytes.with_capacity(48u64)
+        format_compact_decimal_with_provider_into(locale, dec, mut out)
+        return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))
     }
     if fn_name == "integer" || fn_name == "ordinal" {
         let rounded = (try dec.round_dp_with(0u8, .HalfEven)).ok() ?? dec
@@ -208,7 +210,9 @@ priv fn format_mf2_builtin_checked(
             if min_dp_chk.is_err() || max_dp_chk.is_err() { return .Err(.BadOption) }
         }
         let (pct_val, min_dp, max_dp) = resolve_percent_selector_mode(dec, options, strict_ldml, env, args)
-        return .Ok((format_percent_decimal_range(locale, pct_val, min_dp, max_dp), .Some(dec)))
+        let out = std.bytes.Bytes.with_capacity(48u64)
+        format_percent_decimal_range_with_provider_into(locale, pct_val, min_dp, max_dp, mut out)
+        return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))
     }
     if fn_name == "currency" {
         let code_opt = first_option_val(options, "code", "currency", "", env, args)
@@ -229,15 +233,17 @@ priv fn format_mf2_builtin_checked(
             _ => .Standard
         }
         let out = std.bytes.Bytes.with_capacity(48u64)
-        format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
+        format_currency_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
             style: sty, display: disp, rounding: .HalfEven, fraction_digits: .None,
         }, min_dp, max_dp, mut out)
         return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))
     }
     if fn_name == "bytes" {
         let (mag, base, opt_dp) = resolve_bytes_selector(raw_arg, dec, options, env, args)
-        let s = if opt_dp is .Some(dp) { format_bytes_with(locale, mag, base, dp) } else { format_bytes_auto(locale, mag, base) }
-        return .Ok((move s, .Some(dec)))
+        let out = std.bytes.Bytes.with_capacity(32u64)
+        if opt_dp is .Some(dp) { format_bytes_with_dp_provider_into(locale, mag, base, dp, mut out) }
+        else { format_bytes_auto_provider_into(locale, mag, base, mut out) }
+        return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))
     }
     .Err(.UnknownFunction)
 }
@@ -299,9 +305,11 @@ priv fn eval_icu_typed_formatter(
         } else {
             []
         }
-        let formatted = match format_mf2_builtin_checked(locale, fn_name, opts.view_of(), raw_arg, .None, false, [], args) {
-            .Ok((s, _)) => s
-            .Err(_) => match raw_arg { .Some(.Text(s)) => s.clone(), _ => fallback }
+        let formatted = provide { DataProvider.Baked } {
+            match format_mf2_builtin_checked(locale, fn_name, opts.view_of(), raw_arg, .None, false, [], args) {
+                .Ok((s, _)) => s
+                .Err(_) => match raw_arg { .Some(.Text(s)) => s.clone(), _ => fallback }
+            }
         }
         emit_text(formatted, escape_html, mut out)
     }

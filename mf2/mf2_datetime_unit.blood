@@ -214,16 +214,16 @@ priv fn format_date_fields_into(
     fields: str,
     style: DateStyle,
     mut out: std.bytes.Bytes,
-) -> bool {
+) -> bool needs { DataProvider } {
     if fields.is_empty() || fields == "year-month-day" {
-        format_date_into(locale, date, style, mut out)
+        format_date_with_provider_into(locale, date, style, mut out)
         return true
     }
     let is_short = style == .Short || style == .Medium
     if fields == "year" { push_year_into(mut out, date.year); return true }
-    if fields == "month" { out.push_str(month_name_with(locale, date.month, is_short, .Standalone)); return true }
-    if fields == "weekday" { out.push_str(weekday_name_with(locale, std.time.weekday(date), is_short, .Standalone)); return true }
-    if fields == "year-month-day-weekday" { format_date_into(locale, date, .Full, mut out); return true }
+    if fields == "month" { out.push_str(DataProvider.month_name(locale, date.month, is_short, .Standalone)); return true }
+    if fields == "weekday" { out.push_str(DataProvider.weekday_name(locale, std.time.weekday(date), is_short, .Standalone)); return true }
+    if fields == "year-month-day-weekday" { format_date_with_provider_into(locale, date, .Full, mut out); return true }
     let pat = date_pattern_for(locale)
     let is_ko = pat.cjk_style == 2u8
     if fields == "year-month" {
@@ -233,7 +233,7 @@ priv fn format_date_fields_into(
             out.push_u64(date.month.to_u64())
             out.push_str(if is_ko { "월" } else { "月" })
         } else {
-            out.push_str(month_name_with(locale, date.month, is_short, .Standalone))
+            out.push_str(DataProvider.month_name(locale, date.month, is_short, .Standalone))
             out.push_byte(32u8)
             push_year_into(mut out, date.year)
         }
@@ -248,15 +248,15 @@ priv fn format_date_fields_into(
             out.push_str(if is_ko { "일" } else { "日" })
             if with_wd {
                 if is_ko { out.push_byte(32u8) }
-                out.push_str(weekday_name_with(locale, std.time.weekday(date), false, .Format))
+                out.push_str(DataProvider.weekday_name(locale, std.time.weekday(date), false, .Format))
             }
             return true
         }
         if with_wd {
-            out.push_str(weekday_name_with(locale, std.time.weekday(date), is_short, .Format))
+            out.push_str(DataProvider.weekday_name(locale, std.time.weekday(date), is_short, .Format))
             out.push_str(if locale.language == LANG_AR { "، " } else { ", " })
         }
-        let mon = month_name_with(locale, date.month, is_short, .Format)
+        let mon = DataProvider.month_name(locale, date.month, is_short, .Format)
         if pat.order == .Mdy {
             out.push_str(mon)
             out.push_byte(32u8)
@@ -300,7 +300,7 @@ priv fn format_mf2_date_into(
     date_style_opt: Option<str>,
     fields_opt: Option<str>,
     mut out: std.bytes.Bytes,
-) -> Result<(), FormatErrorKind> {
+) -> Result<(), FormatErrorKind> needs { DataProvider } {
     let .Some(d) = arg_to_date(raw_arg) else { return .Err(.BadOperand) }
     let .Ok(style) = resolve_date_style(date_style_opt) else { return .Err(.BadOption) }
     if !format_date_fields_into(locale, d, fields_opt ?? "", style, mut out) { return .Err(.BadOption) }
@@ -314,11 +314,11 @@ priv fn format_mf2_time_into(
     time_style_opt: Option<str>,
     hour_cycle_opt: Option<str>,
     mut out: std.bytes.Bytes,
-) -> Result<(), FormatErrorKind> {
+) -> Result<(), FormatErrorKind> needs { DataProvider } {
     let .Some(t) = arg_to_time(raw_arg) else { return .Err(.BadOperand) }
     let .Ok(style) = resolve_time_style(time_style_opt) else { return .Err(.BadOption) }
     let .Ok(hc) = resolve_hour_cycle(hour_cycle_opt) else { return .Err(.BadOption) }
-    format_time_into(locale_with_hour_cycle(locale, hc), t, style, .Auto, mut out)
+    format_time_with_provider_into(locale_with_hour_cycle(locale, hc), t, style, .Auto, mut out)
     .Ok(())
 }
 
@@ -331,7 +331,7 @@ priv fn format_mf2_datetime_into(
     fields_opt: Option<str>,
     hour_cycle_opt: Option<str>,
     mut out: std.bytes.Bytes,
-) -> Result<(), FormatErrorKind> {
+) -> Result<(), FormatErrorKind> needs { DataProvider } {
     let .Some(dt) = arg_to_datetime(raw_arg) else { return .Err(.BadOperand) }
     let .Ok(d_style) = resolve_date_style(date_style_opt) else { return .Err(.BadOption) }
     let .Ok(t_style) = resolve_time_style(time_style_opt) else { return .Err(.BadOption) }
@@ -343,10 +343,10 @@ priv fn format_mf2_datetime_into(
         let glue = if eff_loc.language == LANG_ZH || eff_loc.language == LANG_JA || eff_loc.language == LANG_KO { " " }
             else if eff_loc.language == LANG_AR { "، " } else { ", " }
         out.push_str(glue)
-        format_time_into(eff_loc, dt.time, t_style, .Auto, mut out)
+        format_time_with_provider_into(eff_loc, dt.time, t_style, .Auto, mut out)
         return .Ok(())
     }
-    format_datetime_into(eff_loc, dt, d_style, t_style, mut out)
+    format_datetime_with_provider_into(eff_loc, dt, d_style, t_style, mut out)
     .Ok(())
 }
 
@@ -373,7 +373,7 @@ priv fn format_mf2_unit_into(
     max_dp_opt: Option<u8>,
     use_grouping: bool,
     mut out: std.bytes.Bytes,
-) -> Result<(), FormatErrorKind> {
+) -> Result<(), FormatErrorKind> needs { DataProvider } {
     let (dec, unit_raw): (decimal.Decimal, str) = match raw_arg {
         .Some(.Unit { value, unit }) => (value, match unit_opt { .Some(u) => u.clone(), .None => unit.clone() })
         other => {
@@ -385,7 +385,7 @@ priv fn format_mf2_unit_into(
     if unit_raw.is_empty() { return .Err(.BadOption) }
     let min_dp = min_dp_opt ?? 0u8
     let max_dp = max_dp_opt ?? std.num.max<u8>(min_dp, 3u8)
-    format_decimal_into(locale, dec, NumberOptions {
+    format_decimal_with_provider_into(locale, dec, NumberOptions {
         min_fraction_digits: min_dp
         max_fraction_digits: max_dp
         use_grouping
@@ -461,9 +461,9 @@ priv fn format_decimal_with_sign_into(
     options: NumberOptions,
     sign_display: str,
     mut out: std.bytes.Bytes,
-) {
+) needs { DataProvider } {
     if sign_display == "never" {
-        format_decimal_into(locale, dec.abs(), options, mut out)
+        format_decimal_with_provider_into(locale, dec.abs(), options, mut out)
         return
     }
     let is_neg = dec.is_negative()
@@ -471,7 +471,7 @@ priv fn format_decimal_with_sign_into(
     if !is_neg && (sign_display == "always" || (sign_display == "exceptZero" && !is_zero)) {
         out.push_byte(43u8) // '+'
     }
-    format_decimal_into(locale, dec, options, mut out)
+    format_decimal_with_provider_into(locale, dec, options, mut out)
 }
 
 /// Converts `MessageArg` to `decimal.Decimal`; when `strict_ldml == true`, string operands

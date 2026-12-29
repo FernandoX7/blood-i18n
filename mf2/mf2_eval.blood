@@ -16,8 +16,8 @@ pub fn format_mf2_parts(
     template: str,
     args: [ArgEntry],
 ) -> Vec<MessagePart> fails { Error } {
-    let msg = parse_mf2_message(template)?
-    provide { Mf2Functions.Empty } {
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
+        let msg = parse_mf2_message(template)?
         let opts = Mf2Options { bidi_isolation: .Auto, strict_markup_balance: true, strict_ldml_drafts: false }
         eval_mf2_parsed_strict(locale, template, msg, args, opts)?
     }
@@ -48,10 +48,9 @@ pub fn format_mf2_with_service(
     template: str,
     args: [ArgEntry],
 ) -> str needs { Mf2Functions } fails { Error } {
-    let msg = parse_mf2_message_allow_custom(template)?
-    let opts = Mf2Options { bidi_isolation: .Auto, strict_markup_balance: true, strict_ldml_drafts: false }
-    let parts = eval_mf2_parsed_strict(locale, template, msg, args, opts)?
-    parts_to_plain_text(parts.view_of())
+    provide { DataProvider.Baked } {
+        format_mf2_with_providers(locale, template, args)?
+    }
 }
 
 /// Formats an MF2 template into XSS-safe `html.Html` dispatching custom `:ns:func` calls via `service Mf2Functions`.
@@ -60,9 +59,40 @@ pub fn format_mf2_html_with_service(
     template: str,
     args: [ArgEntry],
 ) -> html.Html needs { Mf2Functions } fails { Error } {
+    provide { DataProvider.Baked } {
+        format_mf2_html_with_providers(locale, template, args)?
+    }
+}
+
+/// Formats an MF2 template into structured `MessagePart` segments using both `service DataProvider`
+/// and `service Mf2Functions`.
+pub fn format_mf2_parts_with_providers(
+    locale: Locale,
+    template: str,
+    args: [ArgEntry],
+) -> Vec<MessagePart> needs { DataProvider, Mf2Functions } fails { Error } {
     let msg = parse_mf2_message_allow_custom(template)?
     let opts = Mf2Options { bidi_isolation: .Auto, strict_markup_balance: true, strict_ldml_drafts: false }
-    let parts = eval_mf2_parsed_strict(locale, template, msg, args, opts)?
+    eval_mf2_parsed_strict(locale, template, msg, args, opts)?
+}
+
+/// Formats an MF2 template into plain text using both `service DataProvider` and `service Mf2Functions`.
+pub fn format_mf2_with_providers(
+    locale: Locale,
+    template: str,
+    args: [ArgEntry],
+) -> str needs { DataProvider, Mf2Functions } fails { Error } {
+    let parts = format_mf2_parts_with_providers(locale, template, args)?
+    parts_to_plain_text(parts.view_of())
+}
+
+/// Formats an MF2 template into XSS-safe `html.Html` using both `service DataProvider` and `service Mf2Functions`.
+pub fn format_mf2_html_with_providers(
+    locale: Locale,
+    template: str,
+    args: [ArgEntry],
+) -> html.Html needs { DataProvider, Mf2Functions } fails { Error } {
+    let parts = format_mf2_parts_with_providers(locale, template, args)?
     parts_to_html(parts.view_of())
 }
 
@@ -74,8 +104,8 @@ pub fn format_mf2_result(
     args: [ArgEntry],
     options: Mf2Options,
 ) -> FormatResult {
-    provide { Mf2Functions.Empty } {
-        format_mf2_result_with_service(locale, template, args, options)
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
+        format_mf2_result_with_providers(locale, template, args, options)
     }
 }
 
@@ -87,8 +117,8 @@ pub fn format_mf2_result_with_registry(
     options: Mf2Options,
     registry: FunctionRegistry,
 ) -> FormatResult {
-    provide { Mf2Functions.Registry(registry) } {
-        format_mf2_result_with_service(locale, template, args, options)
+    provide { DataProvider.Baked, Mf2Functions.Registry(registry) } {
+        format_mf2_result_with_providers(locale, template, args, options)
     }
 }
 
@@ -100,6 +130,19 @@ pub fn format_mf2_result_with_service(
     args: [ArgEntry],
     options: Mf2Options,
 ) -> FormatResult needs { Mf2Functions } {
+    provide { DataProvider.Baked } {
+        format_mf2_result_with_providers(locale, template, args, options)
+    }
+}
+
+/// Formats an MF2 template in LDML Part 9 diagnostic fallback mode using both
+/// `service DataProvider` and `service Mf2Functions`.
+pub fn format_mf2_result_with_providers(
+    locale: Locale,
+    template: str,
+    args: [ArgEntry],
+    options: Mf2Options,
+) -> FormatResult needs { DataProvider, Mf2Functions } {
     let msg = match parse_mf2_message_checked(template, false, options.strict_ldml_drafts) {
         .Ok(m) => m
         .Err(fe) => return FormatResult {
@@ -146,7 +189,7 @@ priv fn prevalidate_mf2_patterns(
     raw: [u8],
     msg: Mf2Message,
     strict_markup_balance: bool,
-) -> Option<FormatError> needs { Mf2Functions } {
+) -> Option<FormatError> needs { DataProvider, Mf2Functions } {
     let empty_env: Vec<Mf2Binding> = []
     let empty_args: Vec<ArgEntry> = []
     let dummy_parts: Vec<MessagePart> = []
@@ -180,7 +223,7 @@ priv fn eval_mf2_parsed_strict(
     msg: Mf2Message,
     args: [ArgEntry],
     options: Mf2Options,
-) -> Vec<MessagePart> needs { Mf2Functions } fails { Error } {
+) -> Vec<MessagePart> needs { DataProvider, Mf2Functions } fails { Error } {
     let raw: [u8] = template
     let errors: Vec<FormatError> = []
     let env = eval_mf2_decls_diag(locale, msg.decls.view_of(), args, options, mut errors)
@@ -235,7 +278,7 @@ priv fn validate_and_extract_mf2(template: str) -> Vec<str> fails { Error } {
         if !locals.contains(sel) { names.push(sel.clone()) }
     }
 
-    provide { Mf2Functions.Empty } {
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
         if !msg.selectors.is_empty() {
             for v in msg.variants {
                 let v_names: Vec<str> = []

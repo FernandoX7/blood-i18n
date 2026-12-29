@@ -11,7 +11,10 @@ SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 
 REQUIRED_LOCALIZER_LAYERS = (
     "Localizer.Catalog",
+    "Localizer.CatalogWithProviders",
+    "Localizer.CatalogWithFunctions",
     "Localizer.Static",
+    "Localizer.StaticWithData",
     "Localizer.Keys",
     "Localizer.Pseudo",
 )

@@ -13,6 +13,17 @@ namespace i18n
 /// Rejects mixed non-Latin digit scripts within a single number, invalid grouping widths,
 /// malformed syntax, and inputs exceeding `MAX_NUMBER_PARSE_LEN`.
 pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Error } {
+    let syms = number_symbols(locale)
+    parse_decimal_with_symbols(input, syms)?
+}
+
+/// Parses a locale-formatted decimal string using symbols from the active `service DataProvider`.
+pub fn parse_decimal_with_provider(locale: Locale, input: str) -> decimal.Decimal needs { DataProvider } fails { Error } {
+    let syms = DataProvider.number_symbols(locale)
+    parse_decimal_with_symbols(input, syms)?
+}
+
+priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.Decimal fails { Error } {
     let raw_len = input.len()
     if raw_len > MAX_NUMBER_PARSE_LEN {
         fail Error.InputTooLong { len: raw_len, limit: MAX_NUMBER_PARSE_LEN }
@@ -23,7 +34,6 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
         fail Error.InvalidNumber { input: input.clone() }
     }
 
-    let syms = number_symbols(locale)
     let neg = false
     let pos = start
 

@@ -122,6 +122,54 @@ pub fn format_bytes_auto(locale: Locale, bytes: u64, base: ByteBase) -> str {
     (try out.into_str()).ok() ?? ""
 }
 
+/// Buffer writer for decimal SI byte sizes using number symbols from `service DataProvider`.
+pub fn format_bytes_with_provider_into(locale: Locale, bytes: u64, mut out: std.bytes.Bytes) needs { DataProvider } {
+    format_bytes_auto_provider_into(locale, bytes, .Decimal, mut out)
+}
+
+/// Formats a decimal SI byte count using number symbols from `service DataProvider`.
+pub fn format_bytes_with_provider(locale: Locale, bytes: u64) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    format_bytes_with_provider_into(locale, bytes, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+priv fn format_bytes_with_dp_provider_into(
+    locale: Locale,
+    bytes: u64,
+    base: ByteBase,
+    decimals: u8,
+    mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    let labels = byte_unit_labels(locale, base)
+    let b = resolve_bytes(bytes, base, .Some(decimals))
+    if b.tier == 0u64 {
+        format_u64_with_provider_into(locale, bytes, mut out)
+    } else {
+        format_decimal_with_provider_into(locale, b.scaled, NumberOptions.fixed(b.max_dp), mut out)
+    }
+    out.push_str(NBSP)
+    out.push_str(labels[b.tier])
+}
+
+priv fn format_bytes_auto_provider_into(
+    locale: Locale,
+    bytes: u64,
+    base: ByteBase,
+    mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    let labels = byte_unit_labels(locale, base)
+    let b = resolve_bytes(bytes, base, .None)
+    if b.tier == 0u64 {
+        format_u64_with_provider_into(locale, bytes, mut out)
+    } else {
+        let opts = NumberOptions { min_fraction_digits: b.min_dp, max_fraction_digits: b.max_dp, use_grouping: true, rounding: .HalfEven }
+        format_decimal_with_provider_into(locale, b.scaled, opts, mut out)
+    }
+    out.push_str(NBSP)
+    out.push_str(labels[b.tier])
+}
+
 /// Formats megapixels (`"48.7\u{00A0}MP"`, `"48,7\u{00A0}Mpx"` in `fr`, `"48,7\u{00A0}МП"` in `ru`).
 pub fn format_megapixels(locale: Locale, megapixels: decimal.Decimal, decimals: u8) -> str {
     let unit = match locale.language.to_str() {

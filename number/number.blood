@@ -29,33 +29,50 @@ pub fn NumberOptions.fixed(dp: u8) -> NumberOptions {
 
 /// Formats an unsigned 64-bit integer with locale grouping and numbering system digits.
 pub fn format_u64(locale: Locale, value: u64) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
-    format_u64_into(locale, value, mut out)
+    let out = std.bytes.Bytes.with_capacity(48u64); format_u64_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
 /// Formats a signed 64-bit integer with locale grouping (overflow-safe for `i64.MIN`).
 pub fn format_i64(locale: Locale, value: i64) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
-    format_i64_into(locale, value, mut out)
+    let out = std.bytes.Bytes.with_capacity(48u64); format_i64_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
 /// Zero-allocation buffer writer for an unsigned 64-bit integer when `out` has capacity.
 pub fn format_u64_into(locale: Locale, value: u64, mut out: std.bytes.Bytes) {
-    let syms = number_symbols(locale)
-    let buf = [0u8; 24]
-    let start = write_u64_ascii_right(value, mut buf)
+    let syms = number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value, mut buf)
     format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], false, syms, true, mut out)
 }
 
 /// Zero-allocation buffer writer for a signed 64-bit integer when `out` has capacity.
 pub fn format_i64_into(locale: Locale, value: i64, mut out: std.bytes.Bytes) {
-    let syms = number_symbols(locale)
-    let buf = [0u8; 24]
-    let mag = value.unsigned_abs()
-    let start = write_u64_ascii_right(mag, mut buf)
+    let syms = number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value.unsigned_abs(), mut buf)
     format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], value < 0i64, syms, true, mut out)
+}
+
+/// Buffer writer for an unsigned 64-bit integer using the active `service DataProvider`.
+pub fn format_u64_with_provider_into(locale: Locale, value: u64, mut out: std.bytes.Bytes) needs { DataProvider } {
+    let syms = DataProvider.number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value, mut buf)
+    format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], false, syms, true, mut out)
+}
+
+/// Formats an unsigned 64-bit integer using the active `service DataProvider`.
+pub fn format_u64_with_provider(locale: Locale, value: u64) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(48u64); format_u64_with_provider_into(locale, value, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Buffer writer for a signed 64-bit integer using the active `service DataProvider`.
+pub fn format_i64_with_provider_into(locale: Locale, value: i64, mut out: std.bytes.Bytes) needs { DataProvider } {
+    let syms = DataProvider.number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value.unsigned_abs(), mut buf)
+    format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], value < 0i64, syms, true, mut out)
+}
+
+/// Formats a signed 64-bit integer using the active `service DataProvider`.
+pub fn format_i64_with_provider(locale: Locale, value: i64) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(48u64); format_i64_with_provider_into(locale, value, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 /// Formats an integer scaled fixed-point value `scaled_value * 10^(-scale)` with
@@ -63,27 +80,30 @@ pub fn format_i64_into(locale: Locale, value: i64, mut out: std.bytes.Bytes) {
 pub fn format_fixed(locale: Locale, scaled_value: i64, scale: u8) -> str {
     let clamped_scale = std.num.min<u8>(scale, 18u8)
     let mag = scaled_value.unsigned_abs()
-    let neg = scaled_value < 0i64 && mag > 0u64
-    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, clamped_scale)).ok() ?? decimal.Decimal.ZERO
+    let d = (try decimal.Decimal.from_parts(mag, 0u32, scaled_value < 0i64 && mag > 0u64, clamped_scale)).ok() ?? decimal.Decimal.ZERO
     format_decimal(locale, d, NumberOptions.fixed(clamped_scale))
 }
 
 /// Formats an exact `decimal.Decimal` using locale symbols and `options` with zero float drift.
 pub fn format_decimal(locale: Locale, value: decimal.Decimal, options: NumberOptions) -> str {
-    let out = std.bytes.Bytes.with_capacity(64u64)
-    format_decimal_into(locale, value, options, mut out)
+    let out = std.bytes.Bytes.with_capacity(64u64); format_decimal_into(locale, value, options, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
 /// Zero-allocation buffer writer for a `decimal.Decimal` when `out` has sufficient capacity.
-pub fn format_decimal_into(
-    locale: Locale,
-    value: decimal.Decimal,
-    options: NumberOptions,
-    mut out: std.bytes.Bytes,
-) {
-    let syms = number_symbols(locale)
-    format_decimal_with_symbols_into(value, options, syms, mut out)
+pub fn format_decimal_into(locale: Locale, value: decimal.Decimal, options: NumberOptions, mut out: std.bytes.Bytes) {
+    format_decimal_with_symbols_into(value, options, number_symbols(locale), mut out)
+}
+
+/// Buffer writer for a `decimal.Decimal` using the active `service DataProvider`.
+pub fn format_decimal_with_provider_into(locale: Locale, value: decimal.Decimal, options: NumberOptions, mut out: std.bytes.Bytes) needs { DataProvider } {
+    format_decimal_with_symbols_into(value, options, DataProvider.number_symbols(locale), mut out)
+}
+
+/// Formats an exact `decimal.Decimal` using the active `service DataProvider`.
+pub fn format_decimal_with_provider(locale: Locale, value: decimal.Decimal, options: NumberOptions) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(64u64); format_decimal_with_provider_into(locale, value, options, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 /// Formats an integer percentage value (e.g. `78` -> `"78%"`, `"78\u{00A0}%"` in `fr`, `"%78"` in `tr`).
@@ -94,31 +114,45 @@ pub fn format_percent_i64(locale: Locale, percent: i64) -> str {
 /// Formats a percentage value already in `0..100` scale (e.g. `78.5` with `1` dp -> `"78.5%"`).
 /// Rounds before sign evaluation so negative values rounding to zero format as `"0%"` (never `"-0%"`).
 pub fn format_percent_decimal(locale: Locale, percent: decimal.Decimal, fraction_digits: u8) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
-    format_percent_decimal_into(locale, percent, fraction_digits, mut out)
+    let out = std.bytes.Bytes.with_capacity(48u64); format_percent_decimal_into(locale, percent, fraction_digits, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
 /// Zero-allocation buffer writer for a percentage value in `0..100` scale.
-pub fn format_percent_decimal_into(
-    locale: Locale,
-    percent: decimal.Decimal,
-    fraction_digits: u8,
-    mut out: std.bytes.Bytes,
-) {
+pub fn format_percent_decimal_into(locale: Locale, percent: decimal.Decimal, fraction_digits: u8, mut out: std.bytes.Bytes) {
     let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
     format_percent_decimal_range_into(locale, percent, dp, dp, mut out)
 }
 
 /// Internal range-precision percentage formatter writing directly into `out` (0 heap allocs).
-priv fn format_percent_decimal_range_into(
-    locale: Locale,
+priv fn format_percent_decimal_range_into(locale: Locale, percent: decimal.Decimal, min_dp_in: u8, max_dp_in: u8, mut out: std.bytes.Bytes) {
+    format_percent_decimal_range_with_symbols_into(percent, min_dp_in, max_dp_in, number_symbols(locale), mut out)
+}
+
+priv fn format_percent_decimal_range_with_provider_into(locale: Locale, percent: decimal.Decimal, min_dp_in: u8, max_dp_in: u8, mut out: std.bytes.Bytes) needs { DataProvider } {
+    format_percent_decimal_range_with_symbols_into(percent, min_dp_in, max_dp_in, DataProvider.number_symbols(locale), mut out)
+}
+
+/// Formats an integer percentage value using the active `service DataProvider`.
+pub fn format_percent_i64_with_provider(locale: Locale, percent: i64) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    format_percent_decimal_range_with_provider_into(locale, decimal.Decimal.from_i64(percent), 0u8, 0u8, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Buffer writer for a percentage value (`0..100` scale) using the active `service DataProvider`.
+pub fn format_percent_decimal_with_provider_into(locale: Locale, percent: decimal.Decimal, fraction_digits: u8, mut out: std.bytes.Bytes) needs { DataProvider } {
+    let dp = std.num.min<u8>(fraction_digits, decimal.Decimal.MAX_SCALE)
+    format_percent_decimal_range_with_provider_into(locale, percent, dp, dp, mut out)
+}
+
+priv fn format_percent_decimal_range_with_symbols_into(
     percent: decimal.Decimal,
     min_dp_in: u8,
     max_dp_in: u8,
+    syms: NumberSymbols,
     mut out: std.bytes.Bytes,
 ) {
-    let syms = number_symbols(locale)
     let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
     let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
     let rounded = if percent.scale() > max_dp {
@@ -153,18 +187,6 @@ priv fn format_percent_decimal_range_into(
             out.push_str(syms.percent_sign)
         }
     }
-}
-
-/// Internal range-precision percentage formatter supporting distinct `min_dp..=max_dp`.
-priv fn format_percent_decimal_range(
-    locale: Locale,
-    percent: decimal.Decimal,
-    min_dp_in: u8,
-    max_dp_in: u8,
-) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
-    format_percent_decimal_range_into(locale, percent, min_dp_in, max_dp_in, mut out)
-    (try out.into_str()).ok() ?? ""
 }
 
 /// Formats a fractional ratio as a percentage (`0.78` -> `"78%"`, `0.785` with `1` dp -> `"78.5%"`).
@@ -279,6 +301,29 @@ pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
     let out = std.bytes.Bytes.with_capacity(48u64)
     format_compact_decimal_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
+}
+
+/// Formats a signed 64-bit integer in CLDR compact notation via the active `service DataProvider`.
+pub fn format_compact_with_provider(locale: Locale, value: i64) -> str needs { DataProvider } {
+    DataProvider.format_compact(locale, value)
+}
+
+priv fn format_compact_decimal_with_provider_into(
+    locale: Locale,
+    value: decimal.Decimal,
+    mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    if value.scale() == 0u8 {
+        if (try value.to_i64_trunc()).ok() is .Some(iv) {
+            out.push_str(DataProvider.format_compact(locale, iv))
+            return
+        }
+    }
+    let syms = DataProvider.number_symbols(locale)
+    let c = resolve_compact_decimal(locale, value)
+    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: c.max_dp, use_grouping: true, rounding: .HalfEven }
+    format_decimal_with_symbols_into(c.scaled, opts, syms, mut out)
+    out.push_str(c.suffix)
 }
 
 priv fn push_localized_digit_into(ascii_digit: u8, ns: NumberingSystem, mut out: std.bytes.Bytes) {

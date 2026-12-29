@@ -118,6 +118,11 @@ priv const BIDI_LTR_BMP_PAGES: [u8; 282] = [
 /// Zero heap allocations.
 pub fn TextDirection.detect(text: str) -> Option<TextDirection> {
     let raw: [u8] = text
+    detect_direction_bytes(raw)
+}
+
+/// Zero-copy, zero-allocation UAX #9 P2/P3 directional scan over a UTF-8 byte slice.
+priv fn detect_direction_bytes(raw: [u8]) -> Option<TextDirection> {
     let n = raw.len()
     let i = 0u64
     let isolate_depth = 0u64

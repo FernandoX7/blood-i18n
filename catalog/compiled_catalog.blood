@@ -396,3 +396,79 @@ pub fn CompiledCatalog.format_or_key(
 ) -> str {
     (try c.format(locale, key, args)).ok() ?? key.clone()
 }
+
+/// Buffer writer looking up and formatting `key` using `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledCatalog.format_into_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) -> () needs { DataProvider, Mf2Functions } fails { Error } {
+    let .Some(mid) = lookup_msg_id(c, locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    c.messages[mid.to_u64()].format_into_with_providers(locale, args, mut out)
+}
+
+/// Looks up and formats `key` into plain text using `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledCatalog.format_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> str needs { DataProvider, Mf2Functions } fails { Error } {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    c.format_into_with_providers(locale, key, args, mut out)?
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Buffer writer formatting `key` into XSS-safe HTML using `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledCatalog.format_html_into_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) -> () needs { DataProvider, Mf2Functions } fails { Error } {
+    let .Some(mid) = lookup_msg_id(c, locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    c.messages[mid.to_u64()].format_html_into_with_providers(locale, args, mut out)
+}
+
+/// Looks up and formats `key` into sealed XSS-safe `html.Html` using `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledCatalog.format_html_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> html.Html needs { DataProvider, Mf2Functions } fails { Error } {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    c.format_html_into_with_providers(locale, key, args, mut out)?
+    let text = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move text)
+}
+
+/// Looks up and formats `key` into `MessagePart` segments using `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledCatalog.format_parts_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> Vec<MessagePart> needs { DataProvider, Mf2Functions } fails { Error } {
+    let .Some(mid) = lookup_msg_id(c, locale, key) else {
+        fail Error.MissingKey { locale: locale.to_bcp47(), key: key.clone() }
+    }
+    c.messages[mid.to_u64()].format_parts_with_providers(locale, args)
+}
+
+/// Fail-soft formatter using `service DataProvider` and `service Mf2Functions`: returns `key` if missing.
+pub fn CompiledCatalog.format_or_key_with_providers(
+    c: CompiledCatalog,
+    locale: Locale,
+    key: str,
+    args: [ArgEntry],
+) -> str needs { DataProvider, Mf2Functions } {
+    (try c.format_with_providers(locale, key, args)).ok() ?? key.clone()
+}

@@ -11,7 +11,7 @@ pub fn CompiledMessage.format_into(
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) {
-    provide { Mf2Functions.Empty } {
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
         eval_compiled_root_into(msg, locale, args, false, mut out)
     }
 }
@@ -35,7 +35,9 @@ pub fn CompiledMessage.format_into_with_service(
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) needs { Mf2Functions } {
-    eval_compiled_root_into(msg, locale, args, false, mut out)
+    provide { DataProvider.Baked } {
+        eval_compiled_root_into(msg, locale, args, false, mut out)
+    }
 }
 
 /// Evaluates `msg` for `locale` and `args` with custom `:ns:func` dispatch via `service Mf2Functions`.
@@ -69,7 +71,7 @@ pub fn CompiledMessage.format_html_into(
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) {
-    provide { Mf2Functions.Empty } {
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
         eval_compiled_root_into(msg, locale, args, true, mut out)
     }
 }
@@ -93,7 +95,9 @@ pub fn CompiledMessage.format_html_into_with_service(
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) needs { Mf2Functions } {
-    eval_compiled_root_into(msg, locale, args, true, mut out)
+    provide { DataProvider.Baked } {
+        eval_compiled_root_into(msg, locale, args, true, mut out)
+    }
 }
 
 /// Evaluates `msg` into sealed XSS-safe `html.Html` dispatching custom `:ns:func` via `service Mf2Functions`.
@@ -114,20 +118,12 @@ pub fn CompiledMessage.format_parts(
     locale: Locale,
     args: [ArgEntry],
 ) -> Vec<MessagePart> {
-    let parts: Vec<MessagePart> = []
-    if !msg.is_mf2 {
-        let text = msg.format(locale, args)
-        push_text_part(mut parts, text)
-        return parts
+    provide { DataProvider.Baked, Mf2Functions.Empty } {
+        msg.format_parts_with_providers(locale, args)
     }
-    provide { Mf2Functions.Empty } {
-        let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
-        eval_ops_parts(msg, locale, op_start, op_len, args, mut parts)
-    }
-    parts
 }
 
-priv fn select_compiled_root_ops(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> (u32, u32) needs { Mf2Functions } {
+priv fn select_compiled_root_ops(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> (u32, u32) needs { DataProvider, Mf2Functions } {
     if msg.selectors.is_empty() {
         return (msg.root_op_start, msg.root_op_len)
     }
@@ -142,7 +138,7 @@ priv fn eval_compiled_root_into(
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
     eval_ops_into(msg, locale, op_start, op_len, args, .None, escape_html, mut out)
 }
@@ -156,7 +152,7 @@ priv fn eval_ops_into(
     pound_arg: Option<u16>,
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     let i = op_start.to_u64()
     let end = i + op_len.to_u64()
     while i < end {
@@ -207,7 +203,7 @@ priv fn eval_ops_parts(
     op_len: u32,
     args: [ArgEntry],
     mut parts: Vec<MessagePart>,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     let i = op_start.to_u64()
     let end = i + op_len.to_u64()
     let tmp = std.bytes.Bytes.with_capacity(32u64)
@@ -320,7 +316,7 @@ priv fn eval_compiled_expr_wrapped_into(
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     let spec = resolve_dynamic_spec(msg, locale, expr.spec, args)
     let eff_dir = spec.bidi_dir
     if eff_dir == 255u8 {
@@ -340,12 +336,10 @@ priv fn eval_compiled_expr_wrapped_into(
         need_wrap = true
         wrap_mode = eff_dir
     } else if out.len() > start {
-        if (try out.to_str_range(start, out.len())).ok() is .Some(rendered) {
-            if TextDirection.detect(rendered) is .Some(det) {
-                if det != locale.direction() {
-                    need_wrap = true
-                    wrap_mode = 0u8
-                }
+        if detect_direction_bytes(out.view_range(start, out.len())) is .Some(det) {
+            if det != locale.direction() {
+                need_wrap = true
+                wrap_mode = 0u8
             }
         }
     }
@@ -370,7 +364,7 @@ priv fn emit_arg_default_into(
     fallback: str,
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) {
+) needs { DataProvider } {
     let .Some(ai) = find_arg_idx(msg, arg_idx, args) else {
         emit_text(fallback, escape_html, mut out)
         return
@@ -378,12 +372,12 @@ priv fn emit_arg_default_into(
     let start = out.len()
     match args[ai].value {
         .Text(s) => { emit_text(s, escape_html, mut out); return }
-        .Int(v) => format_i64_into(locale, v, mut out)
-        .UInt(v) => format_u64_into(locale, v, mut out)
-        .Decimal(d) => format_decimal_into(locale, d, NumberOptions.default(), mut out)
-        .Date(d) => format_date_into(locale, d, .Medium, mut out)
-        .Time(t) => format_time_into(locale, t, .Short, .Auto, mut out)
-        .DateTime(dt) => format_datetime_into(locale, dt, .Medium, .Short, mut out)
+        .Int(v) => format_i64_with_provider_into(locale, v, mut out)
+        .UInt(v) => format_u64_with_provider_into(locale, v, mut out)
+        .Decimal(d) => format_decimal_with_provider_into(locale, d, NumberOptions.default(), mut out)
+        .Date(d) => format_date_with_provider_into(locale, d, .Medium, mut out)
+        .Time(t) => format_time_with_provider_into(locale, t, .Short, .Auto, mut out)
+        .DateTime(dt) => format_datetime_with_provider_into(locale, dt, .Medium, .Short, mut out)
         .List(items) => {
             if escape_html {
                 let s = format_list(locale, items.view_of(), .Conjunction)
@@ -394,7 +388,7 @@ priv fn emit_arg_default_into(
             return
         }
         .Unit { value, unit } => {
-            format_decimal_into(locale, value, NumberOptions.default(), mut out)
+            format_decimal_with_provider_into(locale, value, NumberOptions.default(), mut out)
             out.push_str(NBSP)
             out.push_str(localized_unit_label(locale, unit))
         }
@@ -409,7 +403,7 @@ priv fn resolve_dynamic_spec(
     locale: Locale,
     base_spec: CompiledFormatSpec,
     args: [ArgEntry],
-) -> CompiledFormatSpec needs { Mf2Functions } {
+) -> CompiledFormatSpec needs { DataProvider, Mf2Functions } {
     if base_spec.dyn_opt_len == 0u16 { return base_spec }
     let spec = base_spec
     let start = base_spec.dyn_opt_start.to_u64()
@@ -432,7 +426,7 @@ priv fn eval_compiled_expr_into(
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     if spec.kind == .None {
         match expr.operand {
             .Empty => ()
