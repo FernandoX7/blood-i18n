@@ -37,9 +37,9 @@
       "sha256": "0767eec16579c082c9234e90fed4a9b2c92fe1a48eca9cb7c14c476590edfc07"
     },
     "data/cldr_locale.blood": {
-      "bytes": 40697,
-      "lines": 231,
-      "sha256": "5f5c7dd7e8341bc2336f41bcfcd2ecc1d6d26140f57b52f158b595c20c4c03f1"
+      "bytes": 34127,
+      "lines": 232,
+      "sha256": "32f6df894f7e7dc1694d355a4850472dd6dc7588b46a400942df62d040b8bac2"
     },
     "data/cldr_numbers.blood": {
       "bytes": 28983,
@@ -52,9 +52,9 @@
       "sha256": "a3b659acfd94b668c7a917396ec4792b2a7b864457d8bf8d5398b0ca2cdd7aff"
     },
     "data/cldr_ranges_skeletons.blood": {
-      "bytes": 45783,
+      "bytes": 45631,
       "lines": 138,
-      "sha256": "0107cff1fd67615b74d502de65a07b1d32a402d7e233d1f1fe299ebe3c66b6be"
+      "sha256": "a840a510e0b133244aa6fca1867ee742d57dba00ba8913fa9349914be9054b00"
     },
     "data/cldr_units.blood": {
       "bytes": 146669,

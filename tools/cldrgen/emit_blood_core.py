@@ -91,8 +91,8 @@ def render_cldr_locale_blood(ir: dict) -> str:
     terr_rows.sort()
     terr_buf = b"".join(pack_u32_le(a) + pack_u32_le(b) for a, b in terr_rows)
 
-    # 10 bytes/entry: old_lang3 (3B), new_lang3 (3B), qual_u32 (4B).
-    # 2-letter aliases are dispatched by the O(1) match fast path, so only 3-letter aliases need the binary-search table.
+    # 6 bytes/entry for plain 3-letter aliases (`old_lang3` + `new_lang3`), plus O(1) match for
+    # 2-letter aliases and the ~6 qualified 3-letter aliases (saves ~1.7 KB of zero qualifiers).
     lang_alias_rows: list[tuple[int, bytes, int]] = []
     for old_l, info in sorted(ir["aliases"]["language"].items()):
         if "-" in old_l or "_" in old_l or not (2 <= len(old_l) <= 3) or not old_l.isalpha():
@@ -104,11 +104,11 @@ def render_cldr_locale_blood(ir: dict) -> str:
         qual = pack_qual_u32(rep_parts[1]) if len(rep_parts) >= 2 and len(rep_parts[1]) in (2, 3, 4) else 0
         lang_alias_rows.append((pack_lang3_u32(old_l), pack_lang3_bytes(new_l), qual))
     lang_alias_rows.sort(key=lambda x: x[0])
-    lang2_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) == 0]
-    lang3_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) != 0]
+    lang_fast_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) == 0 or q != 0]
+    lang3_plain_rows = [(o, nb) for o, nb, q in lang_alias_rows if (o & 0xFF) != 0 and q == 0]
     lang_alias_buf = b"".join(
-        bytes([(o >> 16) & 0xFF, (o >> 8) & 0xFF, o & 0xFF]) + nb + pack_u32_le(q)
-        for o, nb, q in lang3_alias_rows
+        bytes([(o >> 16) & 0xFF, (o >> 8) & 0xFF, o & 0xFF]) + nb
+        for o, nb in lang3_plain_rows
     )
 
     gf_rows = [
@@ -235,33 +235,28 @@ def render_cldr_locale_blood(ir: dict) -> str:
         "",
         "priv fn cldr_language_alias(lang: Language) -> (Language, Option<Script>, Option<Region>) {",
         "    let .Some(key) = lang_to_key24(lang) else { return (lang, .None, .None) }",
-        "    if (key & 0xFFu32) == 0u32 {",
-        "        return match key {",
+        "    match key {",
         *[
             (
-                f"            0x{o:06X}u32 => (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .None, .None)"
+                f"        0x{o:06X}u32 => return (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .None, .None)"
                 if q == 0 else (
-                    f"            0x{o:06X}u32 => (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .Some(Script {{ raw: 0x{q:08X}u32 }}), .None)"
+                    f"        0x{o:06X}u32 => return (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .Some(Script {{ raw: 0x{q:08X}u32 }}), .None)"
                     if (q & 0xFF) != 0 else
-                    f"            0x{o:06X}u32 => (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .None, .Some(Region {{ raw: 0x{q:08X}u32 }}))"
+                    f"        0x{o:06X}u32 => return (key24_to_lang(0x{(nb[0] << 16) | (nb[1] << 8) | nb[2]:06X}u32), .None, .Some(Region {{ raw: 0x{q:08X}u32 }}))"
                 )
             )
-            for o, nb, q in lang2_alias_rows
+            for o, nb, q in lang_fast_alias_rows
         ],
-        "            _ => (lang, .None, .None)",
-        "        }",
+        "        _ => ()",
         "    }",
-        f"    let lo = 0u64; let hi = {len(lang3_alias_rows)}u64",
+        "    if (key & 0xFFu32) == 0u32 { return (lang, .None, .None) }",
+        f"    let lo = 0u64; let hi = {len(lang3_plain_rows)}u64",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 10u64",
+        "        let off = mid * 6u64",
         "        let cur = read_u24_be(CLDR_LANG_ALIASES, off)",
         "        if cur == key {",
-        "            let nl = key24_to_lang(read_u24_be(CLDR_LANG_ALIASES, off + 3u64))",
-        "            let q = read_u32_le(CLDR_LANG_ALIASES, off + 6u64)",
-        "            if q == 0u32 { return (nl, .None, .None) }",
-        "            if (q & 0xFFu32) != 0u32 { return (nl, .Some(Script { raw: q }), .None) }",
-        "            return (nl, .None, .Some(Region { raw: q }))",
+        "            return (key24_to_lang(read_u24_be(CLDR_LANG_ALIASES, off + 3u64)), .None, .None)",
         "        }",
         "        if cur < key { lo = mid + 1u64 } else { hi = mid }",
         "    }",

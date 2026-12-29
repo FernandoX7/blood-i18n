@@ -86,15 +86,30 @@ priv fn trim_leading_unit_ws(raw: [u8]) -> [u8] {
     raw[i..n]
 }
 
+priv fn trim_trailing_unit_ws(raw: [u8]) -> [u8] {
+    let end = raw.len()
+    while end > 0u64 {
+        if raw[end - 1u64] == 32u8 { end = end - 1u64; continue }
+        if end >= 2u64 && raw[end - 2u64] == 0xC2u8 && raw[end - 1u64] == 0xA0u8 { end = end - 2u64; continue }
+        if end >= 3u64 && raw[end - 3u64] == 0xE2u8 && raw[end - 2u64] == 0x80u8 && raw[end - 1u64] == 0xAFu8 { end = end - 3u64; continue }
+        break
+    }
+    raw[0u64..end]
+}
+
+priv fn trim_unit_ws(raw: [u8]) -> [u8] {
+    trim_trailing_unit_ws(trim_leading_unit_ws(raw))
+}
+
 priv fn extract_unit_stem_bytes(pfx: u8, body: [u8]) -> [u8] {
-    if pfx != 0u8 { return trim_leading_unit_ws(body) }
+    if pfx != 0u8 { return trim_unit_ws(body) }
     let pos = find_placeholder_bytes(body, 48u8)
     if pos + 3u64 <= body.len() {
-        let tail = trim_leading_unit_ws(body[(pos + 3u64)..body.len()])
+        let tail = trim_unit_ws(body[(pos + 3u64)..body.len()])
         if !tail.is_empty() { return tail }
-        return trim_leading_unit_ws(body[0u64..pos])
+        return trim_unit_ws(body[0u64..pos])
     }
-    trim_leading_unit_ws(body)
+    trim_unit_ws(body)
 }
 
 priv fn push_unit_val_into(
@@ -122,9 +137,10 @@ priv fn push_unit_val_into(
         out.push_bytes(body[0u64..pos])
         format_decimal_with_symbols_into(value, num_opts, syms, mut out)
         out.push_bytes(body[(pos + 3u64)..body.len()])
+    } else if !body.is_empty() {
+        out.push_bytes(body)
     } else {
         format_decimal_with_symbols_into(value, num_opts, syms, mut out)
-        if !body.is_empty() { out.push_byte(32u8); out.push_bytes(body) }
     }
 }
 

@@ -41,6 +41,10 @@ priv fn validate_mf2_expr_options(expr: Mf2Expr, at: u64) -> () fails { Error } 
             if opt.value != "conjunction" && opt.value != "disjunction" && opt.value != "unit" {
                 fail Error.InvalidTemplate { at, detail: "invalid list type option" }
             }
+        } else if f == "unit" && (n == "width" || n == "unitDisplay" || n == "style") {
+            if opt.value != "short" && opt.value != "narrow" && opt.value != "long" {
+                fail Error.InvalidTemplate { at, detail: "invalid unit width option" }
+            }
         } else if f == "offset" && (n == "add" || n == "subtract") {
             let parsed_u: Option<u64> = try std.text.parse_u64(opt.value)
             if parsed_u.is_none() { fail Error.InvalidTemplate { at, detail: "invalid offset delta option" } }

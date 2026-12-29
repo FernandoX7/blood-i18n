@@ -289,7 +289,7 @@ pub fn format_datetime_to_parts(
 
 priv fn ldml_part_kind(ch: u8) -> DatePartKind {
     match ch {
-        121u8 => .Year
+        121u8 | 89u8 => .Year
         77u8 | 76u8 => .Month
         100u8 => .Day
         69u8 | 99u8 => .Weekday
@@ -308,7 +308,7 @@ priv fn render_ldml_pattern_to_parts_provider(
     dt: std.time.DateTime,
     pat: str,
 ) -> Vec<DatePart> needs { DataProvider } {
-    let hc = effective_hour_cycle(locale)
+    let explicit_hc = locale.extensions.hour_cycle
     let raw: [u8] = pat
     let n = raw.len()
     let parts: Vec<DatePart> = []
@@ -345,7 +345,7 @@ priv fn render_ldml_pattern_to_parts_provider(
             let j = i + 1u64
             while j < n && raw[j] == b { j = j + 1u64 }
             tok.clear()
-            push_ldml_token_provider_into(locale, dt, hc, b, j - i, mut tok)
+            push_ldml_token_provider_into(locale, dt, explicit_hc, b, j - i, mut tok)
             push_date_part(mut parts, ldml_part_kind(b), (try tok.to_str()).ok() ?? "")
             i = j
         } else {

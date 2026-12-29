@@ -82,13 +82,20 @@ priv fn duration_unit_at(idx: u64) -> DurationUnit {
     }
 }
 
-priv fn duration_any_negative(vals: [i64; 10]) -> bool {
-    let i = 0u64
-    while i < 10u64 {
-        if vals[i] < 0i64 { return true }
+priv fn duration_sign_profile(vals: [i64; 10], from: u64, to: u64) -> (bool, bool) {
+    let has_pos = false
+    let has_neg = false
+    let i = from
+    while i < to {
+        if vals[i] > 0i64 { has_pos = true }
+        else if vals[i] < 0i64 { has_neg = true }
         i = i + 1u64
     }
-    false
+    (has_pos, has_neg)
+}
+
+priv fn duration_emit_field_neg(val: i64, uniform_neg: bool, emitted: u64) -> bool {
+    if uniform_neg { emitted == 0u64 } else { val < 0i64 }
 }
 
 priv fn push_duration_list_sep_into(
@@ -136,22 +143,34 @@ priv fn push_localized_u64_digits_into(value: u64, min_digits: u64, ns: Numberin
 
 priv fn format_duration_digital_tail_into(
     vals: [i64; 10],
-    is_neg: bool,
-    emit_sign: bool,
+    emit_neg: bool,
     syms: NumberSymbols,
     tsep: [u8],
     mut out: std.bytes.Bytes,
 ) {
     let ns = syms.numbering_system
-    if is_neg && emit_sign {
+    if emit_neg {
         out.push_str(syms.minus_sign)
     }
     let h = vals[4u64].unsigned_abs()
     let m = vals[5u64].unsigned_abs()
-    let s = vals[6u64].unsigned_abs()
+    let s_raw = vals[6u64].unsigned_abs()
     let ms = vals[7u64].unsigned_abs()
     let us = vals[8u64].unsigned_abs()
     let nanos = vals[9u64].unsigned_abs()
+
+    // Overflow-safe subsecond carry (nanos -> us -> ms -> s; safe even when all fields are std.i64.MIN).
+    let ns_rem = nanos % 1000u64
+    let us_carry = nanos / 1000u64
+    let us_q = (us / 1000u64) + (us_carry / 1000u64)
+    let us_r0 = (us % 1000u64) + (us_carry % 1000u64)
+    let us_rem = us_r0 % 1000u64
+    let ms_carry = us_q + (us_r0 / 1000u64)
+    let ms_q = (ms / 1000u64) + (ms_carry / 1000u64)
+    let ms_r0 = (ms % 1000u64) + (ms_carry % 1000u64)
+    let ms_rem = ms_r0 % 1000u64
+    let s_carry = ms_q + (ms_r0 / 1000u64)
+    let s = s_raw + s_carry
 
     push_localized_u64_digits_into(h, 1u64, ns, mut out)
     out.push_bytes(tsep)
@@ -159,16 +178,13 @@ priv fn format_duration_digital_tail_into(
     out.push_bytes(tsep)
     push_localized_u64_digits_into(s, 2u64, ns, mut out)
 
-    if ms > 0u64 || us > 0u64 || nanos > 0u64 {
+    if ms_rem > 0u64 || us_rem > 0u64 || ns_rem > 0u64 {
         out.push_str(syms.decimal_sep)
-        let ms_clamped = ms % 1000u64
-        let us_clamped = us % 1000u64
-        let ns_clamped = nanos % 1000u64
-        push_localized_u64_digits_into(ms_clamped, 3u64, ns, mut out)
-        if us > 0u64 || nanos > 0u64 {
-            push_localized_u64_digits_into(us_clamped, 3u64, ns, mut out)
-            if nanos > 0u64 {
-                push_localized_u64_digits_into(ns_clamped, 3u64, ns, mut out)
+        push_localized_u64_digits_into(ms_rem, 3u64, ns, mut out)
+        if us_rem > 0u64 || ns_rem > 0u64 {
+            push_localized_u64_digits_into(us_rem, 3u64, ns, mut out)
+            if ns_rem > 0u64 {
+                push_localized_u64_digits_into(ns_rem, 3u64, ns, mut out)
             }
         }
     }
@@ -187,7 +203,8 @@ pub fn format_duration_into(
     mut out: std.bytes.Bytes,
 ) {
     let vals = duration_field_vals(fields)
-    let is_neg = duration_any_negative(vals)
+    let (has_pos, has_neg) = duration_sign_profile(vals, 0u64, 10u64)
+    let uniform_neg = has_neg && !has_pos
     let num_opts = NumberOptions.fixed(0u8)
 
     if style == .Digital {
@@ -203,7 +220,7 @@ pub fn format_duration_into(
         while i < 4u64 {
             if vals[i] != 0i64 {
                 push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-                let d = duration_field_decimal(vals[i], is_neg && emitted == 0u64)
+                let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
                 let opts = MeasureOptions { width: .Short, number: num_opts }
                 format_measure_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
                 emitted = emitted + 1u64
@@ -211,7 +228,9 @@ pub fn format_duration_into(
             i = i + 1u64
         }
         push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-        format_duration_digital_tail_into(vals, is_neg, emitted == 0u64, syms, tsep, mut out)
+        let (tail_pos, tail_neg) = duration_sign_profile(vals, 4u64, 10u64)
+        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { tail_neg && !tail_pos }
+        format_duration_digital_tail_into(vals, tail_emit_neg, syms, tsep, mut out)
         return
     }
 
@@ -234,7 +253,7 @@ pub fn format_duration_into(
     while i < 10u64 {
         if vals[i] != 0i64 {
             push_duration_list_sep_into(locale, style == .Narrow, emitted, nz, mut out)
-            let d = duration_field_decimal(vals[i], is_neg && emitted == 0u64)
+            let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
             format_measure_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
             emitted = emitted + 1u64
         }
@@ -257,7 +276,8 @@ pub fn format_duration_with_provider_into(
     mut out: std.bytes.Bytes,
 ) needs { DataProvider } {
     let vals = duration_field_vals(fields)
-    let is_neg = duration_any_negative(vals)
+    let (has_pos, has_neg) = duration_sign_profile(vals, 0u64, 10u64)
+    let uniform_neg = has_neg && !has_pos
     let num_opts = NumberOptions.fixed(0u8)
 
     if style == .Digital {
@@ -273,7 +293,7 @@ pub fn format_duration_with_provider_into(
         while i < 4u64 {
             if vals[i] != 0i64 {
                 push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-                let d = duration_field_decimal(vals[i], is_neg && emitted == 0u64)
+                let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
                 let opts = MeasureOptions { width: .Short, number: num_opts }
                 format_measure_with_provider_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
                 emitted = emitted + 1u64
@@ -281,7 +301,9 @@ pub fn format_duration_with_provider_into(
             i = i + 1u64
         }
         push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-        format_duration_digital_tail_into(vals, is_neg, emitted == 0u64, syms, tsep, mut out)
+        let (tail_pos, tail_neg) = duration_sign_profile(vals, 4u64, 10u64)
+        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { tail_neg && !tail_pos }
+        format_duration_digital_tail_into(vals, tail_emit_neg, syms, tsep, mut out)
         return
     }
 
@@ -304,7 +326,7 @@ pub fn format_duration_with_provider_into(
     while i < 10u64 {
         if vals[i] != 0i64 {
             push_duration_list_sep_into(locale, style == .Narrow, emitted, nz, mut out)
-            let d = duration_field_decimal(vals[i], is_neg && emitted == 0u64)
+            let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
             format_measure_with_provider_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
             emitted = emitted + 1u64
         }

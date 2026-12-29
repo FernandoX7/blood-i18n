@@ -388,9 +388,8 @@ priv fn emit_arg_default_into(
             return
         }
         .Unit { value, unit } => {
-            format_decimal_with_provider_into(locale, value, NumberOptions.default(), mut out)
-            out.push_str(NBSP)
-            out.push_str(localized_unit_label(locale, unit))
+            emit_compiled_unit_into(locale, .Some(.Unit { value, unit: unit.clone() }), .None, .None, .None, true, fallback, escape_html, mut out)
+            return
         }
     }
     if escape_html && locale_has_apos_group(locale) {

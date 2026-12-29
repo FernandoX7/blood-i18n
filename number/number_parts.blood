@@ -276,12 +276,18 @@ pub fn format_compact_to_parts(locale: Locale, value: decimal.Decimal) -> Vec<Nu
 priv fn push_unit_text_as_parts(text: str, mut parts: Vec<NumberPart>) {
     if text.is_empty() { return }
     let raw: [u8] = text
-    let ws_end = raw.len() - trim_leading_unit_ws(raw).len()
-    if ws_end > 0u64 {
-        push_num_part(mut parts, .Literal, text[0u64..ws_end].clone())
+    let n = raw.len()
+    let lead_end = n - trim_leading_unit_ws(raw).len()
+    if lead_end > 0u64 {
+        push_num_part(mut parts, .Literal, text[0u64..lead_end].clone())
     }
-    if ws_end < raw.len() {
-        push_num_part(mut parts, .Unit, text[ws_end..raw.len()].clone())
+    if lead_end >= n { return }
+    let mid_end = lead_end + trim_trailing_unit_ws(raw[lead_end..n]).len()
+    if mid_end > lead_end {
+        push_num_part(mut parts, .Unit, text[lead_end..mid_end].clone())
+    }
+    if mid_end < n {
+        push_num_part(mut parts, .Literal, text[mid_end..n].clone())
     }
 }
 
@@ -298,12 +304,10 @@ priv fn push_measure_single_parts(
         push_unit_text_as_parts(pat[0u64..pos].clone(), mut parts)
         push_decimal_parts(value, num_opts, syms, mut parts)
         push_unit_text_as_parts(pat[(pos + 3u64)..pb.len()].clone(), mut parts)
+    } else if !pat.is_empty() {
+        push_unit_text_as_parts(pat, mut parts)
     } else {
         push_decimal_parts(value, num_opts, syms, mut parts)
-        if !pat.is_empty() {
-            push_num_part(mut parts, .Literal, " ")
-            push_num_part(mut parts, .Unit, pat)
-        }
     }
 }
 
