@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>नेटिव और WebAssembly के लिए शुद्ध Blood अंतर्राष्ट्रीयकरण और Unicode MessageFormat 2.0</b><br>
-  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · MF2 WG 450/450 · बहुवचन 10.9 ns</i>
+  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · MF2 WG 450/450 · बहुवचन 11.2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.26 · शून्य <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>350,122</code> B / <code>360,000</code> B बजट</sub></td>
+    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>341,523</code> B / <code>360,000</code> B बजट</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 कार्डिनल · 108 ऑर्डिनल · 166 मुद्राएं</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML भाग 9 · स्वतः BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -147,25 +147,25 @@ Apple Silicon पर मापा गया (`blood bench --samples 5`, Blood `0
 
 | बेंचमार्क | कार्यभार | माध्यिका (ns/iter) | p95 (ns/iter) | अधिकतम RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `10.85` | `11.30` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `11.26` | `11.69` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` बहुवचन + श्रेणी + मुद्रा + माह | `20.35` | `20.53` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 आवंटन) | `27.17` | `28.98` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `31.82` | `33.09` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `36.98` | `37.39` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `38.01` | `39.19` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | पूर्वी अरबी (`ar-SA`) अंक मानकीकरण + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `66.38` | `72.60` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `71.59` | `72.98` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | पूर्व-संकलित MF2 `:datetime` + स्वतः `<bdi>` `html_into` | `141.1` | `142.7` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `285.0` | `298.3` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `309.7` | `315.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `424.6` | `429.2` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` बहुवचन + श्रेणी + मुद्रा + माह | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 आवंटन) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | पूर्वी अरबी (`ar-SA`) अंक मानकीकरण + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | पूर्व-संकलित MF2 `:datetime` + स्वतः `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -179,7 +179,7 @@ Apple Silicon पर मापा गया (`blood bench --samples 5`, Blood `0
 <a id="compatibility"></a>
 ## संगतता और सत्यापन
 
-- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`350,122` B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
+- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`341,523` B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
 - **मानक अनुरूपता:** आधिकारिक Unicode MF2 WG सुइट (`LDML48.2`, **450/450** गैर-NFC परीक्षण उत्तीर्ण; 11 NFC मामले प्रलेखित) और Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन श्रेणियां, **166/166** ISO 4217 मुद्राएं, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`) के विरुद्ध ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
 - **सुरक्षा और DoS सीमाएं:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) का उपयोग करके इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, `MAX_DATA_BLOB_BYTES`, और `std.SecureMap` `capacity_bytes` पर सख्त सीमाएं लागू करता है; [SECURITY.md](../../SECURITY.md) देखें।
 - **सत्यापन सुइट:**

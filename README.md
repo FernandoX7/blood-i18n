@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Pure-Blood internationalization &amp; Unicode MessageFormat 2.0 for native and WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Exact 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · 10.9 ns Plurals</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Exact 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · 11.2 ns Plurals</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Pure Blood 0.0.26 · Zero <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM Imports</b><br><sub><code>350,122</code> B / <code>360,000</code> B budget</sub></td>
+    <td align="center" width="25%"><b>0 WASM Imports</b><br><sub><code>341,523</code> B / <code>360,000</code> B budget</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 cardinal · 108 ordinal · 166 currencies</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Part 9 · Auto BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -147,25 +147,25 @@ Measured on Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Benchmark | Workload | Median (ns/iter) | p95 (ns/iter) | Peak RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | Polish + Russian + French cardinal plurals (0 allocs) | `10.85` | `11.30` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6-form Arabic + Slovenian + Lithuanian plurals (0 allocs) | `11.26` | `11.69` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + range + currency + month | `20.35` | `20.53` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocs) | `27.17` | `28.98` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Indian `3,2` grouping (0 allocs) | `31.82` | `33.09` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocs) | `36.98` | `37.39` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` on `"1.234.567,89"` in `de-DE` (0 allocs) | `38.01` | `39.19` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | Eastern Arabic (`ar-SA`) digit normalization + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Pre-compiled ICU1 plural + XSS-safe HTML `*_into` (0 allocs) | `66.38` | `72.60` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47 locale tags canonicalized (`Copy` subtags) | `71.59` | `72.98` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Pre-compiled MF2 `:datetime` + automatic `<bdi>` `html_into` | `141.1` | `142.7` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | Pre-compiled MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` fallback (`es-MX` to `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 5-entry `Accept-Language` across 15 locales | `285.0` | `298.3` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | Interpreted ICU1 plural + XSS-safe `html.Html` | `309.7` | `315.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | Nested JSON catalog parse &amp; `SecureMap` flatten | `424.6` | `429.2` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | Interpreted MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6-form Arabic + Slovenian + Lithuanian plurals (0 allocs) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | Polish + Russian + French cardinal plurals (0 allocs) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + range + currency + month | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocs) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Indian `3,2` grouping (0 allocs) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocs) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` on `"1.234.567,89"` in `de-DE` (0 allocs) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Eastern Arabic (`ar-SA`) digit normalization + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Pre-compiled ICU1 plural + XSS-safe HTML `*_into` (0 allocs) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47 locale tags canonicalized (`Copy` subtags) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Pre-compiled MF2 `:datetime` + automatic `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` fallback (`es-MX` to `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | Pre-compiled MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 5-entry `Accept-Language` across 15 locales | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | Interpreted ICU1 plural + XSS-safe `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | Nested JSON catalog parse &amp; `SecureMap` flatten | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | Interpreted MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -179,7 +179,7 @@ Measured on Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Compatibility &amp; Verification
 
-- **Toolchain &amp; Targets:** Built for Blood `0.0.26`; verified on native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), the Blood VM, and mechanically verified 0-import `wasm32-unknown-unknown` (`350,122` B / `360,000` B budget via `./scripts/verify-wasm.sh`).
+- **Toolchain &amp; Targets:** Built for Blood `0.0.26`; verified on native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), the Blood VM, and mechanically verified 0-import `wasm32-unknown-unknown` (`341,523` B / `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standards Conformance:** Mechanically verified offline against official Unicode MessageFormat 2.0 WG (`LDML48.2`, **450/450** non-NFC tests passing; 11 NFC cases documented) and Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinal, **1,174/1,174** ordinal, **441/441** plural ranges, **166/166** ISO 4217 currencies, **37/37** core number symbols, **452/452** core `likelySubtags`); see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 - **Security &amp; DoS Bounds:** Enforces strict input byte, nesting depth, branch, declaration, catalog key, `MAX_DATA_BLOB_BYTES`, and `std.SecureMap` `capacity_bytes` caps using overflow-safe arithmetic (`a > limit || b > limit - a`); see [SECURITY.md](SECURITY.md).
 - **Verification Suite:**

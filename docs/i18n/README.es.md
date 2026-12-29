@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internacionalización y Unicode MessageFormat 2.0 en Blood puro para código nativo y WebAssembly</b><br>
-  <i>Cero FFI · Cero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal exacto de 96 bits · CLDR v48 · MF2 WG 450/450 · Plurales 10.9 ns</i>
+  <i>Cero FFI · Cero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal exacto de 96 bits · CLDR v48 · MF2 WG 450/450 · Plurales 11.2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.26 puro · Cero <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 importaciones WASM</b><br><sub><code>350,122</code> B / presupuesto <code>360,000</code> B</sub></td>
+    <td align="center" width="25%"><b>0 importaciones WASM</b><br><sub><code>341,523</code> B / presupuesto <code>360,000</code> B</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 cardinales · 108 ordinales · 166 divisas</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Parte 9 · BiDi automático &lt;bdi&gt;</sub></td>
   </tr>
@@ -147,25 +147,25 @@ Medido en Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Benchmark | Carga de trabajo | Mediana (ns/iter) | p95 (ns/iter) | RSS pico |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | Plurales cardinales en polaco, ruso y francés (0 asignaciones) | `10.85` | `11.30` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | Plurales de 6 formas en árabe, esloveno y lituano (0 asignaciones) | `11.26` | `11.69` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + rango + divisa + mes | `20.35` | `20.53` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 asignaciones) | `27.17` | `28.98` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` con agrupación india `3,2` (0 asignaciones) | `31.82` | `33.09` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` `Decimal` ISO 4217 (0 asignaciones) | `36.98` | `37.39` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` sobre `"1.234.567,89"` en `de-DE` (0 asignaciones) | `38.01` | `39.19` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | Normalización de dígitos árabes (`ar-SA`) + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Plural ICU1 precompilado + HTML `*_into` seguro frente a XSS (0 asignaciones) | `66.38` | `72.60` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | Canonicalización de 3 etiquetas BCP 47 (subetiquetas `Copy`) | `71.59` | `72.98` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` sin clonación + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` precompilado + `<bdi>` automático en `html_into` | `141.1` | `142.7` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | MF2 precompilado `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | Respaldo `CompiledCatalog` (`es-MX` a `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` de 5 entradas frente a 15 idiomas | `285.0` | `298.3` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | Plural ICU1 interpretado + `html.Html` seguro frente a XSS | `309.7` | `315.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | Análisis JSON anidado y aplanado en `SecureMap` | `424.6` | `429.2` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | MF2 interpretado `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | Plurales de 6 formas en árabe, esloveno y lituano (0 asignaciones) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | Plurales cardinales en polaco, ruso y francés (0 asignaciones) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + rango + divisa + mes | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 asignaciones) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` con agrupación india `3,2` (0 asignaciones) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` `Decimal` ISO 4217 (0 asignaciones) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` sobre `"1.234.567,89"` en `de-DE` (0 asignaciones) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Normalización de dígitos árabes (`ar-SA`) + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Plural ICU1 precompilado + HTML `*_into` seguro frente a XSS (0 asignaciones) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | Canonicalización de 3 etiquetas BCP 47 (subetiquetas `Copy`) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` sin clonación + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` precompilado + `<bdi>` automático en `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | Respaldo `CompiledCatalog` (`es-MX` a `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | MF2 precompilado `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` de 5 entradas frente a 15 idiomas | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | Plural ICU1 interpretado + `html.Html` seguro frente a XSS | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | Análisis JSON anidado y aplanado en `SecureMap` | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | MF2 interpretado `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -179,7 +179,7 @@ Medido en Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Compatibilidad y verificación
 
-- **Cadena de herramientas y destinos:** Construido para Blood `0.0.26`; verificado de forma nativa en macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), la máquina virtual de Blood y compilado con verificación mecánica de 0 importaciones a `wasm32-unknown-unknown` (`350,122` B / presupuesto de `360,000` B mediante `./scripts/verify-wasm.sh`).
+- **Cadena de herramientas y destinos:** Construido para Blood `0.0.26`; verificado de forma nativa en macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), la máquina virtual de Blood y compilado con verificación mecánica de 0 importaciones a `wasm32-unknown-unknown` (`341,523` B / presupuesto de `360,000` B mediante `./scripts/verify-wasm.sh`).
 - **Conformidad con estándares:** Verificado mecánicamente sin conexión frente a las suites oficiales Unicode MF2 WG (`LDML48.2`, **450/450** pruebas no-NFC aprobadas; 11 casos NFC documentados) y Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinales, **1,174/1,174** ordinales, **441/441** rangos plurales, **166/166** divisas ISO 4217, **37/37** símbolos numéricos base, **452/452** `likelySubtags` base); consulta [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Seguridad y límites frente a DoS:** Aplica topes estrictos de bytes de entrada, profundidad de anidamiento, ramas, declaraciones, claves de catálogo, `MAX_DATA_BLOB_BYTES` y `capacity_bytes` de `std.SecureMap` usando aritmética segura contra desbordamientos (`a > limit || b > limit - a`); consulta [SECURITY.md](../../SECURITY.md).
 - **Suite de verificación:**

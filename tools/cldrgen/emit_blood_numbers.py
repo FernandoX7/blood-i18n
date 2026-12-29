@@ -14,7 +14,6 @@ from cldr_common import (
     PLURAL_CAT_TO_ID,
     escape_blood_str,
     format_blood_bytes_literal,
-    pack_lang_u64,
     pack_region_u32,
     split_locale_key,
     try_split_locale_key,
@@ -147,41 +146,27 @@ def render_cldr_numbers_blood(ir: dict) -> str:
             f"numbering_system: {ns_enum[ns_name]} }}"
         )
 
-    qual_langs: set[int] = set()
-    for (l3, q), _ in sorted_ns:
-        if q != 0:
-            qual_langs.add(l3)
-    for (l3, q, _), _ in dedup_sym_rows:
-        if q != 0:
-            qual_langs.add(l3)
-
-    unqualified_fast_langs = (
-        "fr", "nl", "ja", "zh", "ko", "hi", "he", "fa", "pl", "ru",
-        "uk", "tr", "id", "vi", "sv", "da", "nb", "fi", "cs", "sk",
-        "sl", "ro", "hu", "el", "th", "bn",
-    )
-    grouped_unqual: dict[str, list[int]] = {}
-    for lang in unqualified_fast_langs:
-        assert pack_lang3_u32(lang) not in qual_langs, f"{lang} has unexpected regional/script override"
-        lit = _num_sym_lit(lang)
-        grouped_unqual.setdefault(lit, []).append(pack_lang_u64(lang))
-
     fast_num_lines = [
         "priv fn cldr_fast_num_sym(locale: Locale) -> Option<NumberSymbols> {",
         "    if locale.script.is_some() { return .None }",
+        "    let .Some(k) = lang_to_key24(locale.language) else { return .None }",
         "    let reg = locale.r#region",
-        "    match locale.language.raw {",
-        f"        0x{pack_lang_u64('en'):016X}u64 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('IN'):08X}u32 }}) {{ {_num_sym_lit('en-IN')} }} else {{ {_num_sym_lit('en')} }})",
-        f"        0x{pack_lang_u64('de'):016X}u64 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('CH'):08X}u32 }}) {{ {_num_sym_lit('de-CH')} }} else {{ {_num_sym_lit('de')} }})",
-        f"        0x{pack_lang_u64('it'):016X}u64 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('CH'):08X}u32 }}) {{ {_num_sym_lit('it-CH')} }} else {{ {_num_sym_lit('it')} }})",
-        f"        0x{pack_lang_u64('pt'):016X}u64 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('PT'):08X}u32 }}) {{ {_num_sym_lit('pt-PT')} }} else {{ {_num_sym_lit('pt')} }})",
-        f"        0x{pack_lang_u64('es'):016X}u64 => match reg {{ .None | .Some(Region {{ raw: 0x{pack_region_u32('ES'):08X}u32 }}) => .Some({_num_sym_lit('es')}), .Some(Region {{ raw: 0x{pack_region_u32('MX'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('US'):08X}u32 }}) => .Some({_num_sym_lit('es-MX')}), _ => .None }}",
-        f"        0x{pack_lang_u64('ar'):016X}u64 => match reg {{ .None => .Some({_num_sym_lit('ar')}), .Some(Region {{ raw: 0x{pack_region_u32('SA'):08X}u32 }}) => .Some({_num_sym_lit('ar-SA')}), .Some(Region {{ raw: 0x{pack_region_u32('EG'):08X}u32 }}) => .Some({_num_sym_lit('ar-EG')}), .Some(Region {{ raw: 0x{pack_region_u32('MA'):08X}u32 }}) => .Some({_num_sym_lit('ar-MA')}), _ => .None }}",
+        "    match k {",
+        f"        0x{pack_lang3_u32('en'):06X}u32 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('IN'):08X}u32 }}) {{ {_num_sym_lit('en-IN')} }} else {{ {_num_sym_lit('en')} }})",
+        f"        0x{pack_lang3_u32('de'):06X}u32 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('CH'):08X}u32 }}) {{ {_num_sym_lit('de-CH')} }} else {{ {_num_sym_lit('de')} }})",
+        f"        0x{pack_lang3_u32('es'):06X}u32 => match reg {{ .None | .Some(Region {{ raw: 0x{pack_region_u32('ES'):08X}u32 }}) => .Some({_num_sym_lit('es')}), .Some(Region {{ raw: 0x{pack_region_u32('MX'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('US'):08X}u32 }}) => .Some({_num_sym_lit('es-MX')}), _ => .None }}",
+        f"        0x{pack_lang3_u32('ar'):06X}u32 => match reg {{ .None => .Some({_num_sym_lit('ar')}), .Some(Region {{ raw: 0x{pack_region_u32('SA'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('EG'):08X}u32 }}) => .Some({_num_sym_lit('ar-SA')}), _ => .None }}",
+        f"        0x{pack_lang3_u32('fr'):06X}u32 => .Some({_num_sym_lit('fr')})",
+        f"        0x{pack_lang3_u32('hi'):06X}u32 => .Some({_num_sym_lit('hi')})",
+        f"        0x{pack_lang3_u32('ja'):06X}u32 | 0x{pack_lang3_u32('zh'):06X}u32 | 0x{pack_lang3_u32('ko'):06X}u32 | 0x{pack_lang3_u32('he'):06X}u32 => .Some({_num_sym_lit('ja')})",
+        f"        0x{pack_lang3_u32('nl'):06X}u32 | 0x{pack_lang3_u32('id'):06X}u32 => .Some({_num_sym_lit('nl')})",
+        f"        0x{pack_lang3_u32('ru'):06X}u32 => .Some({_num_sym_lit('ru')})",
+        f"        0x{pack_lang3_u32('pl'):06X}u32 => .Some({_num_sym_lit('pl')})",
+        "        _ => .None",
+        "    }",
+        "}",
+        "",
     ]
-    for lit, raw_langs in sorted(grouped_unqual.items(), key=lambda kv: min(kv[1])):
-        pat = " | ".join(f"0x{r:016X}u64" for r in sorted(raw_langs))
-        fast_num_lines.append(f"        {pat} => .Some({lit})")
-    fast_num_lines.extend(["        _ => .None", "    }", "}", ""])
 
     pool_bytes = pool.raw_bytes()
     lines = [

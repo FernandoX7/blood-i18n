@@ -183,7 +183,7 @@ pub fn era_name(locale: Locale, era: Era, short: bool) -> str {
 /// Returns the localized AM/PM day period label for `locale` (CLDR abbreviated format).
 pub fn day_period_name(locale: Locale, period: DayPeriod) -> str {
     let idx: u8 = match period { .Am => 0u8, .Pm => 1u8 }
-    cldr_qed_symbol(locale, 14u8, 14u8, idx)
+    cldr_dp_symbol(locale, idx)
 }
 
 /// Zero-allocation buffer writer for a civil `std.time.Date` when `out` has capacity.

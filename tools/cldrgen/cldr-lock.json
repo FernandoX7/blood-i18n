@@ -22,14 +22,14 @@
   "cldr_version": "48.2.3",
   "generated_blood": {
     "data/cldr_currencies.blood": {
-      "bytes": 43973,
-      "lines": 489,
-      "sha256": "6fb04bec154f03c887960c2221495ff1f29640f15f0b51fa31784c37a982e100"
+      "bytes": 42175,
+      "lines": 467,
+      "sha256": "79a9cb50ce8f9881579f06a9b872124fcf82936e41e4201a678c26851aba9d8d"
     },
     "data/cldr_dates.blood": {
-      "bytes": 105497,
-      "lines": 80,
-      "sha256": "21f39f3109e3597c918800346cdb773f9e86c1d52e8dc395c21ff50fb85fc2a3"
+      "bytes": 107457,
+      "lines": 88,
+      "sha256": "cb5ec0224dab76c789320a43f0601cf223d67c634ee89992b53ae541d605a542"
     },
     "data/cldr_display.blood": {
       "bytes": 68293,
@@ -42,9 +42,9 @@
       "sha256": "dce94761cfa0eaeec11294d4c287a894e75cbe7dd6c71810b5650e83e0c03141"
     },
     "data/cldr_numbers.blood": {
-      "bytes": 37351,
-      "lines": 124,
-      "sha256": "285ccffbd74dd85c09b64d4818334167fb223beeee7e8b1aaab860e957a17cf6"
+      "bytes": 33431,
+      "lines": 116,
+      "sha256": "bdddc7c999184494542a1d86274195c97e0ed6ed66f7d7db827f278d399d2642"
     },
     "data/cldr_plurals.blood": {
       "bytes": 31370,

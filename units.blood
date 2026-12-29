@@ -68,6 +68,26 @@ priv fn resolve_bytes(bytes: u64, base: ByteBase, fixed_dp: Option<u8>) -> Bytes
     BytesResolved { scaled, exact, tier, min_dp: 0u8, max_dp: chosen_dp }
 }
 
+priv fn format_bytes_with_syms_into(
+    locale: Locale,
+    bytes: u64,
+    base: ByteBase,
+    decimals: Option<u8>,
+    syms: NumberSymbols,
+    mut out: std.bytes.Bytes,
+) {
+    let labels = byte_unit_labels(locale, base)
+    let b = resolve_bytes(bytes, base, decimals)
+    if b.tier == 0u64 {
+        format_u64_with_symbols_into(bytes, syms, mut out)
+    } else {
+        let opts = NumberOptions { min_fraction_digits: b.min_dp, max_fraction_digits: b.max_dp, use_grouping: true, rounding: .HalfEven }
+        format_decimal_with_symbols_into(b.scaled, opts, syms, mut out)
+    }
+    out.push_str(NBSP)
+    out.push_str(labels[b.tier])
+}
+
 /// Zero-allocation buffer writer for byte counts with explicit `ByteBase` and fixed decimals.
 pub fn format_bytes_with_into(
     locale: Locale,
@@ -76,15 +96,7 @@ pub fn format_bytes_with_into(
     decimals: u8,
     mut out: std.bytes.Bytes,
 ) {
-    let labels = byte_unit_labels(locale, base)
-    let b = resolve_bytes(bytes, base, .Some(decimals))
-    if b.tier == 0u64 {
-        format_u64_into(locale, bytes, mut out)
-    } else {
-        format_decimal_into(locale, b.scaled, NumberOptions.fixed(b.max_dp), mut out)
-    }
-    out.push_str(NBSP)
-    out.push_str(labels[b.tier])
+    format_bytes_with_syms_into(locale, bytes, base, .Some(decimals), number_symbols(locale), mut out)
 }
 
 /// Formats a byte count with explicit `ByteBase` (`Decimal` or `Binary`) and fixed decimal places,
@@ -102,16 +114,7 @@ pub fn format_bytes_auto_into(
     base: ByteBase,
     mut out: std.bytes.Bytes,
 ) {
-    let labels = byte_unit_labels(locale, base)
-    let b = resolve_bytes(bytes, base, .None)
-    if b.tier == 0u64 {
-        format_u64_into(locale, bytes, mut out)
-    } else {
-        let opts = NumberOptions { min_fraction_digits: b.min_dp, max_fraction_digits: b.max_dp, use_grouping: true, rounding: .HalfEven }
-        format_decimal_into(locale, b.scaled, opts, mut out)
-    }
-    out.push_str(NBSP)
-    out.push_str(labels[b.tier])
+    format_bytes_with_syms_into(locale, bytes, base, .None, number_symbols(locale), mut out)
 }
 
 /// Formats a byte count using `base` with single-pass adaptive precision (1 dp below 100,
@@ -141,15 +144,7 @@ priv fn format_bytes_with_dp_provider_into(
     decimals: u8,
     mut out: std.bytes.Bytes,
 ) needs { DataProvider } {
-    let labels = byte_unit_labels(locale, base)
-    let b = resolve_bytes(bytes, base, .Some(decimals))
-    if b.tier == 0u64 {
-        format_u64_with_provider_into(locale, bytes, mut out)
-    } else {
-        format_decimal_with_provider_into(locale, b.scaled, NumberOptions.fixed(b.max_dp), mut out)
-    }
-    out.push_str(NBSP)
-    out.push_str(labels[b.tier])
+    format_bytes_with_syms_into(locale, bytes, base, .Some(decimals), DataProvider.number_symbols(locale), mut out)
 }
 
 priv fn format_bytes_auto_provider_into(
@@ -158,16 +153,7 @@ priv fn format_bytes_auto_provider_into(
     base: ByteBase,
     mut out: std.bytes.Bytes,
 ) needs { DataProvider } {
-    let labels = byte_unit_labels(locale, base)
-    let b = resolve_bytes(bytes, base, .None)
-    if b.tier == 0u64 {
-        format_u64_with_provider_into(locale, bytes, mut out)
-    } else {
-        let opts = NumberOptions { min_fraction_digits: b.min_dp, max_fraction_digits: b.max_dp, use_grouping: true, rounding: .HalfEven }
-        format_decimal_with_provider_into(locale, b.scaled, opts, mut out)
-    }
-    out.push_str(NBSP)
-    out.push_str(labels[b.tier])
+    format_bytes_with_syms_into(locale, bytes, base, .None, DataProvider.number_symbols(locale), mut out)
 }
 
 /// Formats megapixels (`"48.7\u{00A0}MP"`, `"48,7\u{00A0}Mpx"` in `fr`, `"48,7\u{00A0}МП"` in `ru`).

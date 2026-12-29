@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internasionalisasi Blood murni &amp; Unicode MessageFormat 2.0 untuk native dan WebAssembly</b><br>
-  <i>Tanpa FFI · Tanpa <code>std.Unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · MF2 WG 450/450 · Plural 10,9 ns</i>
+  <i>Tanpa FFI · Tanpa <code>std.Unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · MF2 WG 450/450 · Plural 11,2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.26 Murni · Tanpa <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>350,122</code> B / anggaran <code>360,000</code> B</sub></td>
+    <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>341,523</code> B / anggaran <code>360,000</code> B</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 kardinal · 108 ordinal · 166 mata uang</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Bagian 9 · Auto BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -147,25 +147,25 @@ Diukur pada Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Tolok Ukur | Beban Kerja | Median (ns/iter) | p95 (ns/iter) | RSS Puncak |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | Jamak kardinal Polandia + Rusia + Prancis (0 alokasi) | `10.85` | `11.30` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | Jamak 6-bentuk Arab + Slovenia + Lituania (0 alokasi) | `11.26` | `11.69` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` jamak + rentang + mata uang + bulan | `20.35` | `20.53` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alokasi) | `27.17` | `28.98` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` pengelompokan India `3,2` (0 alokasi) | `31.82` | `33.09` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 alokasi) | `36.98` | `37.39` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` pada `"1.234.567,89"` di `de-DE` (0 alokasi) | `38.01` | `39.19` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | Normalisasi digit Arab Timur (`ar-SA`) + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Jamak ICU1 prakompilasi + HTML `*_into` aman XSS (0 alokasi) | `66.38` | `72.60` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | Kanonikalisasi 3 tag lokal BCP 47 (subtag `Copy`) | `71.59` | `72.98` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` tanpa kloning + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` prakompilasi + `<bdi>` otomatis `html_into` | `141.1` | `142.7` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | MF2 prakompilasi `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` ke `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` 5-entri di 15 lokal | `285.0` | `298.3` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | Jamak ICU1 terinterpretasi + `html.Html` aman XSS | `309.7` | `315.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | Penguraian JSON bersarang &amp; perataan ke `SecureMap` | `424.6` | `429.2` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | MF2 terinterpretasi `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | Jamak 6-bentuk Arab + Slovenia + Lituania (0 alokasi) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | Jamak kardinal Polandia + Rusia + Prancis (0 alokasi) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` jamak + rentang + mata uang + bulan | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alokasi) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` pengelompokan India `3,2` (0 alokasi) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 alokasi) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` pada `"1.234.567,89"` di `de-DE` (0 alokasi) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Normalisasi digit Arab Timur (`ar-SA`) + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Jamak ICU1 prakompilasi + HTML `*_into` aman XSS (0 alokasi) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | Kanonikalisasi 3 tag lokal BCP 47 (subtag `Copy`) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` tanpa kloning + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` prakompilasi + `<bdi>` otomatis `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` ke `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | MF2 prakompilasi `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` 5-entri di 15 lokal | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | Jamak ICU1 terinterpretasi + `html.Html` aman XSS | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | Penguraian JSON bersarang &amp; perataan ke `SecureMap` | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | MF2 terinterpretasi `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -179,7 +179,7 @@ Diukur pada Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Kompatibilitas &amp; Verifikasi
 
-- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.26`; terverifikasi secara native pada macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan `wasm32-unknown-unknown` dengan 0 impor yang diverifikasi secara mekanis (`350,122` B / anggaran `360,000` B via `./scripts/verify-wasm.sh`).
+- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.26`; terverifikasi secara native pada macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan `wasm32-unknown-unknown` dengan 0 impor yang diverifikasi secara mekanis (`341,523` B / anggaran `360,000` B via `./scripts/verify-wasm.sh`).
 - **Kepatuhan Standar:** Diverifikasi secara mekanis luring pada suite resmi Unicode MF2 WG (`LDML48.2`, **450/450** uji non-NFC lulus; 11 kasus NFC terdokumentasi) dan Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** ordinal, **441/441** rentang jamak, **166/166** mata uang ISO 4217, **37/37** simbol angka inti, **452/452** `likelySubtags` inti); lihat [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Keamanan &amp; Batas DoS:** Menerapkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman luapan (`a > limit || b > limit - a`); lihat [SECURITY.md](../../SECURITY.md).
 - **Rangkaian Verifikasi:**

@@ -408,7 +408,7 @@ def render_cldr_currencies_blood(ir: dict) -> str:
         "    match code {",
         *[
             f"        .{c} => .Some(CurrencyMeta {{ code: .{c}, iso: {escape_blood_str(c)}, minor_units: {int(curs[c]['d'])}u8, symbol: {escape_blood_str(curs[c]['s'])}, narrow_symbol: {escape_blood_str(curs[c]['n'])} }})"
-            for c in ("USD", "EUR", "GBP", "JPY", "CNY", "CHF", "CAD", "AUD", "INR", "BRL", "KRW", "MXN", "SEK", "NOK", "DKK", "PLN", "RUB", "TRY", "SAR", "AED", "ILS", "KWD")
+            for c in ("USD", "EUR", "GBP", "JPY", "CNY", "CHF", "CAD", "AUD", "INR", "BRL")
             if c in curs
         ],
         "        _ => .None",
@@ -426,14 +426,12 @@ def render_cldr_currencies_blood(ir: dict) -> str:
                 {
                     code_to_idx[ir["region_currencies"][r]]: [
                         rr for rr in (
-                            "US", "DE", "FR", "GB", "JP", "CN", "IN", "BR", "ES", "IT", "NL", "PL",
-                            "RU", "KR", "CA", "AU", "CH", "MX", "TR", "SA", "ID", "SE", "NO", "DK", "IL", "PT",
+                            "US", "DE", "FR", "GB", "JP", "CN", "IN", "BR", "ES", "IT", "NL", "PL", "RU", "SA", "MX",
                         )
                         if rr in ir["region_currencies"] and ir["region_currencies"][rr] == ir["region_currencies"][r]
                     ]
                     for r in (
-                        "US", "DE", "FR", "GB", "JP", "CN", "IN", "BR", "ES", "IT", "NL", "PL",
-                        "RU", "KR", "CA", "AU", "CH", "MX", "TR", "SA", "ID", "SE", "NO", "DK", "IL", "PT",
+                        "US", "DE", "FR", "GB", "JP", "CN", "IN", "BR", "ES", "IT", "NL", "PL", "RU", "SA", "MX",
                     )
                     if r in ir["region_currencies"] and ir["region_currencies"][r] in code_to_idx
                 }.items()

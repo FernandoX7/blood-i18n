@@ -59,18 +59,6 @@ priv fn cldr_fast_currency_meta(code: CurrencyCode) -> Option<CurrencyMeta> {
         .AUD => .Some(CurrencyMeta { code: .AUD, iso: "AUD", minor_units: 2u8, symbol: "A$$", narrow_symbol: "$$" })
         .INR => .Some(CurrencyMeta { code: .INR, iso: "INR", minor_units: 2u8, symbol: "₹", narrow_symbol: "₹" })
         .BRL => .Some(CurrencyMeta { code: .BRL, iso: "BRL", minor_units: 2u8, symbol: "R$$", narrow_symbol: "R$$" })
-        .KRW => .Some(CurrencyMeta { code: .KRW, iso: "KRW", minor_units: 0u8, symbol: "₩", narrow_symbol: "₩" })
-        .MXN => .Some(CurrencyMeta { code: .MXN, iso: "MXN", minor_units: 2u8, symbol: "MX$$", narrow_symbol: "$$" })
-        .SEK => .Some(CurrencyMeta { code: .SEK, iso: "SEK", minor_units: 2u8, symbol: "SEK", narrow_symbol: "kr" })
-        .NOK => .Some(CurrencyMeta { code: .NOK, iso: "NOK", minor_units: 2u8, symbol: "NOK", narrow_symbol: "kr" })
-        .DKK => .Some(CurrencyMeta { code: .DKK, iso: "DKK", minor_units: 2u8, symbol: "kr.", narrow_symbol: "kr" })
-        .PLN => .Some(CurrencyMeta { code: .PLN, iso: "PLN", minor_units: 2u8, symbol: "PLN", narrow_symbol: "zł" })
-        .RUB => .Some(CurrencyMeta { code: .RUB, iso: "RUB", minor_units: 2u8, symbol: "RUB", narrow_symbol: "₽" })
-        .TRY => .Some(CurrencyMeta { code: .TRY, iso: "TRY", minor_units: 2u8, symbol: "TRY", narrow_symbol: "₺" })
-        .SAR => .Some(CurrencyMeta { code: .SAR, iso: "SAR", minor_units: 2u8, symbol: "SAR", narrow_symbol: "SR" })
-        .AED => .Some(CurrencyMeta { code: .AED, iso: "AED", minor_units: 2u8, symbol: "AED", narrow_symbol: "DH" })
-        .ILS => .Some(CurrencyMeta { code: .ILS, iso: "ILS", minor_units: 2u8, symbol: "₪", narrow_symbol: "₪" })
-        .KWD => .Some(CurrencyMeta { code: .KWD, iso: "KWD", minor_units: 3u8, symbol: "KWD", narrow_symbol: "KD" })
         _ => .None
     }
 }
@@ -78,26 +66,16 @@ priv fn cldr_fast_currency_meta(code: CurrencyCode) -> Option<CurrencyMeta> {
 priv fn cldr_default_currency_index(reg: Region) -> u8 {
     let key = reg.raw
     match key {
-        0x41550000u32 => return 6u8
         0x42520000u32 => return 18u8
-        0x43410000u32 => return 24u8
-        0x43480000u32 => return 27u8
         0x434E0000u32 => return 31u8
-        0x444B0000u32 => return 39u8
-        0x44450000u32 | 0x45530000u32 | 0x46520000u32 | 0x49540000u32 | 0x4E4C0000u32 | 0x50540000u32 => return 45u8
+        0x44450000u32 | 0x45530000u32 | 0x46520000u32 | 0x49540000u32 | 0x4E4C0000u32 => return 45u8
         0x47420000u32 => return 48u8
-        0x49440000u32 => return 60u8
-        0x494C0000u32 => return 61u8
         0x494E0000u32 => return 62u8
         0x4A500000u32 => return 68u8
-        0x4B520000u32 => return 74u8
         0x4D580000u32 => return 95u8
-        0x4E4F0000u32 => return 102u8
         0x504C0000u32 => return 111u8
         0x52550000u32 => return 116u8
         0x53410000u32 => return 118u8
-        0x53450000u32 => return 122u8
-        0x54520000u32 => return 137u8
         0x55530000u32 => return 143u8
         _ => ()
     }

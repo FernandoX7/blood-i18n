@@ -39,10 +39,14 @@ pub fn format_i64(locale: Locale, value: i64) -> str {
     (try out.into_str()).ok() ?? ""
 }
 
+priv fn format_u64_with_symbols_into(value: u64, syms: NumberSymbols, mut out: std.bytes.Bytes) {
+    let buf = [0u8; 24]; let start = write_u64_ascii_right(value, mut buf)
+    format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], false, syms, true, mut out)
+}
+
 /// Zero-allocation buffer writer for an unsigned 64-bit integer when `out` has capacity.
 pub fn format_u64_into(locale: Locale, value: u64, mut out: std.bytes.Bytes) {
-    let syms = number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value, mut buf)
-    format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], false, syms, true, mut out)
+    format_u64_with_symbols_into(value, number_symbols(locale), mut out)
 }
 
 /// Zero-allocation buffer writer for a signed 64-bit integer when `out` has capacity.
@@ -53,8 +57,7 @@ pub fn format_i64_into(locale: Locale, value: i64, mut out: std.bytes.Bytes) {
 
 /// Buffer writer for an unsigned 64-bit integer using the active `service DataProvider`.
 pub fn format_u64_with_provider_into(locale: Locale, value: u64, mut out: std.bytes.Bytes) needs { DataProvider } {
-    let syms = DataProvider.number_symbols(locale); let buf = [0u8; 24]; let start = write_u64_ascii_right(value, mut buf)
-    format_digits_grouped_into(buf[start..24u64], buf[0u64..0u64], false, syms, true, mut out)
+    format_u64_with_symbols_into(value, DataProvider.number_symbols(locale), mut out)
 }
 
 /// Formats an unsigned 64-bit integer using the active `service DataProvider`.

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>네이티브 및 WebAssembly를 위한 순수 Blood 국제화 및 Unicode MessageFormat 2.0</b><br>
-  <i>FFI 없음 · <code>std.Unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · MF2 WG 450/450 · 복수형 10.9 ns</i>
+  <i>FFI 없음 · <code>std.Unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · MF2 WG 450/450 · 복수형 11.2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.26 · <code>std.Unsafe</code> 없음</sub></td>
-    <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub><code>350,122</code> B / <code>360,000</code> B 예산</sub></td>
+    <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub><code>341,523</code> B / <code>360,000</code> B 예산</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>기수 224 · 서수 108 · 166 통화</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Part 9 · 자동 BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -147,25 +147,25 @@ Apple Silicon에서 측정됨 (`blood bench --samples 5`, Blood `0.0.26`, `-O3`)
 
 | 벤치마크 | 워크로드 | 중앙값 (ns/iter) | p95 (ns/iter) | 최대 RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | 폴란드어 + 러시아어 + 프랑스어 기수 복수형 (할당 0회) | `10.85` | `11.30` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6형태 아랍어 + 슬로베니아어 + 리투아니아어 복수형 (할당 0회) | `11.26` | `11.69` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 복수형 + 범위 + 통화 + 월 | `20.35` | `20.53` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (할당 0회) | `27.17` | `28.98` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` 인도식 `3,2` 그룹화 (할당 0회) | `31.82` | `33.09` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (할당 0회) | `36.98` | `37.39` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE`에서 `"1.234.567,89"` 대상 `parse_decimal` (할당 0회) | `38.01` | `39.19` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | 동아랍 숫자(`ar-SA`) 정규화 + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 사전 컴파일 ICU1 복수형 + XSS 안전 HTML `*_into` (할당 0회) | `66.38` | `72.60` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | 3개 BCP 47 로캘 태그 정규화 (`Copy` 하위 태그) | `71.59` | `72.98` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | 제로-클론 `Translator.from_compiled` + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 사전 컴파일 MF2 `:datetime` + 자동 `<bdi>` `html_into` | `141.1` | `142.7` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 사전 컴파일 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 폴백 (`es-MX` -> `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 15개 로캘 대상 5개 항목 `Accept-Language` 협상 | `285.0` | `298.3` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | 인터프리트 ICU1 복수형 + XSS 안전 `html.Html` | `309.7` | `315.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | 중첩 JSON 파싱 및 `SecureMap` 평탄화 | `424.6` | `429.2` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | 인터프리트 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6형태 아랍어 + 슬로베니아어 + 리투아니아어 복수형 (할당 0회) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | 폴란드어 + 러시아어 + 프랑스어 기수 복수형 (할당 0회) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 복수형 + 범위 + 통화 + 월 | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (할당 0회) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` 인도식 `3,2` 그룹화 (할당 0회) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (할당 0회) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE`에서 `"1.234.567,89"` 대상 `parse_decimal` (할당 0회) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | 동아랍 숫자(`ar-SA`) 정규화 + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | 사전 컴파일 ICU1 복수형 + XSS 안전 HTML `*_into` (할당 0회) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 3개 BCP 47 로캘 태그 정규화 (`Copy` 하위 태그) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | 제로-클론 `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 사전 컴파일 MF2 `:datetime` + 자동 `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 폴백 (`es-MX` -> `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | 사전 컴파일 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 15개 로캘 대상 5개 항목 `Accept-Language` 협상 | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | 인터프리트 ICU1 복수형 + XSS 안전 `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | 중첩 JSON 파싱 및 `SecureMap` 평탄화 | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | 인터프리트 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -179,7 +179,7 @@ Apple Silicon에서 측정됨 (`blood bench --samples 5`, Blood `0.0.26`, `-O3`)
 <a id="compatibility"></a>
 ## 호환성 및 검증
 
-- **툴체인 및 타겟:** Blood `0.0.26`용으로 빌드되었으며, 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계적으로 검증된 0-임포트 `wasm32-unknown-unknown`(`350,122` B / `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증되었습니다.
+- **툴체인 및 타겟:** Blood `0.0.26`용으로 빌드되었으며, 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계적으로 검증된 0-임포트 `wasm32-unknown-unknown`(`341,523` B / `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증되었습니다.
 - **표준 준수:** 공식 Unicode MF2 WG 스위트(`LDML48.2`, 비-NFC **450/450** 통과; NFC 11건 명시) 및 Unicode CLDR v48(`48.2.3` / `release-48-2`: 기수 **6,153/6,153**, 서수 **1,174/1,174**, 범위 **441/441**, ISO 4217 **166/166**, 코어 숫자 기호 **37/37**, 코어 `likelySubtags` **452/452**)에 대해 오프라인 기계 검증을 통과했습니다. [docs/CONFORMANCE.md](../CONFORMANCE.md)를 참고하세요.
 - **보안 및 DoS 경계:** 오버플로 안전 연산(`a > limit || b > limit - a`)으로 입력 바이트, 중첩 깊이, 분기, 선언, 카탈로그 키, `MAX_DATA_BLOB_BYTES`, 및 `std.SecureMap` `capacity_bytes`에 엄격한 상한을 적용합니다. 자세한 내용은 [SECURITY.md](../../SECURITY.md)를 참고하세요.
 - **검증 스위트:**
