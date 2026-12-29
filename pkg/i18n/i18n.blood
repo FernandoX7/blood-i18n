@@ -8,7 +8,7 @@
 namespace i18n
 
 /// Semantic version string of the `i18n` library.
-pub const VERSION: str = "0.6.0"
+pub const VERSION: str = "1.0.0"
 
 /// Pinned Unicode CLDR release compiled into the built-in data tables.
 pub const CLDR_VERSION: str = "48.2.3"

@@ -48,12 +48,16 @@ pub fn CollatorOptions.default() -> CollatorOptions {
 }
 
 /// Returns search-optimized `CollatorOptions` (`usage: .Search`, `strength: .Primary`).
-pub fn CollatorOptions.search() -> CollatorOptions {
+pub fn CollatorOptions.search() -> CollatorOptions
+    ensures { r => r.usage == .Search && r.strength == .Primary }
+{
     CollatorOptions { strength: .Primary, usage: .Search }
 }
 
 /// Returns numeric natural-sort `CollatorOptions` (`numeric: true`, `strength: .Tertiary`).
-pub fn CollatorOptions.numeric() -> CollatorOptions {
+pub fn CollatorOptions.numeric() -> CollatorOptions
+    ensures { r => r.numeric }
+{
     CollatorOptions { numeric: true }
 }
 
@@ -101,6 +105,12 @@ priv fn collator_from_parts(locale: Locale, options: CollatorOptions, tailoring:
 
 /// Constructs a `Collator` for `locale` using baked CLDR 48.2 DUCET + language tailorings,
 /// honoring BCP 47 `-u-co-*`, `-u-kf-*`, `-u-kn-*`, and `-u-kb-*` locale extensions.
+///
+/// ```blood
+/// let sv = i18n.Locale.parse("sv-SE")?
+/// let coll = i18n.Collator.new(sv, i18n.CollatorOptions.default())
+/// assert coll.compare("z", "ä") == .Less
+/// ```
 pub fn Collator.new(locale: Locale, options: CollatorOptions) -> Collator {
     let tailoring = baked_collation_tailoring(locale)
     collator_from_parts(locale, options, tailoring)

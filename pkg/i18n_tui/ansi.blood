@@ -233,6 +233,10 @@ pub fn parts_to_ansi_into(
 }
 
 /// Renders structured `parts` into a terminal-safe ANSI string with optional SGR and OSC 8 markup.
+///
+/// ```blood
+/// let ansi = i18n.tui.parts_to_ansi(parts.view_of(), i18n.tui.AnsiRenderOptions.default())
+/// ```
 pub fn parts_to_ansi(
     parts: [i18n.MessagePart],
     options: AnsiRenderOptions = AnsiRenderOptions {},

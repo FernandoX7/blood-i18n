@@ -254,6 +254,11 @@ pub fn format_measure_i64_into(
 }
 
 /// Formats a signed 64-bit integer measurement with localized CLDR unit patterns and pluralization.
+///
+/// ```blood
+/// let de = i18n.Locale.parse("de-DE")?
+/// assert i18n.format_measure_i64(de, 5i64, .Simple(.Length(.Kilometer)), .Short) == "5 km"
+/// ```
 pub fn format_measure_i64(locale: Locale, value: i64, unit: MeasureUnit, width: UnitWidth) -> str {
     let out = std.bytes.Bytes.with_capacity(48u64)
     format_measure_i64_into(locale, value, unit, width, mut out)

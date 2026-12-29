@@ -60,7 +60,9 @@ pub fn SentenceSegmenter.with_options(
 }
 
 /// Advances the segmenter and returns the next `(start, end)` UTF-8 byte span, or `.None` at end of input.
-pub fn SentenceSegmenter.next(mut segmenter: SentenceSegmenter) -> Option<(u64, u64)> {
+pub fn SentenceSegmenter.next(mut segmenter: SentenceSegmenter) -> Option<(u64, u64)>
+    ensures { r => match r { .Some((s, e)) => s < e, .None => true } }
+{
     let n = segmenter.text.len()
     let start = segmenter.pos
     if start >= n {

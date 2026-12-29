@@ -118,31 +118,46 @@ pub enum PercentPlacement {
 /// Primary and secondary digit grouping widths (`3, 3` Western; `3, 2` Indian).
 @derive(Copy, Eq, Show)
 pub struct GroupingSpec {
+    /// Width of the rightmost (least-significant) digit group (typically `3`).
     pub primary: u8
+    /// Width of each subsequent higher-order digit group (`3` Western, `2` Indian).
     pub secondary: u8
+    /// Minimum integer digits required before inserting group separators (`1` or `2` per CLDR).
     pub min_digits: u8
 }
 
 /// Western 3-digit grouping (`1,234,567`).
-pub fn GroupingSpec.western() -> GroupingSpec {
+pub fn GroupingSpec.western() -> GroupingSpec
+    ensures { r => r.primary == 3u8 && r.secondary == 3u8 && r.min_digits >= 1u8 }
+{
     GroupingSpec { primary: 3u8, secondary: 3u8, min_digits: 1u8 }
 }
 
 /// Indian lakh/crore grouping (`12,34,567`).
-pub fn GroupingSpec.indian() -> GroupingSpec {
+pub fn GroupingSpec.indian() -> GroupingSpec
+    ensures { r => r.primary == 3u8 && r.secondary == 2u8 && r.min_digits >= 1u8 }
+{
     GroupingSpec { primary: 3u8, secondary: 2u8, min_digits: 1u8 }
 }
 
 /// CLDR v48 number formatting symbols, grouping specification, and numbering system for a locale.
 @derive(Eq, Show)
 pub struct NumberSymbols {
+    /// Fractional decimal separator (e.g. `"."`, `","`, `"٫"`).
     pub decimal_sep: str
+    /// Thousands/lakh digit grouping separator (e.g. `","`, `"."`, `"\u{202F}"`, `"٬"`).
     pub group_sep: str
+    /// Localized negative sign (e.g. `"-"`, `"\u{2212}"`).
     pub minus_sign: str
+    /// Localized percent sign (e.g. `"%"`, `"٪"`).
     pub percent_sign: str
+    /// Placement of `percent_sign` relative to digits (`Suffix`, `SuffixSpaced`, or `Prefix`).
     pub percent_placement: PercentPlacement
+    /// Separator inserted between digits and `percent_sign` when `percent_placement == .SuffixSpaced`.
     pub percent_sep: str
+    /// Primary/secondary digit grouping widths and minimum grouping digits.
     pub grouping: GroupingSpec
+    /// Active CLDR numbering system (`Latn`, `Arab`, `ArabExt`, `Deva`, or `Beng`).
     pub numbering_system: NumberingSystem = .Latn
 }
 
@@ -208,7 +223,9 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
 /// Compact scale step (`divisor` and localized suffix, e.g. `(1000, "K")` or `(10000, "万")`).
 @derive(Eq, Show)
 pub struct CompactStep {
+    /// Power-of-10 scale threshold and divisor (e.g. `1000`, `10000`, `1000000`).
     pub divisor: u64
+    /// Localized compact scale suffix attached to the scaled value (e.g. `"K"`, `"M"`, `"万"`).
     pub suffix: str
 }
 

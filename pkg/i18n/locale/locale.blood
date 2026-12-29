@@ -5,7 +5,9 @@ namespace i18n
 /// Writing direction of a locale's script (`Ltr` or `Rtl`).
 @derive(Copy, Eq, Hash, Show)
 pub enum TextDirection {
+    /// Left-to-right writing direction (e.g. Latin, Cyrillic, Greek, CJK, Devanagari).
     Ltr
+    /// Right-to-left writing direction (e.g. Arabic, Hebrew, Syriac, Thaana, Adlam).
     Rtl
 }
 
@@ -20,10 +22,15 @@ pub fn TextDirection.as_str(d: TextDirection) -> str {
 /// struct field is `r#region` and `Locale.region_code()` provides a keyword-free accessor.
 @derive(Eq, Ord, Hash, Show)
 pub struct Locale {
+    /// Canonical lowercase ISO 639 primary language subtag (e.g. `"en"`, `"zh"`, `"fil"`).
     pub language: Language
+    /// Optional title-cased ISO 15924 script subtag (e.g. `"Hans"`, `"Latn"`, `"Cyrl"`).
     pub script: Option<Script> = .None
+    /// Optional ISO 3166-1 alpha-2 or UN M.49 numeric region subtag (e.g. `"US"`, `"419"`).
     pub r#region: Option<Region> = .None
+    /// Canonical lowercase BCP 47 variant subtags, sorted and deduplicated (max `MAX_VARIANT_COUNT`).
     pub variants: Vec<str> = []
+    /// Preserved BCP 47 `-u-` Unicode locale extensions (`ca`, `co`, `hc`, `kb`, `kf`, `kn`, `ms`, `nu`).
     pub extensions: UnicodeExtensions = UnicodeExtensions {}
 }
 
@@ -62,8 +69,13 @@ pub fn Locale.is_rtl(l: Locale) -> bool { l.direction() == .Rtl }
 /// Parses and canonicalizes a BCP 47 / RFC 5646 locale tag (also accepting `_`
 /// separators such as `"pt_BR"`). Normalizes case (`ll-Ssss-RR`), resolves legacy
 /// aliases (`iw` -> `he`, `in` -> `id`, `zh-CN` -> `zh-Hans-CN`, `zh-SG` -> `zh-Hans-SG`),
-/// preserves Unicode `-u-` extensions (`ca`, `co`, `hc`, `ms`, `nu`) in canonical order,
+/// preserves Unicode `-u-` extensions (`ca`, `co`, `hc`, `kb`, `kf`, `kn`, `ms`, `nu`) in canonical order,
 /// validates all other extensions, and performs zero heap allocations on variant-free tags.
+///
+/// ```blood
+/// let loc = i18n.Locale.parse("zh_cn")?
+/// assert loc.to_bcp47() == "zh-Hans-CN"
+/// ```
 pub fn Locale.parse(input: str) -> Locale fails { Error } {
     let n = input.len()
     if n == 0u64 { fail Error.InvalidLocale { input: "" } }

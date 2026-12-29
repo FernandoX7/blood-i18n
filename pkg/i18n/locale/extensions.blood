@@ -143,6 +143,7 @@ pub struct UnicodeExtensions {
     priv collation_raw: TinyAscii8 = TinyAscii8 { raw: 0u64 }
     priv measurement_raw: TinyAscii8 = TinyAscii8 { raw: 0u64 }
     priv numbering_raw: TinyAscii8 = TinyAscii8 { raw: 0u64 }
+    /// Preserved `-u-hc-*` hour-cycle override (`h11`, `h12`, `h23`, `h24`), if present.
     pub hour_cycle: Option<HourCycle> = .None
     priv collation_flags: u8 = 0u8
 }

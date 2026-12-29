@@ -6,6 +6,12 @@ namespace i18n
 /// Pure algebraic effect supplying Unicode CLDR v48 localization data (`caps: []`).
 /// Use `DataProvider.Baked` for the compact built-in `--profile core` dataset, or
 /// `DataProvider.Blob(pack)` to serve full-world 200+ locale `.bdat` packs at runtime.
+///
+/// ```blood
+/// provide { i18n.DataProvider.Baked } {
+///     assert i18n.DataProvider.cldr_version() == i18n.CLDR_VERSION
+/// }
+/// ```
 pub service DataProvider {
     /// Returns the CLDR release tag served by this provider (e.g. `"48.2.3"`).
     fn cldr_version() -> str;

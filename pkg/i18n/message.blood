@@ -7,14 +7,23 @@ namespace i18n
 /// A typed interpolation argument passed to `format_message` / `format_message_html`.
 @derive(Eq)
 pub enum MessageArg {
+    /// UTF-8 string value (HTML-escaped when rendering to `html.Html`).
     Text(str)
+    /// Signed 64-bit integer value.
     Int(i64)
+    /// Unsigned 64-bit integer value.
     UInt(u64)
+    /// Exact 96-bit base-10 decimal value (`decimal.Decimal`).
     Decimal(decimal.Decimal)
+    /// Civil calendar date (`std.time.Date`) for `:date` / `:datetime`.
     Date(std.time.Date)
+    /// Civil wall-clock time (`std.time.TimeOfDay`) for `:time` / `:datetime`.
     Time(std.time.TimeOfDay)
+    /// Civil date and time (`std.time.DateTime`) for `:datetime` / `:date` / `:time`.
     DateTime(std.time.DateTime)
+    /// Sequence of strings for MF2 `:list` formatting.
     List(Vec<str>)
+    /// Exact numeric magnitude paired with a CLDR unit identifier for MF2 `:unit` formatting.
     Unit { value: decimal.Decimal, unit: str }
 }
 
@@ -37,7 +46,9 @@ impl std.Show for MessageArg {
 /// Named argument binding for message formatting.
 @derive(Eq, Show)
 pub struct ArgEntry {
+    /// Placeholder or MF2 variable identifier (without leading `$`).
     pub name: str
+    /// Typed argument value bound to `name`.
     pub value: MessageArg
 }
 

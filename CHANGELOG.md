@@ -3,6 +3,27 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-29
+
+### Added
+- **SemVer `1.0.0` Stable API Freeze & Contracts Across All 5 Workspace Members:**
+  - Froze the public API across core `i18n` (`pkg/i18n`, `caps: []`), `i18n.gen`, `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`caps: []`), and `i18n.tui` (`[.Env]`) with zero `blood-lint.json` (`{"lexicon": true}`) findings and zero `blood lint --dead` findings.
+  - Added mathematical `ensures` postconditions across `WordSegmenter.next`, `WordSegmenter.next_word_like`, `SentenceSegmenter.next`, `NumberOptions.fixed`, `currency_meta`, `GroupingSpec.western`, `GroupingSpec.indian`, `PluralOperands.from_i64`, `PluralOperands.from_u64`, `CollatorOptions.search`, `CollatorOptions.numeric`, `ZonedDateTime.utc`, and `i18n.ui.mirror_insets`.
+  - Achieved **100% `///` docstring coverage** on every `pub` struct, enum, enum variant, struct field, constant, service, service operation, layer, and function across all 103 library `.blood` files (`705/705` `blood map --sig 'i18n.*' --docs`, `0` undocumented `pub` fields/variants/ops) with inline `blood` doc examples on primary entry points.
+  - Locked the `html` dependency boundary decision: retained pure `caps: []` `Dep { name: "html", source: .Blood }` in core `pkg/i18n` (preserving unified `Localizer.html`/`html_into`, `Translator.html`, `parts_to_html`, and `i18n.gen` `*_html`), mechanically backed by zero-`html` core layering (`scripts/check-arch.py`) and verified zero-overhead LLVM LTO tree-shaking (`85,988` B minimal core-only 0-import `wasm32-unknown-unknown` binary vs `346,917` B full default probe).
+- **Comprehensive Developer & Architecture Documentation Suite:**
+  - Authored [docs/GUIDE.md](docs/GUIDE.md) (end-to-end cookbook covering installation, `service Localizer`, pseudolocalization, MF2 custom functions, numbers/currencies/units/dates/ranges, collation/casing/segmentation, `i18n.gen` + TMS, `i18n.http`/`i18n.time`/`i18n.ui`/`i18n.tui`, custom `.bdat` `DataProvider`, WASM tuning, and CI `CatalogAudit` SARIF).
+  - Authored [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (multi-package workspace capability isolation, `html` boundary rationale, downward module layering, `Copy` inline subtags & compiled flat IR, offline SHA-256 CLDR v48 / 16-section `BDAT` v1 pipeline, algebraic effect composition, and security architecture).
+  - Finalized [docs/CONFORMANCE.md](docs/CONFORMANCE.md) (covering Unicode MF2 WG `LDML48.2`, CLDR `48.2.3`, Unicode 18.0.0 BiDi/Casing/UAX #29, UCA 17.0.0 Collation, BCP 47, RFC 9110/4647, TMS formats, and IANA TZif).
+- **Hardening Marathon & Statistical Verification:**
+  - Executed a 26-minute (`60s` per target) coverage-guided VM fuzz marathon (`blood test --fuzz 60s --tag fuzz`) across all **26** parser/formatter fuzz targets (**2,958,054** cases, `26/26` pass, `0` traps/failures).
+  - Passed **167/167** tests across `--release --guard`, `--asan`, and `--ubsan` (including all **24** `@budget(max_heap_allocs: 0)` zero-allocation guards), **193/193** dev tests, **12/12** isolated runnable examples, `verify-codegen.sh` golden E2E, and `31/31` adversarial sensor tests.
+  - Verified statistical `-O3` microbenchmarks (`blood bench --samples 10`) across all **30** benchmarks (peak RSS `2.4-3.1 MiB`).
+
+### Changed
+- **Stable `v1.0.0` Version & Documentation Parity:** Bumped all 5 workspace packages, `examples/package.blood`, `VERSION` constants, verification scripts, `docs/ROADMAP.md` (marking `v1.0.0` shipped and establishing the SemVer `1.0` stability commitment), `SECURITY.md`, `README.md`, and all 14 `docs/i18n/README.<lang>.md` translations to `v1.0.0`.
+- **Internal Catalog Audit Organization:** Moved `AuditIssueKind`, `AuditIssue`, `AuditOptions`, and `AuditReport` declarations into `pkg/i18n/catalog/audit_report.blood` (same `namespace i18n`, zero API change) so every `.blood` file stays within the `500`-line soft limit with full field/variant docstrings.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

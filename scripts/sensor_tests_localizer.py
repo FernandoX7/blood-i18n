@@ -89,7 +89,7 @@ VALID_MF2_FUNCTIONS_SRC = (
 
 
 def _make_pure_services_repo(tmp: Path) -> Path:
-    root = make_full_workspace_fixture(tmp, version="0.6.0")
+    root = make_full_workspace_fixture(tmp, version="1.0.0")
     (root / "tools").mkdir()
     (root / "pkg" / "i18n" / "catalog" / "localizer.blood").write_text(VALID_LOCALIZER_SRC, encoding="utf-8")
     (root / "pkg" / "i18n" / "data" / "provider.blood").write_text(VALID_DATA_PROVIDER_SRC, encoding="utf-8")

@@ -35,7 +35,9 @@ pub fn mirror_insets(
     top_pt: f32,
     end_pt: f32,
     bottom_pt: f32,
-) -> ui.Insets {
+) -> ui.Insets
+    ensures { r => r.specified }
+{
     if locale.is_rtl() {
         ui.Insets {
             left: end_pt,

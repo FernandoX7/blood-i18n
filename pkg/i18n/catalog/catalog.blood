@@ -93,6 +93,11 @@ pub fn Catalog.map_capacity_bytes(c: Catalog) -> u64 {
 /// Parses a bounded UTF-8 JSON object (`<= MAX_JSON_CATALOG_LEN` bytes, `<= MAX_JSON_CATALOG_DEPTH`
 /// nesting levels, `<= MAX_JSON_CATALOG_KEYS` flattened keys, and `<= max_map_bytes` backing
 /// `SecureMap` bytes) using zero-DOM `std.json.Cursor` and atomically merges all entries into `locale`.
+///
+/// ```blood
+/// let en = i18n.Locale.parse("en-US")?
+/// let cat = i18n.Catalog.from_json(en, en, r#"{"greeting":"Hello {$name}"}"#)?
+/// ```
 pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () fails { Error } {
     if json_str.len() > MAX_JSON_CATALOG_LEN {
         fail Error.InputTooLong { len: json_str.len(), limit: MAX_JSON_CATALOG_LEN }

@@ -33,7 +33,7 @@ Never fabricate benchmark numbers. Every performance figure in `README.md` or `d
 
 - `README.md` plus all 14 `docs/i18n/README.<lang>.md` files (`es`, `zh-hans`, `hi`, `fr`, `de`, `ja`, `pt-br`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`) must stay synchronized:
   - Full cross-links to all other 14 READMEs.
-  - `assets/blood-i18n-mark.svg` visual mark and `docs/ROADMAP.md` pre-1.0 notice.
+  - `assets/blood-i18n-mark.svg` visual mark and links to `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/CONFORMANCE.md`, and `docs/ROADMAP.md`.
   - `https://tinyblood.com/` in Used in Production (never link private proprietary repos).
   - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `pkg/i18n/package.blood`, `path: "pkg/i18n"`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`).
 - Record retired filenames, deprecated CLIs, removed Blood APIs, old skill names, or superseded toolchain pins in `docs/stale-claims.txt` so `scripts/check-harness.py` blocks regressions automatically.

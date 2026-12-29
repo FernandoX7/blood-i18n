@@ -3,7 +3,7 @@
 namespace i18n.time
 
 /// Semantic version string of the `i18n.time` companion package.
-pub const VERSION: str = "0.6.0"
+pub const VERSION: str = "1.0.0"
 
 /// Maximum accepted byte length of an IANA timezone identifier.
 pub const MAX_ZONE_ID_LEN: u64 = 128u64
@@ -68,18 +68,26 @@ pub enum ZoneNameStyle {
 /// `time.ZoneInfo`, and IANA `zone_id`.
 @derive(Eq, Show)
 pub struct ZonedDateTime {
+    /// Exact UTC instant in nanoseconds since Unix epoch.
     pub timestamp: std.time.Timestamp
+    /// Resolved wall-clock local civil date and time in `zone_id`.
     pub datetime: std.time.DateTime
+    /// Active UTC offset, DST flag, and abbreviation at `timestamp`.
     pub zone: time.ZoneInfo
+    /// Canonical IANA timezone identifier (e.g. `"America/Chicago"`, `"UTC"`).
     pub zone_id: str
 }
 
 /// Options controlling `format_zoned_into`, `format_zoned`, and `format_timestamp_in_zone`.
 @derive(Copy, Eq, Show)
 pub struct ZonedDateTimeOptions {
+    /// Localized civil date style (`Short`, `Medium`, `Long`, or `Full`).
     pub date_style: i18n.DateStyle = .Medium
+    /// Localized civil time style (`Short`, `Medium`, or `Long`).
     pub time_style: i18n.TimeStyle = .Short
+    /// Clock cycle preference (`Auto`, `H12`, or `H24`).
     pub cycle: i18n.ClockCycle = .Auto
+    /// Timezone display name verbosity (`Short`, `Long`, `ShortOffset`, `ExemplarCity`, etc.).
     pub zone_style: ZoneNameStyle = .Short
 }
 
@@ -122,7 +130,9 @@ pub fn ZonedDateTime.from_timestamp(
 }
 
 /// Constructs a UTC `ZonedDateTime` for `timestamp`.
-pub fn ZonedDateTime.utc(timestamp: std.time.Timestamp) -> ZonedDateTime {
+pub fn ZonedDateTime.utc(timestamp: std.time.Timestamp) -> ZonedDateTime
+    ensures { r => r.zone.offset_secs == 0i32 && !r.zone.is_dst }
+{
     let tz = time.TimeZone.utc()
     ZonedDateTime {
         timestamp
@@ -166,6 +176,10 @@ priv fn checked_sub_secs(a: i64, b: i64) -> i64 fails { Error } {
 }
 
 /// Resolves a local civil `std.time.DateTime` in `tz` using `disambiguation` for DST folds and gaps.
+///
+/// ```blood
+/// let zdt = i18n.time.ZonedDateTime.from_civil(tz, "America/Chicago", dt, .Compatible)?
+/// ```
 pub fn ZonedDateTime.from_civil(
     tz: time.TimeZone,
     zone_id: str,

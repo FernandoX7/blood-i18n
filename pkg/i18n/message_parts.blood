@@ -5,7 +5,9 @@ namespace i18n
 /// A key-value attribute on an inline markup tag (e.g. `href="https://..."`).
 @derive(Eq, Show)
 pub struct TagAttr {
+    /// Attribute or option name (e.g. `"href"`, `"target"`).
     pub name: str
+    /// Resolved string value of the attribute.
     pub value: str
 }
 
@@ -13,9 +15,13 @@ pub struct TagAttr {
 /// (`{#bold}...{/bold}`, `{#link href=$url}...{/link}`, `{#br/}`) for UI/TUI/HTML renderers.
 @derive(Eq, Show)
 pub enum MessagePart {
+    /// Literal or interpolated plain text content.
     Text(str)
+    /// Opening inline markup tag (e.g. `{#bold}` or `{#link href=$url}`).
     OpenTag { name: str, attrs: Vec<TagAttr> }
+    /// Closing inline markup tag (e.g. `{/bold}` or `{/link}`).
     CloseTag { name: str }
+    /// Self-closing standalone markup element (e.g. `{#br/}`, `{#wbr/}`).
     StandaloneTag { name: str, attrs: Vec<TagAttr> }
 }
 

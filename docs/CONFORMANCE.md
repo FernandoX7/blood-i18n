@@ -1,6 +1,6 @@
-# Standards Conformance Scorecard (`blood-i18n` `v0.6.0`)
+# Standards Conformance Scorecard (`blood-i18n` `v1.0.0`)
 
-Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` in core `pkg/i18n` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`.
+Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` in core `pkg/i18n` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`. See [GUIDE.md](GUIDE.md) for usage examples and [ARCHITECTURE.md](ARCHITECTURE.md) for data-pipeline and capability architecture details.
 
 ---
 
@@ -99,6 +99,17 @@ Every figure on this page is mechanically verified offline inside `blood test` a
   - **Locale-Aware Case Mapping (`text/case_map.blood`):** All **120/120** official Unicode 18.0.0 `SpecialCasing.txt` rules (unconditional multi-code-point expansions such as `ß` -> `SS`, `ﬁ` -> `FI`, `ΐ` -> `Ϊ́`, plus Greek `Final_Sigma`, Lithuanian `After_Soft_Dotted` / `More_Above` / `After_I`, Turkish & Azerbaijani dotted/dotless `i`/`İ`/`ı`/`I`, and Dutch `IJ` titlecasing).
   - **UAX #29 Word & Sentence Segmentation (`text/word_segmenter.blood`, `text/sentence_segmenter.blood`):** **1,944/1,944** (`100.0%`) official `WordBreakTest.txt` vectors and **512/512** (`100.0%`) official `SentenceBreakTest.txt` vectors, returning zero-copy `(u64, u64)` byte spans, plus CLDR 48.2 sentence-break suppression tables (`de`, `en`, `es`, `fr`, `it`, `pt`, `ru`).
   - **UCA 17.0.0 / CLDR 48.2 Collation (`collation/`):** Complete CLDR root DUCET (`allkeys_CLDR.txt`, 38,787 single-CP mappings + contractions + expansions + NFD + implicit CJK/unassigned weights) plus CLDR language tailorings (`de` standard/`phonebk`/`search`, `sv`, `es` standard/`trad`, `fr`/`fr-CA`/`-u-kb`, `pl`, `cs`, `tr`/`az`, `da`/`nb`/`nn`/`no`, `fi`, `sk`, `lt`, `ro`, `ru`, `el`, `he`, `ja`, `zh` `pinyin`/`stroke`) and Section 15 `COLLATION_TAILORINGS` in zero-copy `.bdat` v1 packs. The stratified `blood test` conformance suite evaluates **3,000/3,000** Non-Ignorable and **3,000/3,000** Shifted pairs directly in `caps: []` tests, and the full upstream suites (**206,298/206,298** Non-Ignorable + **227,809/227,809** Shifted = **434,107/434,107**, `100.0%`) pass with zero failures.
+
+---
+
+## 5. Additional Standards Covered by Core & Companion Suites
+
+| Standard / Specification | Scope | Verification |
+|---|---|---|
+| **BCP 47 / RFC 5646 & UTS #35 `-u-`** | Canonical subtag parsing (`Copy` inline `Language`/`Script`/`Region`), `-u-ca`/`co`/`hc`/`kb`/`kf`/`kn`/`ms`/`nu` extensions, `NonEmptyVec` script-safe fallback chains | [locale_tests.blood](../pkg/i18n/tests/locale_tests.blood), [verify_fuzz_phase2_tests.blood](../pkg/i18n/tests/verify_fuzz_phase2_tests.blood) |
+| **RFC 9110 `Accept-Language` & RFC 4647** | Bounded header parsing (`q` in exact thousandths, `;q=0` exclusions), Lookup & Filtering negotiation, `i18n.http` `Vary` merging & open-redirect rejection | [negotiate_tests.blood](../pkg/i18n/tests/negotiate_tests.blood), [http_tests.blood](../pkg/i18n_http/tests/http_tests.blood) |
+| **TMS & Interop Formats** | ARB (`@key` + typed `PlaceholderSpec`), XXE-immune OASIS XLIFF 2.0, GNU Gettext `.po`, SARIF `2.1.0` audit export, and `i18n.gen` compile-time codegen | [tms_formats_tests.blood](../pkg/i18n/tests/tms_formats_tests.blood), [i18n_gen_tests.blood](../pkg/i18n/tests/i18n_gen_tests.blood), [verify-codegen.sh](../scripts/verify-codegen.sh) |
+| **IANA TZif & DST Disambiguation** | `ZonedDateTime` `Compatible`/`Earlier`/`Later`/`Reject` gap & fold resolution, overflow-safe `Timestamp` bounds, MF2 `:time:zoned` | [time_tests.blood](../pkg/i18n_time/tests/time_tests.blood), [mf2_zoned_tests.blood](../pkg/i18n_time/tests/mf2_zoned_tests.blood) |
 
 ---
 

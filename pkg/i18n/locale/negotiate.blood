@@ -5,8 +5,11 @@ namespace i18n
 /// `quality` is stored in exact fixed-point thousandths (`0..=1000`, where `1000` = `1.0`).
 @derive(Eq, Show)
 pub struct LanguageRange {
+    /// Canonicalized language range tag (or `"*"` for the wildcard range).
     pub tag: str
+    /// Parsed `Locale` for concrete tags, or `.None` for wildcard `"*"`.
     pub locale: Option<Locale>
+    /// Preference weight in exact thousandths (`0..=1000`; `0` explicitly excludes the tag).
     pub quality: u16
 }
 

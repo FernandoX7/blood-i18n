@@ -56,8 +56,11 @@ pub fn FormatErrorKind.as_str(kind: FormatErrorKind) -> str {
 /// A structured diagnostic error emitted during LDML Part 9 MF2 evaluation.
 @derive(Eq, Show)
 pub struct FormatError {
+    /// LDML Part 9 error category.
     pub kind: FormatErrorKind
+    /// Zero-based UTF-8 byte offset in the MF2 template where the error was detected.
     pub at: u64
+    /// Human-readable diagnostic explanation of the error.
     pub detail: str
 }
 
@@ -75,8 +78,11 @@ pub enum BidiIsolation {
 /// Evaluation options for LDML Part 9 MF2 formatting (`format_mf2_result`).
 @derive(Copy, Eq, Show)
 pub struct Mf2Options {
+    /// BiDi isolate control emission strategy (`Auto`, `Default`, or `None`).
     pub bidi_isolation: BidiIsolation = .Auto
+    /// When `true`, reports unbalanced inline markup open/close tags as errors.
     pub strict_markup_balance: bool = false
+    /// When `true`, enforces exact LDML 48.2 draft function semantics (`:currency`, `:percent`).
     pub strict_ldml_drafts: bool = false
 }
 
@@ -99,8 +105,11 @@ pub fn Mf2Options.ldml_no_bidi() -> Mf2Options {
 /// string, structured `MessagePart` segments, and any accumulated `FormatError` diagnostics.
 @derive(Eq, Show)
 pub struct FormatResult {
+    /// Best-effort rendered plain-text string (including LDML fallback tokens on error).
     pub output: str
+    /// Structured `MessagePart` segments preserving inline markup tags.
     pub parts: Vec<MessagePart>
+    /// Diagnostic errors accumulated during parsing, selection, or formatting.
     pub errors: Vec<FormatError>
 }
 
@@ -118,10 +127,15 @@ pub fn FormatResult.to_html(result: FormatResult) -> html.Html {
 /// Resolved invocation context passed to custom namespaced MF2 functions (`:ns:func`).
 @derive(Eq, Show)
 pub struct Mf2FunctionContext {
+    /// Active formatting locale.
     pub locale: Locale
+    /// Qualified namespaced function identifier (e.g. `"acme:badge"`).
     pub name: str
+    /// Evaluated expression operand, or `.None` for standalone function calls.
     pub operand: Option<MessageArg>
+    /// Evaluated function option key-value pairs.
     pub options: Vec<TagAttr>
+    /// Expression `@attr` annotations attached to the MF2 expression.
     pub attributes: Vec<TagAttr>
 }
 

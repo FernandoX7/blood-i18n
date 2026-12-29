@@ -4,7 +4,9 @@ namespace i18n
 /// Base system for byte-size scaling (`Decimal` 1000-based SI vs `Binary` 1024-based IEC).
 @derive(Copy, Eq, Show)
 pub enum ByteBase {
+    /// Powers of 1000 (SI prefixes: `B`, `KB`, `MB`, `GB`, `TB`).
     Decimal
+    /// Powers of 1024 (IEC prefixes: `B`, `KiB`, `MiB`, `GiB`, `TiB`).
     Binary
 }
 

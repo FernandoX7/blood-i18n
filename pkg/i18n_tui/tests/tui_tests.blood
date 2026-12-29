@@ -32,7 +32,7 @@ priv fn count_occurrences(haystack: str, needle: str) -> u64 {
 }
 
 test "sanitize_terminal_text neutralizes ESC, C0/C1 controls, DEL, and BiDi overrides" {
-    assert VERSION == "0.6.0"
+    assert VERSION == "1.0.0"
     let clean = "Grüße, 日本語, العربية"
     assert sanitize_terminal_text(clean) == clean
 
