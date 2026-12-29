@@ -9,6 +9,8 @@ owns:
   - plural_operands.blood
   - number/
   - units.blood
+  - measure.blood
+  - measure_types.blood
   - datetime/
   - display_names.blood
   - list.blood
@@ -18,6 +20,8 @@ owns:
   - tests/number_tests.blood
   - tests/currency_tests.blood
   - tests/units_datetime_list_tests.blood
+  - tests/measure_duration_tests.blood
+  - tests/ranges_skeletons_parts_tests.blood
   - tests/display_parse_tests.blood
   - tests/cldr_provider_tests.blood
 reads:

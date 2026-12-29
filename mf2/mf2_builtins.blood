@@ -117,8 +117,9 @@ priv fn format_mf2_builtin_checked(
         let eff_min: Option<u8> = if dec_dp.is_some() { dec_dp } else { min_dp }
         let eff_max: Option<u8> = if dec_dp.is_some() { dec_dp } else { max_dp }
         let unit_opt = find_option_val(options, "unit", env, args)
+        let width_opt = first_option_val(options, "width", "unitDisplay", "style", env, args)
         let out = std.bytes.Bytes.with_capacity(48u64)
-        match format_mf2_unit_into(locale, raw_arg, unit_opt, eff_min, eff_max, option_use_grouping(options, true, env, args), mut out) {
+        match format_mf2_unit_into(locale, raw_arg, unit_opt, width_opt, eff_min, eff_max, option_use_grouping(options, true, env, args), mut out) {
             .Ok(_) => {
                 let d_res = arg_to_decimal_strict(raw_arg, false)
                 return .Ok(((try out.into_str()).ok() ?? "", d_res))
@@ -233,7 +234,7 @@ priv fn format_mf2_builtin_checked(
             _ => .Standard
         }
         let out = std.bytes.Bytes.with_capacity(48u64)
-        format_currency_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
+        format_currency_dp_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
             style: sty, display: disp, rounding: .HalfEven, fraction_digits: .None,
         }, min_dp, max_dp, mut out)
         return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))

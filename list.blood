@@ -4,9 +4,66 @@ namespace i18n
 /// Semantic list conjunction type per CLDR `listPatterns`.
 @derive(Copy, Eq, Show)
 pub enum ListType {
+    /// Conjunctive list (e.g. `"A, B, and C"`).
     Conjunction
+    /// Disjunctive list (e.g. `"A, B, or C"`).
     Disjunction
+    /// Unit list (e.g. `"2 hr, 15 min, 30 sec"`).
     Unit
+}
+
+/// Semantic token category for `ListPart` (`Intl.ListFormat.formatToParts` parity).
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum ListPartKind {
+    /// An input list item.
+    Element
+    /// Localized separator or conjunction literal (e.g. `", "`, `", and "`, `" et "`).
+    Literal
+}
+
+/// A single typed text segment emitted by `format_list_to_parts`.
+@derive(Eq, Show)
+pub struct ListPart {
+    /// Semantic token category (`Element` or `Literal`).
+    pub kind: ListPartKind
+    /// Exact UTF-8 substring for this segment.
+    pub value: str
+}
+
+/// Concatenates all `ListPart` segments into a single string (guaranteed identical to `format_list`).
+pub fn list_parts_to_str(parts: [ListPart]) -> str {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    for p in parts { out.push_str(p.value) }
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Formats `items` as a locale-appropriate list of structured `ListPart` segments.
+pub fn format_list_to_parts(locale: Locale, items: [str], list_type: ListType) -> Vec<ListPart> {
+    let parts: Vec<ListPart> = []
+    let n = items.len()
+    if n == 0u64 { return parts }
+    if n == 1u64 {
+        parts.push(ListPart { kind: .Element, value: items[0u64].clone() })
+        return parts
+    }
+    let pat = list_pattern_for(locale, list_type, items[n - 1u64])
+    if n == 2u64 {
+        parts.push(ListPart { kind: .Element, value: items[0u64].clone() })
+        if !pat.pair.is_empty() { parts.push(ListPart { kind: .Literal, value: pat.pair.clone() }) }
+        parts.push(ListPart { kind: .Element, value: items[1u64].clone() })
+        return parts
+    }
+    parts.push(ListPart { kind: .Element, value: items[0u64].clone() })
+    if !pat.start.is_empty() { parts.push(ListPart { kind: .Literal, value: pat.start.clone() }) }
+    let i = 1u64
+    while i + 1u64 < n {
+        parts.push(ListPart { kind: .Element, value: items[i].clone() })
+        let sep = if i + 2u64 < n { pat.middle.clone() } else { pat.end.clone() }
+        if !sep.is_empty() { parts.push(ListPart { kind: .Literal, value: sep }) }
+        i = i + 1u64
+    }
+    parts.push(ListPart { kind: .Element, value: items[n - 1u64].clone() })
+    parts
 }
 
 priv struct ListPattern {

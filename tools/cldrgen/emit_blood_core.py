@@ -91,7 +91,8 @@ def render_cldr_locale_blood(ir: dict) -> str:
     terr_rows.sort()
     terr_buf = b"".join(pack_u32_le(a) + pack_u32_le(b) for a, b in terr_rows)
 
-    # 10 bytes/entry: old_lang3 (3B), new_lang3 (3B), qual_u32 (4B)
+    # 10 bytes/entry: old_lang3 (3B), new_lang3 (3B), qual_u32 (4B).
+    # 2-letter aliases are dispatched by the O(1) match fast path, so only 3-letter aliases need the binary-search table.
     lang_alias_rows: list[tuple[int, bytes, int]] = []
     for old_l, info in sorted(ir["aliases"]["language"].items()):
         if "-" in old_l or "_" in old_l or not (2 <= len(old_l) <= 3) or not old_l.isalpha():
@@ -103,9 +104,11 @@ def render_cldr_locale_blood(ir: dict) -> str:
         qual = pack_qual_u32(rep_parts[1]) if len(rep_parts) >= 2 and len(rep_parts[1]) in (2, 3, 4) else 0
         lang_alias_rows.append((pack_lang3_u32(old_l), pack_lang3_bytes(new_l), qual))
     lang_alias_rows.sort(key=lambda x: x[0])
+    lang2_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) == 0]
+    lang3_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) != 0]
     lang_alias_buf = b"".join(
         bytes([(o >> 16) & 0xFF, (o >> 8) & 0xFF, o & 0xFF]) + nb + pack_u32_le(q)
-        for o, nb, q in lang_alias_rows
+        for o, nb, q in lang3_alias_rows
     )
 
     gf_rows = [
@@ -146,7 +149,6 @@ def render_cldr_locale_blood(ir: dict) -> str:
     ls_buf, lr_buf, l_buf = _pack11(likely_ls), _pack11(likely_lr), _pack11(likely_l)
 
     rtl_lang2_keys = [k for k in rtl_langs if (k & 0xFF) == 0]
-    lang2_alias_rows = [(o, nb, q) for o, nb, q in lang_alias_rows if (o & 0xFF) == 0]
     likely_lr_langs = sorted({a for a, _, _ in likely_lr})
 
     lines = [
@@ -249,7 +251,7 @@ def render_cldr_locale_blood(ir: dict) -> str:
         "            _ => (lang, .None, .None)",
         "        }",
         "    }",
-        f"    let lo = 0u64; let hi = {len(lang_alias_rows)}u64",
+        f"    let lo = 0u64; let hi = {len(lang3_alias_rows)}u64",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
         "        let off = mid * 10u64",
@@ -328,9 +330,11 @@ def render_cldr_currencies_blood(ir: dict) -> str:
     code_to_idx = {c: idx for idx, c in enumerate(codes)}
 
     pool = StringPool()
+    name_pool = StringPool()
     codes_buf = bytearray()
     minors_buf = bytearray()
     refs_buf = bytearray()
+    name_refs_buf = bytearray()
 
     for c in codes:
         info = curs[c]
@@ -338,20 +342,21 @@ def render_cldr_currencies_blood(ir: dict) -> str:
         minors_buf.append(int(info["d"]))
         s_off, s_len = pool.intern(info["s"])
         n_off, n_len = pool.intern(info["n"])
-        nm_off, nm_len = pool.intern(info["name"])
+        nm_off, nm_len = name_pool.intern(info["name"])
         refs_buf.extend(
             pack_u16_le(s_off) + bytes([s_len])
             + pack_u16_le(n_off) + bytes([n_len])
-            + pack_u16_le(nm_off) + bytes([nm_len])
         )
+        name_refs_buf.extend(pack_u16_le(nm_off) + bytes([nm_len]))
 
     reg_rows = sorted(
-        (pack_region_u32(reg), code_to_idx[cur])
+        (pack_region_u32(reg) >> 16, code_to_idx[cur])
         for reg, cur in ir["region_currencies"].items()
         if len(reg) == 2 and reg.isalpha() and cur in code_to_idx
     )
-    reg_buf = b"".join(pack_u32_le(r) + bytes([idx]) for r, idx in reg_rows)
+    reg_buf = b"".join(pack_u16_le(r) + bytes([idx]) for r, idx in reg_rows)
     pool_bytes = pool.raw_bytes()
+    name_pool_bytes = name_pool.raw_bytes()
     usd_idx = code_to_idx["USD"]
 
     lines = [
@@ -365,6 +370,8 @@ def render_cldr_currencies_blood(ir: dict) -> str:
         f"priv const CLDR_CURRENCY_MINORS: [u8; {len(minors_buf)}] = {format_blood_bytes_literal(bytes(minors_buf))}",
         f"priv const CLDR_CURRENCY_REFS: [u8; {len(refs_buf)}] = {format_blood_bytes_literal(bytes(refs_buf))}",
         f"priv const CLDR_CURRENCY_STRS: [u8; {len(pool_bytes)}] = {format_blood_bytes_literal(pool_bytes)}",
+        f"priv const CLDR_CURRENCY_NAME_REFS: [u8; {len(name_refs_buf)}] = {format_blood_bytes_literal(bytes(name_refs_buf))}",
+        f"priv const CLDR_CURRENCY_NAME_STRS: [u8; {len(name_pool_bytes)}] = {format_blood_bytes_literal(name_pool_bytes)}",
         f"priv const CLDR_REGION_CURRENCIES: [u8; {len(reg_buf)}] = {format_blood_bytes_literal(reg_buf)}",
         f"priv const CLDR_USD_INDEX: u8 = {usd_idx}u8",
         "",
@@ -398,10 +405,19 @@ def render_cldr_currencies_blood(ir: dict) -> str:
         "priv fn cldr_currency_str_field(idx: u8, field: u64) -> str {",
         "    let i = idx.to_u64()",
         "    if i >= CLDR_CURRENCY_COUNT { return \"\" }",
-        "    let roff = i * 9u64 + field * 3u64",
+        "    let roff = i * 6u64 + field * 3u64",
         "    let off = read_u16_le(CLDR_CURRENCY_REFS, roff).to_u64()",
         "    let len = CLDR_CURRENCY_REFS[roff + 2u64].to_u64()",
         "    cldr_pool_str(CLDR_CURRENCY_STRS, off, len)",
+        "}",
+        "",
+        "priv fn cldr_currency_en_name(idx: u8) -> str {",
+        "    let i = idx.to_u64()",
+        "    if i >= CLDR_CURRENCY_COUNT { return \"\" }",
+        "    let roff = i * 3u64",
+        "    let off = read_u16_le(CLDR_CURRENCY_NAME_REFS, roff).to_u64()",
+        "    let len = CLDR_CURRENCY_NAME_REFS[roff + 2u64].to_u64()",
+        "    cldr_pool_str(CLDR_CURRENCY_NAME_STRS, off, len)",
         "}",
         "",
         "priv fn cldr_fast_currency_meta(code: CurrencyCode) -> Option<CurrencyMeta> {",
@@ -439,13 +455,15 @@ def render_cldr_currencies_blood(ir: dict) -> str:
         ],
         "        _ => ()",
         "    }",
+        "    if (key & 0xFFFFu32) != 0u32 { return CLDR_USD_INDEX }",
+        "    let key16: u16 = (key >> 16u32).to_u16()",
         f"    let lo = 0u64; let hi = {len(reg_rows)}u64",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 5u64",
-        "        let cur = read_u32_le(CLDR_REGION_CURRENCIES, off)",
-        "        if cur == key { return CLDR_REGION_CURRENCIES[off + 4u64] }",
-        "        if cur < key { lo = mid + 1u64 } else { hi = mid }",
+        "        let off = mid * 3u64",
+        "        let cur = read_u16_le(CLDR_REGION_CURRENCIES, off)",
+        "        if cur == key16 { return CLDR_REGION_CURRENCIES[off + 2u64] }",
+        "        if cur < key16 { lo = mid + 1u64 } else { hi = mid }",
         "    }",
         "    CLDR_USD_INDEX",
         "}",

@@ -99,7 +99,7 @@ pub fn currency_name(display_locale: Locale, code: CurrencyCode) -> str {
             return name
         }
     }
-    cldr_currency_str_field(currency_code_to_index(code), 2u64)
+    cldr_currency_en_name(currency_code_to_index(code))
 }
 
 priv fn display_locale_id_for(loc: Locale) -> Option<u8> {

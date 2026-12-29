@@ -22,6 +22,11 @@ from cldr_common import (
     SUPPORTED_NUMBERING_SYSTEMS,
     sha256_file,
 )
+from extract_extra import (
+    extract_date_skeletons_and_intervals,
+    extract_number_range_fields,
+    extract_units_from_zip,
+)
 from plurals_compile import verify_rules_against_cldr_samples
 
 BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u061c]")
@@ -209,6 +214,7 @@ def extract_ir_from_zip(archive_path: Path, verify_sha256: bool = True) -> dict:
 
         # Numbers & compact patterns across ALL 766 locales (deduplicated against parent).
         raw_numbers: dict[str, dict] = {}
+        raw_ranges: dict[str, dict] = {}
         for member in sorted(names):
             if not (member.startswith("cldr-numbers-full/main/") and member.endswith("/numbers.json")):
                 continue
@@ -245,6 +251,8 @@ def extract_ir_from_zip(archive_path: Path, verify_sha256: bool = True) -> dict:
                 nums.get("decimalFormats-numberSystem-latn", {}),
             ).get("short", {}).get("decimalFormat", {})
             compact = _extract_compact_short(short_raw)
+            rng_pat, time_sep = extract_number_range_fields(nums, def_ns)
+            raw_ranges[loc] = {"rng": rng_pat, "tsep": time_sep}
             raw_numbers[loc] = {
                 "ns": def_ns,
                 "grp": grp_spec,
@@ -255,9 +263,12 @@ def extract_ir_from_zip(archive_path: Path, verify_sha256: bool = True) -> dict:
             }
 
         numbers = _dedup_by_parent(raw_numbers)
+        ranges = _dedup_by_parent(raw_ranges)
 
         # Dates across ALL 766 locales (deduplicated against parent).
         raw_dates: dict[str, dict] = {}
+        raw_skeletons: dict[str, dict] = {}
+        raw_intervals: dict[str, dict] = {}
         for member in sorted(names):
             if not (member.startswith("cldr-dates-full/main/") and member.endswith("/ca-gregorian.json")):
                 continue
@@ -300,9 +311,17 @@ def extract_ir_from_zip(archive_path: Path, verify_sha256: bool = True) -> dict:
                 entry["qs_w"] = qs_w
             if qs_a != qf_a:
                 entry["qs_a"] = qs_a
+            sk_map, iv_map = extract_date_skeletons_and_intervals(g)
+            if sk_map:
+                raw_skeletons[loc] = sk_map
+            if iv_map:
+                raw_intervals[loc] = iv_map
             raw_dates[loc] = entry
 
         dates = _dedup_by_parent(raw_dates)
+        skeletons = _dedup_by_parent(raw_skeletons)
+        intervals = _dedup_by_parent(raw_intervals)
+        units = extract_units_from_zip(zf, names, _dedup_by_parent)
 
         # DisplayNames: complete en + 52 major display locales + endonyms for all CLDR languages.
         active_cur_set = set(active_codes)
@@ -380,7 +399,11 @@ def extract_ir_from_zip(archive_path: Path, verify_sha256: bool = True) -> dict:
             "currencies": currencies,
             "region_currencies": dict(sorted(region_currencies.items())),
             "numbers": numbers,
+            "ranges": ranges,
             "dates": dates,
+            "skeletons": skeletons,
+            "intervals": intervals,
+            "units": units,
             "display_names": display_names,
             "endonyms": dict(sorted(endonyms.items())),
         }

@@ -39,7 +39,8 @@ def _build_date_group(
                 continue
             for idx, text in enumerate(vals):
                 so, sl = pool.intern(text)
-                rec_buf.extend(bytes([kid, idx]) + pack_u16_le(so) + bytes([sl]))
+                assert 0 <= kid <= 15 and 0 <= idx <= 15
+                rec_buf.extend(bytes([(kid << 4) | idx]) + pack_u16_le(so) + bytes([sl]))
                 rec_count += 1
         idx_buf.extend(
             bytes([(l3 >> 16) & 0xFF, (l3 >> 8) & 0xFF, l3 & 0xFF])
@@ -105,14 +106,14 @@ def render_cldr_dates_blood(ir: dict) -> str:
         "}",
         "",
         "priv fn cldr_date_span_in(recs: [u8], start: u64, end: u64, kind: u8, idx: u8) -> Option<(u64, u64)> {",
-        "    let key: u16 = (kind.to_u16() << 8u16) | idx.to_u16()",
+        "    let key: u8 = (kind << 4u8) | idx",
         "    let lo = start; let hi = end",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 5u64",
-        "        let cur: u16 = (recs[off].to_u16() << 8u16) | recs[off + 1u64].to_u16()",
+        "        let off = mid * 4u64",
+        "        let cur = recs[off]",
         "        if cur == key {",
-        "            return .Some((read_u16_le(recs, off + 2u64).to_u64(), recs[off + 4u64].to_u64()))",
+        "            return .Some((read_u16_le(recs, off + 1u64).to_u64(), recs[off + 3u64].to_u64()))",
         "        }",
         "        if cur < key { lo = mid + 1u64 } else { hi = mid }",
         "    }",

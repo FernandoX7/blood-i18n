@@ -51,7 +51,7 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         for k, v in sorted_ns
     )
 
-    # 2. Core number symbols (28 B/entry)
+    # 2. Core number symbols (20 B/entry: u8 offsets inside the <256B symbol prefix of CLDR_NUM_STRS)
     pool = StringPool()
     core_num_locs = sorted(set(CORE_BASE_LOCALES) | set(CORE_REGIONAL_LOCALES))
     sym_rows: dict[tuple[int, int, int], bytes] = {}
@@ -73,17 +73,15 @@ def render_cldr_numbers_blood(ir: dict) -> str:
             go, gl = pool.intern(syms["grp"])
             mo, ml = pool.intern(syms["min"])
             po, pl = pool.intern(syms["pct"])
+            assert max(do, go, mo, po, psep_o) <= 255, "number symbol pool prefix exceeds u8"
+            assert 0 <= pp <= 3 and 0 <= gp <= 7 and 0 <= gs <= 7 and 0 <= gm <= 3
+            flags = (pp << 6) | (gp << 3) | gs
             rec = (
                 bytes([(l3 >> 16) & 0xFF, (l3 >> 8) & 0xFF, l3 & 0xFF])
                 + pack_u32_le(qr)
-                + bytes([ns_id, pp, gp, gs, gm])
-                + pack_u16_le(do) + bytes([dl])
-                + pack_u16_le(go) + bytes([gl])
-                + pack_u16_le(mo) + bytes([ml])
-                + pack_u16_le(po) + bytes([pl])
-                + pack_u16_le(psep_o) + bytes([psep_l, 0])
+                + bytes([ns_id, flags, gm, do, dl, go, gl, mo, ml, po, pl, psep_o, psep_l])
             )
-            assert len(rec) == 28
+            assert len(rec) == 20
             sym_rows[(l3, qr, ns_id)] = rec
 
     dedup_sym_rows = [
@@ -113,12 +111,14 @@ def render_cldr_numbers_blood(ir: dict) -> str:
             ev = int(exp_s)
             if "*" in cmap:
                 so, sl = pool.intern(cmap["*"])
-                cmp_pat_buf.extend(bytes([ev, 0xFF]) + pack_u16_le(so) + bytes([sl]))
+                assert 0 <= ev <= 15
+                cmp_pat_buf.extend(bytes([(ev << 4) | 0x0F]) + pack_u16_le(so) + bytes([sl]))
                 pat_count += 1
             else:
                 for cname, suf in sorted(cmap.items()):
                     so, sl = pool.intern(suf)
-                    cmp_pat_buf.extend(bytes([ev, PLURAL_CAT_TO_ID[cname]]) + pack_u16_le(so) + bytes([sl]))
+                    assert 0 <= ev <= 15
+                    cmp_pat_buf.extend(bytes([(ev << 4) | PLURAL_CAT_TO_ID[cname]]) + pack_u16_le(so) + bytes([sl]))
                     pat_count += 1
         cmp_idx_buf.extend(
             bytes([(l3 >> 16) & 0xFF, (l3 >> 8) & 0xFF, l3 & 0xFF])
@@ -200,7 +200,7 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         f"    let lo = 0u64; let hi = {len(dedup_sym_rows)}u64",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 28u64",
+        "        let off = mid * 20u64",
         "        let cl = read_u24_be(CLDR_NUM_SYMS, off)",
         "        let cq = read_u32_le(CLDR_NUM_SYMS, off + 3u64)",
         "        let cn = CLDR_NUM_SYMS[off + 7u64]",
@@ -211,15 +211,16 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         "}",
         "",
         "priv fn cldr_decode_num_sym(off: u64, ns: NumberingSystem) -> NumberSymbols {",
-        "    let pp: PercentPlacement = match CLDR_NUM_SYMS[off + 8u64] { 1u8 => .SuffixSpaced, 2u8 => .Prefix, _ => .Suffix }",
-        "    let grp = GroupingSpec { primary: CLDR_NUM_SYMS[off + 9u64], secondary: CLDR_NUM_SYMS[off + 10u64], min_digits: CLDR_NUM_SYMS[off + 11u64] }",
+        "    let fl = CLDR_NUM_SYMS[off + 8u64]",
+        "    let pp: PercentPlacement = match fl >> 6u8 { 1u8 => .SuffixSpaced, 2u8 => .Prefix, _ => .Suffix }",
+        "    let grp = GroupingSpec { primary: (fl >> 3u8) & 7u8, secondary: fl & 7u8, min_digits: CLDR_NUM_SYMS[off + 9u64] }",
         "    NumberSymbols {",
-        "        decimal_sep: cldr_pool_str(CLDR_NUM_STRS, read_u16_le(CLDR_NUM_SYMS, off + 12u64).to_u64(), CLDR_NUM_SYMS[off + 14u64].to_u64())",
-        "        group_sep: cldr_pool_str(CLDR_NUM_STRS, read_u16_le(CLDR_NUM_SYMS, off + 15u64).to_u64(), CLDR_NUM_SYMS[off + 17u64].to_u64())",
-        "        minus_sign: cldr_pool_str(CLDR_NUM_STRS, read_u16_le(CLDR_NUM_SYMS, off + 18u64).to_u64(), CLDR_NUM_SYMS[off + 20u64].to_u64())",
-        "        percent_sign: cldr_pool_str(CLDR_NUM_STRS, read_u16_le(CLDR_NUM_SYMS, off + 21u64).to_u64(), CLDR_NUM_SYMS[off + 23u64].to_u64())",
+        "        decimal_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 10u64].to_u64(), CLDR_NUM_SYMS[off + 11u64].to_u64())",
+        "        group_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 12u64].to_u64(), CLDR_NUM_SYMS[off + 13u64].to_u64())",
+        "        minus_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 14u64].to_u64(), CLDR_NUM_SYMS[off + 15u64].to_u64())",
+        "        percent_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 16u64].to_u64(), CLDR_NUM_SYMS[off + 17u64].to_u64())",
         "        percent_placement: pp",
-        "        percent_sep: cldr_pool_str(CLDR_NUM_STRS, read_u16_le(CLDR_NUM_SYMS, off + 24u64).to_u64(), CLDR_NUM_SYMS[off + 26u64].to_u64())",
+        "        percent_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 18u64].to_u64(), CLDR_NUM_SYMS[off + 19u64].to_u64())",
         "        grouping: grp",
         "        numbering_system: ns",
         "    }",
@@ -246,12 +247,13 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         "    let fb_off = 0u64; let fb_len = 0u64",
         "    let i = start",
         "    while i < end {",
-        "        let off = i * 5u64",
-        "        if CLDR_COMPACT_PATS[off] == exp {",
-        "            let pc = CLDR_COMPACT_PATS[off + 1u64]",
-        "            let so = read_u16_le(CLDR_COMPACT_PATS, off + 2u64).to_u64()",
-        "            let sl = CLDR_COMPACT_PATS[off + 4u64].to_u64()",
-        "            if pc == want_cat || pc == 0xFFu8 { return cldr_pool_str(CLDR_NUM_STRS, so, sl) }",
+        "        let off = i * 4u64",
+        "        let ec = CLDR_COMPACT_PATS[off]",
+        "        if (ec >> 4u8) == exp {",
+        "            let pc = ec & 0x0Fu8",
+        "            let so = read_u16_le(CLDR_COMPACT_PATS, off + 1u64).to_u64()",
+        "            let sl = CLDR_COMPACT_PATS[off + 3u64].to_u64()",
+        "            if pc == want_cat || pc == 0x0Fu8 { return cldr_pool_str(CLDR_NUM_STRS, so, sl) }",
         "            if pc == 5u8 { fb_off = so; fb_len = sl }",
         "        }",
         "        i = i + 1u64",
@@ -263,7 +265,7 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         "    let count = 0u64; let last_exp = 0u8; let i = end",
         "    while i > start && count < 8u64 {",
         "        i = i - 1u64",
-        "        let exp = CLDR_COMPACT_PATS[i * 5u64]",
+        "        let exp = CLDR_COMPACT_PATS[i * 4u64] >> 4u8",
         "        if exp != last_exp { out_exps[count] = exp; count = count + 1u64; last_exp = exp }",
         "    }",
         "    count",

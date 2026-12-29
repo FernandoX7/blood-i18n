@@ -10,7 +10,7 @@ Path-scoped rules for the offline, stdlib-only Unicode CLDR v48 (`tools/cldrgen/
 2. **Offline Determinism & SHA-256 Pinning:**
    - Both generators must remain 100% Python standard library (`python3 -B`, zero third-party packages, zero `__pycache__` or `*.pyc`).
    - Upstream Unicode archives/suites are pinned by exact SHA-256 in `cldr-lock.json` and `conformance-lock.json`; normal builds, CI, and `./scripts/gate.sh` never access the network.
-   - `cldrgen.py --check` verifies all 6 `data/cldr_*.blood` modules + 3 `.bdat` profiles; `conformancegen.py --check` verifies byte-for-byte reproducibility of `tests/conformance_{mf2,cldr}_data.blood`.
+   - `cldrgen.py --check` verifies all 8 `data/cldr_*.blood` modules + 3 `.bdat` profiles; `conformancegen.py --check` verifies byte-for-byte reproducibility of `tests/conformance_{mf2,cldr}_data.blood`.
 3. **WASM Budget & Exclusion from Package Staging:**
    - Generated `--profile core` tables in `data/cldr_*.blood` must keep the 0-import `wasm32-unknown-unknown` probe `<= 360,000` B (`./scripts/verify-wasm.sh`), split string pools by feature for tree-shaking, and pass `blood lint --json` (`lexicon: true`) with `0` findings.
    - `tools/` is excluded from library `.blood` scans (`scripts/check-arch.py`, `scripts/arch_localizer.py`, `scripts/verify-examples.sh`, `scripts/verify-wasm.sh`).

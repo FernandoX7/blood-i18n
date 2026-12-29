@@ -24,9 +24,59 @@ CLDR_ARCHIVE_SHA256 = "d580253a99baea84f7fc361b91a73023f2268331a1671244cf8180b4e
 
 BDAT_MAGIC = b"BDAT"
 BDAT_VERSION = 1
-BDAT_SECTION_COUNT = 12
+BDAT_SECTION_COUNT = 15
 BDAT_HEADER_SIZE = 64
 BDAT_DIR_ENTRY_SIZE = 16
+
+# Canonical 48 MeasureUnit base IDs (0..43 direct CLDR units, 44..47 IEC binary digital units).
+CLDR_BASE_UNIT_KEYS = (
+    # Length (0..7)
+    "length-millimeter", "length-centimeter", "length-meter", "length-kilometer",
+    "length-inch", "length-foot", "length-yard", "length-mile",
+    # Mass (8..12)
+    "mass-milligram", "mass-gram", "mass-kilogram", "mass-ounce", "mass-pound",
+    # Temperature (13..15)
+    "temperature-celsius", "temperature-fahrenheit", "temperature-kelvin",
+    # Duration (16..25)
+    "duration-nanosecond", "duration-microsecond", "duration-millisecond", "duration-second",
+    "duration-minute", "duration-hour", "duration-day", "duration-week", "duration-month", "duration-year",
+    # Digital SI (26..32)
+    "digital-bit", "digital-byte", "digital-kilobyte", "digital-megabyte",
+    "digital-gigabyte", "digital-terabyte", "digital-petabyte",
+    # Digital IEC binary (33..36, composed from 1024p1..1024p4 + digital-byte)
+    "digital-kibibyte", "digital-mebibyte", "digital-gibibyte", "digital-tebibyte",
+    # Speed (37..39)
+    "speed-kilometer-per-hour", "speed-meter-per-second", "speed-mile-per-hour",
+    # Volume (40..43)
+    "volume-milliliter", "volume-liter", "volume-fluid-ounce", "volume-gallon",
+    # Area (44..47)
+    "area-square-meter", "area-square-kilometer", "area-square-foot", "area-acre",
+)
+UNIT_KEY_TO_ID = {k: i for i, k in enumerate(CLDR_BASE_UNIT_KEYS)}
+UNIT_WIDTHS = ("short", "narrow", "long")
+UNIT_WIDTH_TO_ID = {"short": 0, "narrow": 1, "long": 2}
+
+# Core locales baked into data/cldr_units.blood (--profile core); full 766 locales live in full.bdat.
+CORE_UNIT_LOCALES = (
+    "ar", "de", "en", "es", "fi", "fr", "he", "hi", "id", "it",
+    "ja", "ko", "nl", "pl", "pt", "ru", "sl", "tr", "zh",
+)
+
+# Canonical CLDR date/time availableFormats skeletons (indices 0..11).
+DATE_SKELETON_KEYS = (
+    "yMd", "yMMMd", "MMMd", "MMMEd", "yMMM", "yMMMM", "yQQQ",
+    "Hm", "hm", "Hms", "hms", "dt_med",
+)
+
+# Canonical CLDR date/time intervalFormats (kind 1..6) and diff-field indices.
+DATE_INTERVAL_GROUPS = (
+    (1, "yMMMd", ("y", "M", "d")),
+    (2, "yMd", ("y", "M", "d")),
+    (3, "yMMMM", ("y", "M")),
+    (4, "MMMd", ("M", "d")),
+    (5, "Hm", ("H", "m")),
+    (6, "hm", ("a", "h", "m")),
+)
 
 SUPPORTED_NUMBERING_SYSTEMS = ("latn", "arab", "arabext", "deva", "beng")
 NS_TO_ID = {name: idx for idx, name in enumerate(SUPPORTED_NUMBERING_SYSTEMS)}

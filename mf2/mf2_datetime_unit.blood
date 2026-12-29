@@ -365,10 +365,13 @@ priv fn localized_unit_label(locale: Locale, unit: str) -> str {
 }
 
 /// Formats `:unit` into `out` from `MessageArg.Unit` or numeric operand + `unit` option.
+/// Preserves media shorthand compatibility (`px`, `ms`, `dB`, `MP`, `MP/s`) and leverages
+/// CLDR `MeasureUnit` formatting for standard CLDR unit identifiers (with optional `width`).
 priv fn format_mf2_unit_into(
     locale: Locale,
     raw_arg: Option<MessageArg>,
     unit_opt: Option<str>,
+    width_opt: Option<str>,
     min_dp_opt: Option<u8>,
     max_dp_opt: Option<u8>,
     use_grouping: bool,
@@ -383,14 +386,18 @@ priv fn format_mf2_unit_into(
         }
     }
     if unit_raw.is_empty() { return .Err(.BadOption) }
+    let width: UnitWidth = match width_opt {
+        .None | .Some("short") => .Short, .Some("narrow") => .Narrow, .Some("long") => .Long
+        _ => return .Err(.BadOption)
+    }
     let min_dp = min_dp_opt ?? 0u8
     let max_dp = max_dp_opt ?? std.num.max<u8>(min_dp, 3u8)
-    format_decimal_with_provider_into(locale, dec, NumberOptions {
-        min_fraction_digits: min_dp
-        max_fraction_digits: max_dp
-        use_grouping
-        rounding: .HalfEven
-    }, mut out)
+    let num_opts = NumberOptions { min_fraction_digits: min_dp, max_fraction_digits: max_dp, use_grouping, rounding: .HalfEven }
+    if MeasureUnit.parse(unit_raw) is .Some(mu) {
+        format_measure_with_provider_into(locale, dec, mu, MeasureOptions { width, number: num_opts }, mut out)
+        return .Ok(())
+    }
+    format_decimal_with_provider_into(locale, dec, num_opts, mut out)
     out.push_str(NBSP)
     out.push_str(localized_unit_label(locale, unit_raw))
     .Ok(())

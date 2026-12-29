@@ -20,6 +20,8 @@ reads:
   - plural.blood
   - number/
   - units.blood
+  - measure.blood
+  - measure_types.blood
   - datetime/
   - display_names.blood
   - list.blood
@@ -33,6 +35,8 @@ forbidden:
   - plural_operands.blood
   - number/
   - units.blood
+  - measure.blood
+  - measure_types.blood
   - datetime/
   - display_names.blood
   - list.blood
