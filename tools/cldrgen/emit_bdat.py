@@ -13,12 +13,18 @@ from cldr_common import (
     BDAT_MAGIC,
     BDAT_SECTION_COUNT,
     BDAT_VERSION,
+    CLDR_BASE_UNIT_KEYS,
     CORE_BASE_LOCALES,
     CORE_DATE_LOCALES,
     CORE_DISPLAY_LOCALES,
     CORE_REGIONAL_LOCALES,
+    CORE_UNIT_LOCALES,
+    DATE_INTERVAL_GROUPS,
+    DATE_SKELETON_KEYS,
     NS_TO_ID,
     PLURAL_CAT_TO_ID,
+    UNIT_WIDTHS,
+    UNIT_WIDTH_TO_ID,
     fnv1a_64,
     pack_iso3_u32,
     pack_lang_u64,
@@ -27,6 +33,7 @@ from cldr_common import (
     pack_script_u32,
     try_split_locale_key,
 )
+from emit_blood_units import _encode_unit_prefix
 from plurals_compile import compile_plural_tables
 
 
@@ -86,7 +93,10 @@ def build_bdat(ir: dict, profile: str = "full", locales: list[str] | None = None
         allowed.add("en")
         flags = 1 << 2
     elif profile == "core":
-        allowed = set(CORE_BASE_LOCALES) | set(CORE_REGIONAL_LOCALES) | set(CORE_DATE_LOCALES) | set(CORE_DISPLAY_LOCALES)
+        allowed = (
+            set(CORE_BASE_LOCALES) | set(CORE_REGIONAL_LOCALES)
+            | set(CORE_DATE_LOCALES) | set(CORE_DISPLAY_LOCALES) | set(CORE_UNIT_LOCALES)
+        )
         flags = 1 << 0
     elif profile == "full":
         allowed = None
@@ -305,6 +315,92 @@ def build_bdat(ir: dict, profile: str = "full", locales: list[str] | None = None
     sec10 = b"".join(r for _, r in sec10_rows)
     sec11 = b"".join(r for _, r in sec11_rows)
 
+    # Section 12: UNIT_PATTERNS (24 B/entry: lang:u64, qual:u32, uid:u8, wid:u8, cid:u8, pfx:u8, len:u16, pad:u16, off:u32)
+    sec12_map: dict[tuple[int, int, int, int, int], bytes] = {}
+    for loc, udata in sorted(ir.get("units", {}).items()):
+        if not _locale_matches_filter(loc, allowed):
+            continue
+        parsed_key = try_split_locale_key(loc)
+        if parsed_key is None:
+            continue
+        lr, qr = parsed_key
+        for width in UNIT_WIDTHS:
+            wid = UNIT_WIDTH_TO_ID[width]
+            w_obj = udata.get(width, {})
+            for uid, ukey in enumerate(CLDR_BASE_UNIT_KEYS):
+                pats = w_obj.get(ukey)
+                if not pats:
+                    continue
+                if "*" in pats:
+                    pfx, body = _encode_unit_prefix(pats["*"])
+                    so, sl = pool.intern(body)
+                    sec12_map[(lr, qr, uid, wid, 0xFF)] = struct.pack("<QIBBBBHHI", lr, qr, uid, wid, 0xFF, pfx, sl, 0, so)
+                else:
+                    for cname, pat in sorted(pats.items()):
+                        if cname not in PLURAL_CAT_TO_ID:
+                            continue
+                        cid = PLURAL_CAT_TO_ID[cname]
+                        pfx, body = _encode_unit_prefix(pat)
+                        so, sl = pool.intern(body)
+                        sec12_map[(lr, qr, uid, wid, cid)] = struct.pack("<QIBBBBHHI", lr, qr, uid, wid, cid, pfx, sl, 0, so)
+            per_pat = udata.get("per", {}).get(width)
+            if per_pat:
+                so, sl = pool.intern(per_pat)
+                sec12_map[(lr, qr, 254, wid, 0xFF)] = struct.pack("<QIBBBBHHI", lr, qr, 254, wid, 0xFF, 0, sl, 0, so)
+    sec12_rows = sorted(sec12_map.items())
+    sec12 = b"".join(r for _, r in sec12_rows)
+
+    # Section 13: RANGE_TIME_SEPS (24 B/entry: lang:u64, qual:u32, rng_off:u32, rng_len:u16, tsep_len:u16, tsep_off:u32)
+    sec13_map: dict[tuple[int, int], bytes] = {}
+    for loc, entry in sorted(ir.get("ranges", {}).items()):
+        if not _locale_matches_filter(loc, allowed):
+            continue
+        parsed_key = try_split_locale_key(loc)
+        if parsed_key is None:
+            continue
+        lr, qr = parsed_key
+        ro, rl = pool.intern(entry.get("rng", "{0}\u2013{1}"))
+        to, tl = pool.intern(entry.get("tsep", ":"))
+        sec13_map[(lr, qr)] = struct.pack("<QIIHHI", lr, qr, ro, rl, tl, to)
+    sec13_rows = sorted(sec13_map.items())
+    sec13 = b"".join(r for _, r in sec13_rows)
+
+    # Section 14: DATE_SKELETONS_INTERVALS (24 B/entry: lang:u64, qual:u32, kind:u8, sub:u8, len:u16, off:u32, pad:u32)
+    sec14_map: dict[tuple[int, int, int, int], bytes] = {}
+    for loc, sk_map in sorted(ir.get("skeletons", {}).items()):
+        if not _locale_matches_filter(loc, allowed):
+            continue
+        parsed_key = try_split_locale_key(loc)
+        if parsed_key is None:
+            continue
+        lr, qr = parsed_key
+        for sid, sk_key in enumerate(DATE_SKELETON_KEYS):
+            val = sk_map.get(sk_key)
+            if val:
+                so, sl = pool.intern(val)
+                sec14_map[(lr, qr, 0, sid)] = struct.pack("<QIBBHII", lr, qr, 0, sid, sl, so, 0)
+    for loc, iv_map in sorted(ir.get("intervals", {}).items()):
+        if not _locale_matches_filter(loc, allowed):
+            continue
+        parsed_key = try_split_locale_key(loc)
+        if parsed_key is None:
+            continue
+        lr, qr = parsed_key
+        for kid, grp_name, diff_keys in DATE_INTERVAL_GROUPS:
+            g_obj = iv_map.get(grp_name, {})
+            if isinstance(g_obj, dict):
+                for did, dk in enumerate(diff_keys):
+                    val = g_obj.get(dk)
+                    if val:
+                        so, sl = pool.intern(val)
+                        sec14_map[(lr, qr, kid, did)] = struct.pack("<QIBBHII", lr, qr, kid, did, sl, so, 0)
+        fb = iv_map.get("fb")
+        if isinstance(fb, str) and fb:
+            so, sl = pool.intern(fb)
+            sec14_map[(lr, qr, 7, 0)] = struct.pack("<QIBBHII", lr, qr, 7, 0, sl, so, 0)
+    sec14_rows = sorted(sec14_map.items())
+    sec14 = b"".join(r for _, r in sec14_rows)
+
     sec0 = pool.to_bytes()
     sections = [
         (0, sec0, len(sec0)),
@@ -319,6 +415,9 @@ def build_bdat(ir: dict, profile: str = "full", locales: list[str] | None = None
         (9, sec9, len(sec9_rows)),
         (10, sec10, len(sec10_rows)),
         (11, sec11, len(sec11_rows)),
+        (12, sec12, len(sec12_rows)),
+        (13, sec13, len(sec13_rows)),
+        (14, sec14, len(sec14_rows)),
     ]
     assert len(sections) == BDAT_SECTION_COUNT
 
@@ -360,7 +459,7 @@ def verify_bdat_bytes(data: bytes) -> dict[str, int | str]:
     if data[32:64] != bytes(32):
         raise ValueError("BDAT reserved header bytes non-zero")
 
-    rec_sizes = (1, 16, 32, 32, 8, 48, 24, 24, 32, 24, 24, 24)
+    rec_sizes = (1, 16, 32, 32, 8, 48, 24, 24, 32, 24, 24, 24, 24, 24, 24)
     counts: dict[str, int | str] = {"total_bytes": total_len, "flags": flags}
     pool_bytes = b""
     for i in range(BDAT_SECTION_COUNT):
