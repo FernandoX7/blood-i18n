@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internacionalização e Unicode MessageFormat 2.0 em Blood puro para nativo e WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal exato de 96 bits · CLDR v48 · MF2 WG 450/450 · Plurais 11,2 ns</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Decimal exato de 96 bits · CLDR v48 · UCA Collator · MF2 WG 450/450 · Plurais 9,4 ns</i>
 </p>
 
 <p align="center">
@@ -55,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.26 puro · Zero <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 imports WASM</b><br><sub><code>341,523</code> B / orçamento <code>360,000</code> B</sub></td>
-    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 cardinais · 108 ordinais · 166 moedas</sub></td>
-    <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Parte 9 · BiDi automático &lt;bdi&gt;</sub></td>
+    <td align="center" width="25%"><b>0 imports WASM</b><br><sub><code>346,851</code> B / orçamento <code>360,000</code> B</sub></td>
+    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 plurais · 166 moedas · 48 unidades</sub></td>
+    <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) é uma biblioteca de internacionalização autocontida para Blood <code>0.0.26</code>. Ela reúne tags BCP 47 inline <code>Copy</code>, detecção e isolamento BiDi Unicode 18.0.0, dados CLDR v48 offline fixados por SHA-256 com <code>service i18n.DataProvider</code> plugável, Unicode MessageFormat 2.0 completo (LDML Parte 9) com <code>service i18n.Mf2Functions</code>, <code>CompiledCatalog</code> pré-compilado, o efeito algébrico puro <code>service i18n.Localizer</code>, pseudolocalização e renderização HTML segura contra XSS dentro de um pacote <code>caps: []</code> limitado e protegido contra HashDoS.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) é uma biblioteca de internacionalização autocontida para Blood <code>0.0.26</code>. Ela reúne tags BCP 47 inline <code>Copy</code>, detecção e isolamento BiDi Unicode 18.0.0, dados CLDR v48 offline fixados por SHA-256 com <code>service i18n.DataProvider</code> plugável, <code>MeasureUnit</code> / <code>DurationFormat</code> / intervalos / <code>DateSkeleton</code> / <code>*_to_parts</code>, <code>Collator</code> UCA/CLDR puro com aceleração SIMD ASCII, conversão de maiúsculas/minúsculas por idioma, segmentadores UAX #29 zero-copy, Unicode MessageFormat 2.0 completo (LDML Parte 9) com <code>service i18n.Mf2Functions</code>, <code>CompiledCatalog</code> pré-compilado, o efeito algébrico puro <code>service i18n.Localizer</code>, pseudolocalização e renderização HTML segura contra XSS dentro de um pacote <code>caps: []</code> limitado e protegido contra HashDoS.</sub></p>
 
 ---
 
@@ -78,7 +78,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.5.0" }
         }
     ]
 }
@@ -108,13 +108,14 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | Área | Recursos | Módulos |
 |---|---|---|
-| **Dados CLDR v48 e `DataProvider`** | Tabelas CLDR `48.2.3` offline fixadas por SHA-256 (núcleo enxuto `BakedProvider` + pacotes binários `.bdat` v1 zero-copy `BlobProvider.from_bytes`) e efeito puro `service i18n.DataProvider` (`caps: []`). | `data/provider.blood`, `data/blob.blood`, `data/cldr_*.blood` |
-| **BCP 47, RTL e BiDi** | Subtags inline `Copy` (`Language`, `Script`, `Region`), extensões `-u-` canônicas (`ca`, `co`, `hc`, `ms`, `nu`), cadeias de fallback `NonEmptyVec`, subtags prováveis e aliases CLDR, RTL para 37 escritas, `TextDirection.detect` Unicode 18.0.0 com zero alocação. | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
+| **Dados CLDR v48 e `DataProvider`** | Tabelas CLDR `48.2.3` offline fixadas por SHA-256 (núcleo enxuto `BakedProvider` + pacotes binários `.bdat` v1 de 16 seções zero-copy `BlobProvider.from_bytes`) e efeito puro `service i18n.DataProvider` (`caps: []`). | `data/provider.blood`, `data/blob*.blood`, `data/cldr_*.blood`, `data/unicode_*.blood` |
+| **BCP 47, RTL e BiDi** | Subtags inline `Copy` (`Language`, `Script`, `Region`), extensões `-u-` canônicas (`ca`, `co`, `hc`, `kb`, `kf`, `kn`, `ms`, `nu`), cadeias de fallback `NonEmptyVec`, subtags prováveis e aliases CLDR, RTL para 37 escritas, `TextDirection.detect` Unicode 18.0.0 com zero alocação. | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
 | **Negociação HTTP e POSIX** | Analisador limitado de `Accept-Language` segundo RFC 9110 (`q` em milésimos exatos, exclusões `;q=0`), Lookup e Filtering segundo RFC 4647, detecção de `LC_ALL` / `LC_MESSAGES` / `LANG`. | `locale/negotiate.blood`, `i18n.blood` |
 | **Plurais CLDR de 6 formas e intervalos** | Regras exatas cardinais (224 idiomas), ordinais (108 idiomas) e de intervalos plurais (91 idiomas) em `Zero`, `One`, `Two`, `Few`, `Many`, `Other` sobre `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`). | `plural.blood`, `plural_operands.blood` |
 | **MF2 completo, IR compilado e `<bdi>` HTML** | LDML Parte 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, `:ns:func` personalizadas (`FunctionRegistry` e `service Mf2Functions`), `@attr`, `FormatResult` diagnóstico, isolamento `FSI`..`PDI` e `<bdi>`, `CompiledMessage` pré-compilado, `html.Html` seguro contra XSS (17 tags permitidas). | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
-| **Números exatos e 166 moedas** | Formatação `decimal.Decimal` de 96 bits (agrupamento ocidental `3,3` e indiano `3,2`), 5 sistemas numéricos (`latn`, `arab`, `arabext`, `deva`, `beng`), `*_into` zero-alocação e `parse_decimal`, todas as 166 moedas ativas ISO 4217 + 255 regiões padrão, estilos `Standard` e `Accounting`. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
-| **Unidades, datas, listas e nomes** | Bytes SI/IEC, `MP`, `px`, `ms`, `dB`, datas civis `std.time` com `CalendarForm` (`Format` vs `Standalone`), `RelativeStyle.Auto`, listas CLDR, `Intl.DisplayNames` (`language`, `script`, `region`, `currency`). | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **Números exatos, 166 moedas e intervalos** | Formatação `decimal.Decimal` de 96 bits (agrupamento ocidental `3,3` e indiano `3,2`), 5 sistemas numéricos (`latn`, `arab`, `arabext`, `deva`, `beng`), `*_into` zero-alocação e `parse_decimal`, todas as 166 moedas ativas ISO 4217 + 255 regiões padrão, estilos `Standard`/`Accounting`, intervalos localizados e `format_*_to_parts` (`NumberPart`). | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
+| **Unidades, durações, datas e esqueletos** | `MeasureUnit` CLDR de 8 domínios (48 unidades + `Per`, `Short`/`Narrow`/`Long`), `DurationFormat` (`Long`/`Short`/`Narrow`/`Digital`), bytes SI/IEC, datas `std.time` com `CalendarForm`, `DateSkeleton` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`, etc.), intervalos de data/hora, `DatePart`/`ListPart`, `RelativeStyle.Auto`, listas CLDR, `Intl.DisplayNames`. | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
+| **Colação, maiúsculas e segmentação** | `Collator` UCA 17.0.0 / CLDR 48.2 em Blood puro (4 níveis, adaptações por idioma, ordenação numérica, `sort_key_into`, `contains`, caminho rápido SIMD `std.simd.u8x16`), `to_upper`/`to_lower`/`to_title` sensíveis ao idioma (`tr`/`az`, `de`, `el`, `nl`, `lt`; 120/120 `SpecialCasing.txt`), e `WordSegmenter` (`is_word_like`) + `SentenceSegmenter` UAX #29 zero-copy com supressões CLDR. | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
 | **`Localizer`, `Catalog` e Audit v2** | Efeito puro `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + orçamento `capacity_bytes`, `CompiledCatalog`, `Translator` sem clonagem e `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON e SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
@@ -137,6 +138,7 @@ Cada exemplo é um código Blood `0.0.26` independente, verificado em um workspa
 | [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | `Catalog.from_json` aninhado + `CatalogAudit` detectando `MissingPluralBranch` em polonês em comparação a um catálogo limpo de 4 formas. |
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `service i18n.Localizer` com `Localizer.Catalog`, `Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)` e `Localizer.Keys`. |
 | [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`, MF2 `:datetime` / `:unit` / `:list`, `:acme:badge` personalizado com `FunctionRegistry` e isolamento BiDi `<bdi>`. |
+| [`examples/08_units_collation_casing_segments.blood`](../../examples/08_units_collation_casing_segments.blood) | `MeasureUnit` CLDR (`Per` e plurais), `DurationFormat`, intervalos de moeda/data, `DateSkeleton`, `Collator` (`sv`, numérico, `contains`), maiúsculas/minúsculas (`tr`/`el`/`nl`/`de`), `WordSegmenter` e `SentenceSegmenter`. |
 
 ---
 
@@ -147,25 +149,33 @@ Medido em Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Benchmark | Carga de trabalho | Mediana (ns/iter) | p95 (ns/iter) | RSS de pico |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | Plurais de 6 formas em árabe + esloveno + lituano (0 alocações) | `11.23` | `11.31` | `2.4 MiB` |
-| `i18n.bench_plural_cardinal` | Plurais cardinais em polonês + russo + francês (0 alocações) | `11.39` | `11.40` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + intervalo + moeda + mês | `28.54` | `29.67` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alocações) | `29.56` | `29.63` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` agrupamento indiano `3,2` (0 alocações) | `32.32` | `33.58` | `2.4 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` `Decimal` ISO 4217 (0 alocações) | `37.15` | `38.16` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` em `"1.234.567,89"` em `de-DE` (0 alocações) | `38.43` | `38.85` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | Normalização de dígitos árabes (`ar-SA`) + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Plural ICU1 pré-compilado + HTML `*_into` seguro contra XSS (0 alocações) | `67.24` | `67.90` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | Canonicalização de 3 tags BCP 47 (subtags `Copy`) | `72.75` | `73.37` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` sem clonagem + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` pré-compilado + `<bdi>` automático em `html_into` | `136.3` | `137.5` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` para `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | MF2 pré-compilado `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` com 5 entradas entre 15 idiomas | `289.1` | `295.1` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | Plural ICU1 interpretado + `html.Html` seguro contra XSS | `321.8` | `327.8` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | Parsing JSON aninhado e achatamento em `SecureMap` | `529.7` | `603.6` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | MF2 interpretado `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | Plurais de 6 formas em árabe + esloveno + lituano (0 alocações) | `9.40` | `9.60` | `2.5 MiB` |
+| `i18n.bench_plural_cardinal` | Plurais cardinais em polonês + russo + francês (0 alocações) | `10.32` | `11.89` | `2.5 MiB` |
+| `i18n.bench_collator_ascii_simd` | Caminho rápido ASCII SIMD `u8x16` em `Collator.compare` (0 alocações) | `11.95` | `12.79` | `2.5 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` plural + intervalo + moeda + mês | `24.70` | `25.84` | `2.6 MiB` |
+| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alocações) | `25.67` | `27.57` | `2.4 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` agrupamento indiano `3,2` (0 alocações) | `31.28` | `33.00` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` em `"1.234.567,89"` em `de-DE` (0 alocações) | `35.96` | `36.92` | `2.5 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` `Decimal` ISO 4217 (0 alocações) | `39.67` | `40.58` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Normalização de dígitos árabes (`ar-SA`) + `parse_decimal` | `41.25` | `42.58` | `2.5 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Plural ICU1 pré-compilado + HTML `*_into` seguro contra XSS (0 alocações) | `70.26` | `78.36` | `2.7 MiB` |
+| `i18n.bench_locale_parse` | Canonicalização de 3 tags BCP 47 (subtags `Copy`) | `72.97` | `73.87` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` sem clonagem + `html_into` | `95.01` | `96.44` | `2.8 MiB` |
+| `i18n.bench_format_measure_into` | `format_measure_into` unidades simples + compostas `Per` (0 alocações) | `140.1` | `140.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` pré-compilado + `<bdi>` automático em `html_into` | `142.7` | `145.8` | `2.8 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | MF2 pré-compilado `.input` + `.match` + `{#bold}` + `:bytes` | `144.4` | `145.7` | `2.8 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.2` | `164.3` | `2.8 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` para `es`) + `html_into` | `159.4` | `164.1` | `2.8 MiB` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `185.6` | `186.6` | `2.6 MiB` |
+| `i18n.bench_format_duration_into` | `format_duration_into` estilos `Long` + `Digital` (0 alocações) | `242.1` | `247.6` | `2.7 MiB` |
+| `i18n.bench_case_map_locale_into` | `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `268.8` | `274.6` | `2.5 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` com 5 entradas entre 15 idiomas | `288.7` | `294.2` | `2.5 MiB` |
+| `i18n.bench_format_ranges_into` | Intervalos localizados `*_range_into` de moeda, data e unidade (0 alocações) | `298.9` | `300.7` | `2.8 MiB` |
+| `i18n.bench_format_message_plural_html` | Plural ICU1 interpretado + `html.Html` seguro contra XSS | `315.4` | `323.7` | `2.7 MiB` |
+| `i18n.bench_catalog_from_json` | Parsing JSON aninhado e achatamento em `SecureMap` | `464.8` | `531.5` | `2.6 MiB` |
+| `i18n.bench_mf2_match_markup` | MF2 interpretado `.input` + `.match` + `{#bold}` + `:bytes` | `1,161.0` | `1,164.1` | `2.9 MiB` |
+| `i18n.bench_collator_unicode_sort_key_into` | `Collator.sort_key_into` UCA/CLDR (NFD + adaptação, 0 alocações) | `1,374.2` | `1,904.3` | `2.6 MiB` |
+| `i18n.bench_segmenter_word_sentence` | `WordSegmenter` UAX #29 + `SentenceSegmenter` CLDR zero-copy | `1,503.2` | `1,536.2` | `2.5 MiB` |
 
 ---
 
@@ -179,14 +189,14 @@ O [**Tiny Blood**](https://tinyblood.com/) executa o `blood-i18n` em produção 
 <a id="compatibility"></a>
 ## Compatibilidade e verificação
 
-- **Toolchain e alvos:** Construído para Blood `0.0.26`; verificado nativamente no macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), na VM do Blood e verificado mecanicamente com 0 imports para `wasm32-unknown-unknown` (`341,523` B / orçamento de `360,000` B via `./scripts/verify-wasm.sh`).
-- **Conformidade com padrões:** Verificado mecanicamente offline nas suítes oficiais Unicode MF2 WG (`LDML48.2`, **450/450** testes não-NFC aprovados; 11 casos NFC documentados) e Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinais, **1,174/1,174** ordinais, **441/441** intervalos plurais, **166/166** moedas ISO 4217, **37/37** símbolos numéricos principais, **452/452** `likelySubtags` principais); consulte [docs/CONFORMANCE.md](../CONFORMANCE.md).
+- **Toolchain e alvos:** Construído para Blood `0.0.26`; verificado nativamente no macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), na VM do Blood e verificado mecanicamente com 0 imports para `wasm32-unknown-unknown` (`346,851` B / orçamento de `360,000` B via `./scripts/verify-wasm.sh`).
+- **Conformidade com padrões:** Verificado mecanicamente offline nas suítes oficiais Unicode MF2 WG (`LDML48.2`, **450/450** testes não-NFC aprovados; 11 casos NFC documentados), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinais, **1,174/1,174** ordinais, **441/441** intervalos plurais, **166/166** moedas ISO 4217, **37/37** símbolos numéricos principais, **452/452** `likelySubtags` principais), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) e CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted em `blood test`, `434,107/434,107` completo); consulte [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Segurança e limites contra DoS:** Impõe limites estritos de bytes de entrada, profundidade de aninhamento, ramificações, declarações, chaves de catálogo, `MAX_DATA_BLOB_BYTES` e `capacity_bytes` de `std.SecureMap` com aritmética protegida contra overflow (`a > limit || b > limit - a`); consulte [SECURITY.md](../../SECURITY.md).
 - **Suíte de verificação:**
 
 ```sh
-./scripts/gate.sh                      # Harness, arquitetura, sensores, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 7 exemplos, wasm32 0 imports
-blood test --fuzz 10s --tag fuzz       # Fuzzing em VM guiado por cobertura em 16 alvos
+./scripts/gate.sh                      # Harness, arquitetura, sensores, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 8 exemplos, wasm32 0 imports
+blood test --fuzz 10s --tag fuzz       # Fuzzing em VM guiado por cobertura em 22 alvos
 blood test --asan --skip-tag fuzz      # Suíte nativa com AddressSanitizer
 blood bench --samples 5                # Microbenchmarks estatísticos (-O3)
 ```
@@ -196,7 +206,7 @@ blood bench --samples 5                # Microbenchmarks estatísticos (-O3)
 <a id="roadmap"></a>
 ## Roteiro e status pré-1.0
 
-`blood-i18n` está sendo evoluído ativamente para atingir **qualidade oficial de primeira classe (`pkg/i18n`) do Blood** (`v1.0.0`): partindo do pipeline offline CLDR v48, `service i18n.DataProvider`, conformidade completa Unicode MF2 e isolamento BiDi automático da `v0.4.0`, os próximos lançamentos trarão formatação universal CLDR `MeasureUnit` e intervalos, ordenação Unicode UCA (`Collator`), geração de código com segurança de tipos em tempo de compilação (`i18n.gen`) e pontes para o ecossistema (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+`blood-i18n` está sendo evoluído ativamente para atingir **qualidade oficial de primeira classe (`pkg/i18n`) do Blood** (`v1.0.0`): partindo do pipeline offline CLDR v48, `service i18n.DataProvider`, unidades `MeasureUnit`/intervalos/`DateSkeleton`, `Collator` UCA/CLDR, maiúsculas por idioma, segmentação UAX #29 e conformidade completa Unicode MF2 da `v0.5.0`, os próximos lançamentos trarão geração de código com segurança de tipos em tempo de compilação (`i18n.gen`), formatos TMS (ARB, XLIFF 2.0, Gettext `.po`) e pontes para o ecossistema (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
 
 > [!NOTE]
 > Tanto Blood (`0.0.x`) quanto `blood-i18n` (`0.x`) são pré-1.0 e evoluem rapidamente. As próximas versões menores podem incluir mudanças incompatíveis de API no caminho até a `v1.0.0`. Acompanhe os próximos marcos e objetivos de arquitetura em [docs/ROADMAP.md](../ROADMAP.md).

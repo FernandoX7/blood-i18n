@@ -1,4 +1,4 @@
-# Standards Conformance Scorecard (`blood-i18n` `v0.4.1`)
+# Standards Conformance Scorecard (`blood-i18n` `v0.5.0`)
 
 Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`.
 
@@ -19,6 +19,11 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 | **CLDR v48 `likelySubtags.txt`** (global all-languages) | `release-48-2` (`11299982`) | Full global table under lean `--profile core` | **894** | **1,802** | **49.6%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
 | **CLDR v48 `localeCanonicalization.txt`** | `release-48-2` (`11299982`) | Full CLDR alias & variant matrix | **963** | **1,773** | **54.3%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
 | **Unicode 18.0.0 BiDi (`DerivedBidiClass.txt`)** | `Unicode 18.0.0` | All 1,114,112 code points (`R` \| `AL`, UAX #9 P2/P3) | **100%** | **100%** | **100.0%** | [locale/bidi.blood](../locale/bidi.blood), [mf2_phase5_tests.blood](../tests/mf2_phase5_tests.blood) |
+| **Unicode 18.0.0 `SpecialCasing.txt`** | `Unicode 18.0.0` | All unconditional + locale/context-sensitive rules (`tr`/`az`, `de`, `el`, `lt`, `nl`) | **120** | **120** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
+| **Unicode 18.0.0 UAX #29 `WordBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD word boundary test suite | **1,944** | **1,944** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
+| **Unicode 18.0.0 UAX #29 `SentenceBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD sentence boundary test suite | **512** | **512** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
+| **CLDR v48 / UCA 17.0.0 `CollationTest` (Non-Ignorable)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`206,298/206,298` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
+| **CLDR v48 / UCA 17.0.0 `CollationTest` (Shifted)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`227,809/227,809` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
 
 ---
 
@@ -79,6 +84,21 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 - **Source:** Unicode 18.0.0 `DerivedBidiClass.txt` (SHA-256 `d9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607`).
 - **Coverage:** `TextDirection.detect` implements the UAX #9 P2/P3 first-strong directional heuristic (skipping balanced `FSI`/`LRI`/`RLI`..`PDI` isolate spans) with 100% exact `Bidi_Class=R|AL` bitsets across all 1,114,112 Unicode 18.0.0 code points (90 `u64` words = 720 B) and BMP `L` coverage (1,402 B), verified at **0 heap allocations** via `@budget(max_heap_allocs: 0)`.
 - **HTML & Audit Parity:** `parts_to_html` and `CompiledMessage.format_html_into` lower `FSI`/`LRI`/`RLI`..`PDI` runs into semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` elements while HTML-escaping text and auto-closing unbalanced spans. Explicit `{#bdi}...{/bdi}` is allowlisted (17 safe HTML tags), while raw BiDi control code points (`U+2066..U+2069`, `U+202A..U+202E`) embedded directly in catalog templates remain flagged by `CatalogAudit` as `TerminalHazard`.
+
+---
+
+## 4. Unicode 18.0.0 Casing, UAX #29 Segmentation & CLDR 48.2 / UCA 17.0.0 Collation
+
+- **Upstream sources:**
+  - Unicode `18.0.0` UCD: `SpecialCasing.txt` (SHA-256 `8538dea5...`), `WordBreakTest.txt` (SHA-256 `3dd70c07...`), `SentenceBreakTest.txt` (SHA-256 `84ca7516...`).
+  - `unicode-org/cldr` tag `release-48-2` (`11299982335beb974c1c63c45265184e759c0f41`, UCA `17.0.0` `allkeys_CLDR.txt`): `CollationTest_CLDR_NON_IGNORABLE_SHORT.txt` (SHA-256 `7063c05a...`) and `CollationTest_CLDR_SHIFTED_SHORT.txt` (SHA-256 `51a2f9d9...`).
+- **Pinned offline snapshots:**
+  - Data IR: `tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz` (SHA-256 `718bf8d8e7f7bb278f065cd98089d3b93de497dd137c28045a1be776bd4eb1c0`).
+  - Conformance vectors: `tools/conformancegen/data/unicode18-text-vectors.json.gz` (SHA-256 `b4509639c636207bfff8fe054922b892c205f222bf8b92c2fd5e6deb56b5bbd3`).
+- **Scope & Coverage:**
+  - **Locale-Aware Case Mapping (`text/case_map.blood`):** All **120/120** official Unicode 18.0.0 `SpecialCasing.txt` rules (unconditional multi-code-point expansions such as `ß` -> `SS`, `ﬁ` -> `FI`, `ΐ` -> `Ϊ́`, plus Greek `Final_Sigma`, Lithuanian `After_Soft_Dotted` / `More_Above` / `After_I`, Turkish & Azerbaijani dotted/dotless `i`/`İ`/`ı`/`I`, and Dutch `IJ` titlecasing).
+  - **UAX #29 Word & Sentence Segmentation (`text/word_segmenter.blood`, `text/sentence_segmenter.blood`):** **1,944/1,944** (`100.0%`) official `WordBreakTest.txt` vectors and **512/512** (`100.0%`) official `SentenceBreakTest.txt` vectors, returning zero-copy `(u64, u64)` byte spans, plus CLDR 48.2 sentence-break suppression tables (`de`, `en`, `es`, `fr`, `it`, `pt`, `ru`).
+  - **UCA 17.0.0 / CLDR 48.2 Collation (`collation/`):** Complete CLDR root DUCET (`allkeys_CLDR.txt`, 38,787 single-CP mappings + contractions + expansions + NFD + implicit CJK/unassigned weights) plus CLDR language tailorings (`de` standard/`phonebk`/`search`, `sv`, `es` standard/`trad`, `fr`/`fr-CA`/`-u-kb`, `pl`, `cs`, `tr`/`az`, `da`/`nb`/`nn`/`no`, `fi`, `sk`, `lt`, `ro`, `ru`, `el`, `he`, `ja`, `zh` `pinyin`/`stroke`) and Section 15 `COLLATION_TAILORINGS` in zero-copy `.bdat` v1 packs. The stratified `blood test` conformance suite evaluates **3,000/3,000** Non-Ignorable and **3,000/3,000** Shifted pairs directly in `caps: []` tests, and the full upstream suites (**206,298/206,298** Non-Ignorable + **227,809/227,809** Shifted = **434,107/434,107**, `100.0%`) pass with zero failures.
 
 ---
 

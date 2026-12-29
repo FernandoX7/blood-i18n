@@ -3,7 +3,7 @@
 `blood-i18n` is actively evolving toward **first-class, official Blood standard-package quality** (`Dep { name: "i18n", source: .Blood }`): ICU4X-grade zero-allocation performance, full Unicode CLDR v48 and MessageFormat 2.0 conformance, Blood-native algebraic effects (`service` / `provide`), compile-time type-safe message code generation (`i18n.gen`), and turnkey ecosystem bridges, while keeping the core `i18n` package strictly pure (`caps: []`, zero FFI, zero `std.Unsafe`, 0-import `wasm32-unknown-unknown`).
 
 > [!NOTE]
-> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.5.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
+> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.6.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
@@ -35,12 +35,12 @@
 - **Automatic BiDi Isolation:** Unicode `FSI`/`PDI` isolation in plain text, `<bdi>` emission in `parts_to_html`, and `TextDirection.detect`.
 - **Automated Conformance Scorecards:** Official Unicode MF2 WG JSON conformance suite and CLDR v48 plural/locale test vectors integrated directly into `blood test`, publishing a verified conformance scorecard.
 
-### `v0.5.0` -- Universal Formatting, Ranges, Collation, Case Mapping & Segmentation
+### `v0.5.0` (Shipped) -- Universal Formatting, Ranges, Collation, Case Mapping & Segmentation
 
-- **General CLDR `MeasureUnit` Formatting:** Universal measurement units (`Length`, `Mass`, `Temperature`, `Duration`, `Digital`, `Speed`, `Volume`, `Area`, compound `Per` units, pluralized `Short`/`Narrow`/`Long` widths) alongside backward-compatible media helpers.
-- **Durations, Ranges, Skeletons & Parts:** `DurationFormat`, `format_number_range`, `format_currency_range`, `format_date_range` (with CLDR plural ranges), CLDR date/time skeletons (`yMMMd`, `MMMEd`, `yQQQ`), and `format_to_parts` (`NumberPart`, `DatePart`, `ListPart`).
-- **Unicode Collation (`Collator`):** Pure-Blood UCA/CLDR locale-aware sorting and search (Base/Accent/Case/Punctuation sensitivity, language tailorings, numeric natural sort, zero-alloc `sort_key_into`) verified against official UCA test vectors.
-- **Locale-Aware Case Mapping & Segmentation:** Context-sensitive `to_upper` / `to_lower` / `to_title` (Turkish/Azerbaijani `i`/`İ`/`ı`/`I`, German `ß`, Greek final `ς`, Dutch `IJ`) and UAX #29 word/sentence segmentation on `std.unicode`.
+- **General CLDR `MeasureUnit` Formatting:** Universal measurement units across all 8 domains (`Length`, `Mass`, `Temperature`, `Duration`, `Digital`, `Speed`, `Volume`, `Area`, compound `Per` units, pluralized `Short`/`Narrow`/`Long` widths) alongside backward-compatible media helpers.
+- **Durations, Ranges, Skeletons & Parts:** `DurationFormat` (`Long`/`Short`/`Narrow`/`Digital`), `format_number_range`, `format_currency_range`, `format_measure_range`, `format_percent_range`, `format_date_range`, `format_time_range` (with CLDR plural ranges), CLDR date/time skeletons (`yMd`, `yMMMd`, `MMMd`, `MMMEd`, `yMMM`, `yMMMM`, `yQQQ`, `jm`, `jms`, `yMMMdjm`), and `format_to_parts` (`NumberPart`, `DatePart`, `ListPart`).
+- **Unicode Collation (`Collator`):** Pure-Blood UCA 17.0.0 / CLDR 48.2 locale-aware sorting and search (`Primary`/`Secondary`/`Tertiary`/`Quaternary` strength, CLDR language tailorings + `-u-co-*`/`-u-kf-*`/`-u-kn-*`/`-u-kb-*`, numeric natural sort, zero-alloc `sort_key_into`, `sort_strings`, locale-aware `contains`, tuned `std.simd.u8x16` ASCII fast path, and 16-section `.bdat` v1 `DataProvider` support) verified 100% against official UCA `CollationTest` vectors.
+- **Locale-Aware Case Mapping & Segmentation:** Context-sensitive `to_upper` / `to_lower` / `to_title` (Turkish/Azerbaijani `i`/`İ`/`ı`/`I`, German `ß`, Greek final `ς`, Dutch `IJ`, Lithuanian soft-dotted rules; 120/120 `SpecialCasing.txt`) and zero-copy UAX #29 `WordSegmenter` (`1,944/1,944` `WordBreakTest.txt`) + CLDR-suppressed `SentenceSegmenter` (`512/512` `SentenceBreakTest.txt`) built cleanly on `std.text`.
 
 ### `v0.6.0` -- Compile-Time Type-Safe Codegen (`i18n.gen`), TMS Formats & Blood Ecosystem Bridges
 

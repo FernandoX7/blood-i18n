@@ -2,7 +2,7 @@
 namespace i18n
 
 test "version returns package semver" {
-    assert version() == "0.4.1"
+    assert version() == "0.5.0"
 }
 
 test "Locale.parse normalizes case, underscore separators, and legacy aliases" {
@@ -265,12 +265,13 @@ test "BCP 47 -u- Unicode extensions preserve ca, co, hc, ms, nu in canonical alp
     assert full.to_bcp47() == "en-US-u-ca-islamic-umalqura-co-phonebk-hc-h23-ms-metric-nu-arabext"
     assert Locale.parse(full.to_bcp47())? == full
 
-    // Duplicate -u- keys keep the first occurrence; unknown keys / boolean true are stripped cleanly.
-    let dup = Locale.parse("de-DE-u-attr1-hc-h12-hc-h24-ca-true-kf-upper-nu-latn-x-priv")?
+    // Duplicate -u- keys keep the first occurrence; unknown keys (`fw`) / boolean true are stripped cleanly.
+    let dup = Locale.parse("de-DE-u-attr1-hc-h12-hc-h24-ca-true-fw-mon-kf-upper-nu-latn-x-priv")?
     assert dup.hour_cycle() == .Some(.H12)
+    assert dup.case_first() == .Some(.Upper)
     assert dup.calendar().is_none()
     assert dup.numbering_system() == .Some("latn")
-    assert dup.to_bcp47() == "de-DE-u-hc-h12-nu-latn"
+    assert dup.to_bcp47() == "de-DE-u-hc-h12-kf-upper-nu-latn"
 
     // Compound calendar types (e.g. islamic-civil) and HourCycle.parse round-trip cleanly.
     let civil = Locale.parse("ar-SA-u-ca-islamic-civil-hc-h11")?

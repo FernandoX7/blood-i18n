@@ -428,3 +428,67 @@ pub fn bench_format_date_skeleton_into(mut b: std.perf.Bencher) -> u64 {
     }
     acc
 }
+
+/// Benchmark SIMD-accelerated ASCII fast-path `Collator.compare`.
+pub fn bench_collator_ascii_simd(mut b: std.perf.Bencher) -> u64 {
+    let col = Collator.new(bench_loc("en-US"), CollatorOptions.default())
+    let a = "internationalization-service-alpha-01"
+    let c = "internationalization-service-alpha-02"
+    let acc = 0u64
+    while b.step() {
+        if col.compare(a, c) == .Less { acc = acc.wrapping_add(1u64) }
+    }
+    acc
+}
+
+/// Benchmark zero-allocation Unicode UCA/CLDR `Collator.sort_key_into` (Swedish + German phonebook).
+pub fn bench_collator_unicode_sort_key_into(mut b: std.perf.Bencher) -> u64 {
+    let sv = Collator.new(bench_loc("sv-SE"), CollatorOptions.default())
+    let de_pb = Collator.new(bench_loc("de-DE-u-co-phonebk"), CollatorOptions.default())
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        sv.sort_key_into("Åbo Ängelholm Örebro", mut out)
+        acc = acc.wrapping_add(out.len())
+        if de_pb.compare("Mäler", "Maeler") == .Greater { acc = acc.wrapping_add(1u64) }
+    }
+    acc
+}
+
+/// Benchmark zero-allocation locale-aware `to_upper_into`, `to_lower_into`, and `to_title_into`.
+pub fn bench_case_map_locale_into(mut b: std.perf.Bencher) -> u64 {
+    let tr = bench_loc("tr-TR")
+    let el = bench_loc("el-GR")
+    let nl = bench_loc("nl-NL")
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        to_upper_into(tr, "istanbul", mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        to_lower_into(el, "ΟΔΥΣΣΕΥΣ", mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        to_title_into(nl, "ijsland", mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark zero-copy UAX #29 `WordSegmenter` and CLDR-suppressed `SentenceSegmenter`.
+pub fn bench_segmenter_word_sentence(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let text = "Dr. Ada met Mr. Smith, e.g. Prof. Knuth in Berlin. Next sentence!"
+    let acc = 0u64
+    while b.step() {
+        let w = WordSegmenter.new(text)
+        while w.next() is .Some((s, e)) {
+            if WordSegmenter.is_word_like(text, (s, e)) { acc = acc.wrapping_add(e - s) }
+        }
+        let ss = SentenceSegmenter.for_locale(en, text)
+        while ss.next() is .Some((s, e)) { acc = acc.wrapping_add(e - s) }
+    }
+    acc
+}

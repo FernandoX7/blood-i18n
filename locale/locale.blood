@@ -154,6 +154,15 @@ pub fn Locale.collation(l: Locale) -> Option<str> {
     match l.extensions.collation() { .Some(v) => .Some(v.to_str()), .None => .None }
 }
 
+/// Returns the preserved BCP 47 `-u-kf-*` collation case-first extension, if present.
+pub fn Locale.case_first(l: Locale) -> Option<CaseFirst> { l.extensions.case_first() }
+
+/// Returns the preserved BCP 47 `-u-kn-*` collation numeric extension, if present.
+pub fn Locale.collation_numeric(l: Locale) -> Option<bool> { l.extensions.collation_numeric() }
+
+/// Returns the preserved BCP 47 `-u-kb-*` collation backwards-accents extension, if present.
+pub fn Locale.collation_backwards(l: Locale) -> Option<bool> { l.extensions.collation_backwards() }
+
 /// Returns the preserved BCP 47 `-u-ms-*` measurement system extension, if present.
 pub fn Locale.measurement(l: Locale) -> Option<str> {
     match l.extensions.measurement() { .Some(v) => .Some(v.to_str()), .None => .None }

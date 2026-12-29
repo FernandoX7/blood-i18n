@@ -1,0 +1,147 @@
+/// Pure-Blood Unicode 18.0.0 NFD canonical decomposition + canonical combining class (CCC)
+/// reordering used by the UCA/CLDR collation engine (`caps: []`, zero-alloc stack path).
+namespace i18n
+
+/// Looks up the pre-expanded canonical decomposition span `(val_idx, val_len)` for `cp` in `UNICODE_NFD_KEYS`.
+priv fn nfd_lookup_decomp(cp: u32) -> Option<(u64, u64)> {
+    if cp < 0x00C0u32 { return .None }
+    let lo = 0u64
+    let hi = UNICODE_NFD_COUNT
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 6u64
+        let cur = read_u24_le(UNICODE_NFD_KEYS, off)
+        if cur == cp {
+            return .Some((read_u16_le(UNICODE_NFD_KEYS, off + 3u64).to_u64(), UNICODE_NFD_KEYS[off + 5u64].to_u64()))
+        }
+        if cur < cp { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+/// Decomposes `input` into NFD scalars into a fixed 256-slot stack buffer (zero heap allocations).
+/// Returns `.Some(count)` when the NFD output fits within 256 scalars, or `.None` to fall back to heap `Vec`.
+priv fn nfd_decompose_stack(input: str, mut buf: [u32; 256]) -> Option<u64> {
+    let raw: [u8] = input
+    let n = raw.len()
+    let len = 0u64
+    let i = 0u64
+    while i < n {
+        let b = raw[i]
+        if b < 0x80u8 {
+            if len >= 256u64 { return .None }
+            buf[len] = b.to_u32()
+            len = len + 1u64
+            i = i + 1u64
+            continue
+        }
+        let d = std.text.decode_char(input, i)
+        let cp: u32 = d.c
+        i = i + d.len
+        if cp >= 0xAC00u32 && cp <= 0xD7A3u32 {
+            let s_idx = cp - 0xAC00u32
+            let lv_l = 0x1100u32 + s_idx / 588u32
+            let lv_v = 0x1161u32 + (s_idx % 588u32) / 28u32
+            let lv_t = s_idx % 28u32
+            let need = if lv_t != 0u32 { 3u64 } else { 2u64 }
+            if need > 256u64 - len { return .None }
+            buf[len] = lv_l; buf[len + 1u64] = lv_v
+            if lv_t != 0u32 { buf[len + 2u64] = 0x11A7u32 + lv_t }
+            len = len + need
+        } else if nfd_lookup_decomp(cp) is .Some((vidx, vlen)) {
+            if vlen > 256u64 - len { return .None }
+            let k = 0u64
+            while k < vlen {
+                buf[len + k] = read_u24_le(UNICODE_NFD_VALS, (vidx + k) * 3u64)
+                k = k + 1u64
+            }
+            len = len + vlen
+        } else {
+            if len >= 256u64 { return .None }
+            buf[len] = cp
+            len = len + 1u64
+        }
+    }
+    nfd_canonical_order_slice(mut buf[0u64..len])
+    .Some(len)
+}
+
+/// Decomposes `input` into NFD scalars in a heap `Vec<u32>` for arbitrarily long strings.
+priv fn nfd_decompose_vec(input: str) -> Vec<u32> {
+    let raw: [u8] = input
+    let n = raw.len()
+    let out: Vec<u32> = Vec.with_capacity<u32>(n)
+    let i = 0u64
+    while i < n {
+        let b = raw[i]
+        if b < 0x80u8 {
+            out.push(b.to_u32())
+            i = i + 1u64
+            continue
+        }
+        let d = std.text.decode_char(input, i)
+        let cp: u32 = d.c
+        i = i + d.len
+        if cp >= 0xAC00u32 && cp <= 0xD7A3u32 {
+            let s_idx = cp - 0xAC00u32
+            out.push(0x1100u32 + s_idx / 588u32)
+            out.push(0x1161u32 + (s_idx % 588u32) / 28u32)
+            let lv_t = s_idx % 28u32
+            if lv_t != 0u32 { out.push(0x11A7u32 + lv_t) }
+        } else if nfd_lookup_decomp(cp) is .Some((vidx, vlen)) {
+            let k = 0u64
+            while k < vlen {
+                out.push(read_u24_le(UNICODE_NFD_VALS, (vidx + k) * 3u64))
+                k = k + 1u64
+            }
+        } else {
+            out.push(cp)
+        }
+    }
+    nfd_canonical_order_vec(mut out)
+    out
+}
+
+priv fn nfd_canonical_order_slice(mut buf: [u32]) {
+    let n = buf.len()
+    let i = 1u64
+    while i < n {
+        let ci = unicode_ccc(buf[i])
+        if ci != 0u8 {
+            let j = i
+            while j > 0u64 {
+                let cj = unicode_ccc(buf[j - 1u64])
+                if cj > ci {
+                    let tmp = buf[j - 1u64]
+                    buf[j - 1u64] = buf[j]
+                    buf[j] = tmp
+                    j = j - 1u64
+                } else {
+                    break
+                }
+            }
+        }
+        i = i + 1u64
+    }
+}
+
+priv fn nfd_canonical_order_vec(mut out: Vec<u32>) {
+    let n = out.len()
+    let i = 1u64
+    while i < n {
+        let ci = unicode_ccc(out[i])
+        if ci != 0u8 {
+            let j = i
+            while j > 0u64 {
+                let cj = unicode_ccc(out[j - 1u64])
+                if cj > ci {
+                    out.swap(j - 1u64, j)
+                    j = j - 1u64
+                } else {
+                    break
+                }
+            }
+        }
+        i = i + 1u64
+    }
+}

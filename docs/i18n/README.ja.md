@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>ネイティブおよび WebAssembly 向けの純 Blood 国際化・Unicode MessageFormat 2.0 ライブラリ</b><br>
-  <i>FFI ゼロ · <code>std.Unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · 複数形 11.2 ns</i>
+  <i>FFI ゼロ · <code>std.Unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · 複数形 9.4 ns</i>
 </p>
 
 <p align="center">
@@ -55,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.26 · <code>std.Unsafe</code> ゼロ</sub></td>
-    <td align="center" width="25%"><b>WASM インポート 0</b><br><sub><code>341,523</code> B / <code>360,000</code> B 予算</sub></td>
-    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>基数 224 · 序数 108 · 166 通貨</sub></td>
-    <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Part 9 · 自動 BiDi &lt;bdi&gt;</sub></td>
+    <td align="center" width="25%"><b>WASM インポート 0</b><br><sub><code>346,851</code> B / <code>360,000</code> B 予算</sub></td>
+    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>複数形 224 · 166 通貨 · 48 単位</sub></td>
+    <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code>（<code>namespace i18n</code>）は、Blood <code>0.0.26</code> 向けの自己完結型国際化ライブラリです。インライン <code>Copy</code> BCP 47 ロケール、Unicode 18.0.0 BiDi 判定・分離、SHA-256 固定オフライン CLDR v48 データとプラグイン可能な <code>service i18n.DataProvider</code>、完全 Unicode MessageFormat 2.0（LDML Part 9）とカスタム <code>service i18n.Mf2Functions</code>、事前コンパイル済み <code>CompiledCatalog</code>、純粋代数的エフェクト <code>service i18n.Localizer</code>、疑似ローカライズ、および XSS 安全な HTML レンダリングを、上限管理と HashDoS 対策を施した <code>caps: []</code> パッケージに収めています。</sub></p>
+<p align="center"><sub><code>blood-i18n</code>（<code>namespace i18n</code>）は、Blood <code>0.0.26</code> 向けの自己完結型国際化ライブラリです。インライン <code>Copy</code> BCP 47 ロケール、Unicode 18.0.0 BiDi 判定・分離、SHA-256 固定オフライン CLDR v48 データとプラグイン可能な <code>service i18n.DataProvider</code>、汎用 <code>MeasureUnit</code> / <code>DurationFormat</code> / 範囲 / <code>DateSkeleton</code> / <code>*_to_parts</code>、SIMD ASCII 高速化を備えた純 Blood UCA/CLDR <code>Collator</code>、ロケール対応ケース変換、ゼロコピー UAX #29 単語・文セグメンタ、完全 Unicode MessageFormat 2.0（LDML Part 9）とカスタム <code>service i18n.Mf2Functions</code>、事前コンパイル済み <code>CompiledCatalog</code>、純粋代数的エフェクト <code>service i18n.Localizer</code>、疑似ローカライズ、および XSS 安全な HTML レンダリングを、上限管理と HashDoS 対策を施した <code>caps: []</code> パッケージに収めています。</sub></p>
 
 ---
 
@@ -78,7 +78,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.5.0" }
         }
     ]
 }
@@ -108,13 +108,14 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | 分野 | 機能 | モジュール |
 |---|---|---|
-| **CLDR v48 データと `DataProvider`** | SHA-256 固定オフライン CLDR `48.2.3` テーブル（軽量コア `BakedProvider` + ゼロコピー `.bdat` v1 `BlobProvider.from_bytes`）および純粋 `service i18n.DataProvider`（`caps: []`）。 | `data/provider.blood`, `data/blob.blood`, `data/cldr_*.blood` |
-| **BCP 47、RTL と BiDi** | インライン <code>Copy</code> サブタグ（`Language`、`Script`、`Region`）、正規 `-u-` 拡張（`ca`、`co`、`hc`、`ms`、`nu`）、`NonEmptyVec` フォールバック連鎖、CLDR 推定サブタグ・エイリアス、37 文字体系 RTL、割り当てゼロ Unicode 18.0.0 `TextDirection.detect`。 | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
+| **CLDR v48 データと `DataProvider`** | SHA-256 固定オフライン CLDR `48.2.3` テーブル（軽量コア `BakedProvider` + ゼロコピー 16 セクション `.bdat` v1 `BlobProvider.from_bytes`）および純粋 `service i18n.DataProvider`（`caps: []`）。 | `data/provider.blood`, `data/blob*.blood`, `data/cldr_*.blood`, `data/unicode_*.blood` |
+| **BCP 47、RTL と BiDi** | インライン <code>Copy</code> サブタグ（`Language`、`Script`、`Region`）、正規 `-u-` 拡張（`ca`、`co`、`hc`、`kb`、`kf`、`kn`、`ms`、`nu`）、`NonEmptyVec` フォールバック連鎖、CLDR 推定サブタグ・エイリアス、37 文字体系 RTL、割り当てゼロ Unicode 18.0.0 `TextDirection.detect`。 | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
 | **HTTP と POSIX ネゴシエーション** | 上限付き RFC 9110 `Accept-Language` パーサ（1/1000 単位の厳密な `q`、`;q=0` 除外）、RFC 4647 Lookup と Filtering、`LC_ALL` / `LC_MESSAGES` / `LANG` 検出。 | `locale/negotiate.blood`, `i18n.blood` |
 | **6 形態 CLDR 複数形と範囲** | 224 ロケールの基数、108 ロケールの序数、91 ロケールの複数形範囲ルールを `PluralOperands`（`i`, `v`, `w`, `f`, `t`, `c`）上の `Zero`, `One`, `Two`, `Few`, `Many`, `Other` で厳密判定。 | `plural.blood`, `plural_operands.blood` |
 | **完全 MF2、コンパイル済み IR と `<bdi>` HTML** | LDML Part 9 `.input`/`.local`/`.match`、`:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`、カスタム `:ns:func`（`FunctionRegistry` / `service Mf2Functions`）、`@attr`、診断 `FormatResult`、自動 `FSI`..`PDI`・`<bdi>` 分離、事前コンパイル済み `CompiledMessage`、XSS 安全な `html.Html`（17 許可タグ）。 | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
-| **厳密な数値と 166 通貨** | 96-bit `decimal.Decimal` フォーマット（欧米式 `3,3` / インド式 `3,2`）、5 つの記数法（`latn`, `arab`, `arabext`, `deva`, `beng`）、割り当てゼロの `*_into` と `parse_decimal`、全 166 アクティブ ISO 4217 通貨 + 255 地域デフォルト、`Standard` / `Accounting` スタイル。 | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
-| **単位、日時、リストと表示名** | SI/IEC バイト、`MP`、`px`、`ms`、`dB`、`CalendarForm`（`Format` / `Standalone`）付き `std.time` 暦日・四半期・紀元・時間帯、`RelativeStyle.Auto`、CLDR リスト、`Intl.DisplayNames`（言語・文字・地域・通貨）。 | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **厳密な数値・166 通貨・範囲** | 96-bit `decimal.Decimal` フォーマット（欧米式 `3,3` / インド式 `3,2`）、5 つの記数法（`latn`, `arab`, `arabext`, `deva`, `beng`）、割り当てゼロの `*_into` と `parse_decimal`、全 166 アクティブ ISO 4217 通貨 + 255 地域デフォルト、`Standard`/`Accounting` スタイル、ローカライズ範囲、および `format_*_to_parts`（`NumberPart`）。 | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
+| **単位、期間、日時、スケルトンと表示名** | 8 ドメイン CLDR `MeasureUnit`（48 単位 + 複合 `Per`、`Short`/`Narrow`/`Long`）、`DurationFormat`（`Long`/`Short`/`Narrow`/`Digital`）、SI/IEC バイト、`CalendarForm` 付き `std.time` 暦日、CLDR `DateSkeleton`（`yMMMd`、`MMMEd`、`yQQQ`、`jm` 等）、日時範囲、`DatePart`/`ListPart`、`RelativeStyle.Auto`、CLDR リスト、`Intl.DisplayNames`。 | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
+| **照合順序・ケース変換・セグメンテーション** | 純 Blood UCA 17.0.0 / CLDR 48.2 `Collator`（4 段階強度、言語別テーラリング、数値自然順、`sort_key_into`、`contains`、`std.simd.u8x16` ASCII 高速パス）、ロケール対応 `to_upper`/`to_lower`/`to_title`（`tr`/`az`、`de`、`el`、`nl`、`lt`；120/120 `SpecialCasing.txt`）、ゼロコピー UAX #29 `WordSegmenter`（`is_word_like`）+ CLDR 抑制ルール付き `SentenceSegmenter`。 | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
 | **`Localizer`、`Catalog` と Audit v2** | 純粋 `service i18n.Localizer`（`Catalog`、`CatalogWithProviders`、`CatalogWithFunctions`、`Static`、`StaticWithData`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 予算、`CompiledCatalog`、ゼロクローン `Translator`、および `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON と SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
@@ -137,6 +138,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | ネストされた `Catalog.from_json` + `CatalogAudit` によるポーランド語 `MissingPluralBranch` の検出と、完全な 4 形態カタログとの比較。 |
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `Localizer.Catalog`、`Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)`、`Localizer.Keys` を備えた `service i18n.Localizer`。 |
 | [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`、MF2 `:datetime` / `:unit` / `:list`、`FunctionRegistry` によるカスタム `:acme:badge`、自動 `<bdi>` BiDi 分離。 |
+| [`examples/08_units_collation_casing_segments.blood`](../../examples/08_units_collation_casing_segments.blood) | CLDR `MeasureUnit`（`Per`・複数形幅）、`DurationFormat`、通貨/日付範囲、`DateSkeleton`、`Collator`（`sv`・数値順・`contains`）、`tr`/`el`/`nl`/`de` ケース変換、`WordSegmenter` と `SentenceSegmenter`。 |
 
 ---
 
@@ -147,25 +149,33 @@ Apple Silicon 上での計測値（`blood bench --samples 5`、Blood `0.0.26`、
 
 | ベンチマーク | ワークロード | 中央値 (ns/iter) | p95 (ns/iter) | 最大 RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | アラビア語 + スロベニア語 + リトアニア語 6 形態複数形 (割り当て 0) | `11.23` | `11.31` | `2.4 MiB` |
-| `i18n.bench_plural_cardinal` | ポーランド語 + ロシア語 + フランス語基数複数形 (割り当て 0) | `11.39` | `11.40` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 複数形 + 範囲 + 通貨 + 月名 | `28.54` | `29.67` | `2.5 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (割り当て 0) | `29.56` | `29.63` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` インド式 `3,2` 区切り (割り当て 0) | `32.32` | `33.58` | `2.4 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (割り当て 0) | `37.15` | `38.16` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` での `"1.234.567,89"` に対する `parse_decimal` (割り当て 0) | `38.43` | `38.85` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | 東アラビア数字 (`ar-SA`) 正規化 + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 事前コンパイル済み ICU1 複数形 + XSS 安全 HTML `*_into` (割り当て 0) | `67.24` | `67.90` | `2.6 MiB` |
-| `i18n.bench_locale_parse` | 3 つの BCP 47 ロケールタグの正規化 (`Copy` サブタグ) | `72.75` | `73.37` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | ゼロクローン `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 事前コンパイル済み MF2 `:datetime` + 自動 `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` フォールバック (`es-MX` -> `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 事前コンパイル済み MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 ロケールに対する 5 件の `Accept-Language` | `289.1` | `295.1` | `2.5 MiB` |
-| `i18n.bench_format_message_plural_html` | インタプリタ実行 ICU1 複数形 + XSS 安全 `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | ネストされた JSON 解析と `SecureMap` フラット化 | `529.7` | `603.6` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | インタプリタ実行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | アラビア語 + スロベニア語 + リトアニア語 6 形態複数形 (割り当て 0) | `9.40` | `9.60` | `2.5 MiB` |
+| `i18n.bench_plural_cardinal` | ポーランド語 + ロシア語 + フランス語基数複数形 (割り当て 0) | `10.32` | `11.89` | `2.5 MiB` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII 高速パス (割り当て 0) | `11.95` | `12.79` | `2.5 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 複数形 + 範囲 + 通貨 + 月名 | `24.70` | `25.84` | `2.6 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (割り当て 0) | `25.67` | `27.57` | `2.4 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` インド式 `3,2` 区切り (割り当て 0) | `31.28` | `33.00` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` での `"1.234.567,89"` に対する `parse_decimal` (割り当て 0) | `35.96` | `36.92` | `2.5 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (割り当て 0) | `39.67` | `40.58` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | 東アラビア数字 (`ar-SA`) 正規化 + `parse_decimal` | `41.25` | `42.58` | `2.5 MiB` |
+| `i18n.bench_compiled_message_plural_html` | 事前コンパイル済み ICU1 複数形 + XSS 安全 HTML `*_into` (割り当て 0) | `70.26` | `78.36` | `2.7 MiB` |
+| `i18n.bench_locale_parse` | 3 つの BCP 47 ロケールタグの正規化 (`Copy` サブタグ) | `72.97` | `73.87` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | ゼロクローン `Translator.from_compiled` + `html_into` | `95.01` | `96.44` | `2.8 MiB` |
+| `i18n.bench_format_measure_into` | `format_measure_into` 単純 + 複合 `Per` 単位 (割り当て 0) | `140.1` | `140.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 事前コンパイル済み MF2 `:datetime` + 自動 `<bdi>` `html_into` | `142.7` | `145.8` | `2.8 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | 事前コンパイル済み MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `144.4` | `145.7` | `2.8 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.2` | `164.3` | `2.8 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` フォールバック (`es-MX` -> `es`) + `html_into` | `159.4` | `164.1` | `2.8 MiB` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `185.6` | `186.6` | `2.6 MiB` |
+| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` スタイル (割り当て 0) | `242.1` | `247.6` | `2.7 MiB` |
+| `i18n.bench_case_map_locale_into` | ロケール対応 `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `268.8` | `274.6` | `2.5 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 ロケールに対する 5 件の `Accept-Language` | `288.7` | `294.2` | `2.5 MiB` |
+| `i18n.bench_format_ranges_into` | 通貨 + 日付 + 単位 `*_range_into` (割り当て 0) | `298.9` | `300.7` | `2.8 MiB` |
+| `i18n.bench_format_message_plural_html` | インタプリタ実行 ICU1 複数形 + XSS 安全 `html.Html` | `315.4` | `323.7` | `2.7 MiB` |
+| `i18n.bench_catalog_from_json` | ネストされた JSON 解析と `SecureMap` フラット化 | `464.8` | `531.5` | `2.6 MiB` |
+| `i18n.bench_mf2_match_markup` | インタプリタ実行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,161.0` | `1,164.1` | `2.9 MiB` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + テーラリング、割り当て 0) | `1,374.2` | `1,904.3` | `2.6 MiB` |
+| `i18n.bench_segmenter_word_sentence` | ゼロコピー UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,503.2` | `1,536.2` | `2.5 MiB` |
 
 ---
 
@@ -179,14 +189,14 @@ Apple Silicon 上での計測値（`blood bench --samples 5`、Blood `0.0.26`、
 <a id="compatibility"></a>
 ## 互換性と検証
 
-- **ツールチェーンとターゲット:** Blood `0.0.26` 向けにビルド。ネイティブ macOS (Apple Silicon)、Linux (`x86_64` / `aarch64`)、Blood VM、および機械検証済みインポート 0 の `wasm32-unknown-unknown` (`341,523` B / `360,000` B 予算、`./scripts/verify-wasm.sh`) で動作確認済み。
-- **標準適合性:** 公式 Unicode MF2 WG スイート (`LDML48.2`、非 NFC テスト **450/450** 合格、NFC 11 件を明記) および Unicode CLDR v48 (`48.2.3` / `release-48-2`: 基数 **6,153/6,153**、序数 **1,174/1,174**、範囲 **441/441**、ISO 4217 **166/166**、コア数値記号 **37/37**、コア `likelySubtags` **452/452**) でオフライン機械検証済み。詳細は [docs/CONFORMANCE.md](../CONFORMANCE.md) を参照してください。
+- **ツールチェーンとターゲット:** Blood `0.0.26` 向けにビルド。ネイティブ macOS (Apple Silicon)、Linux (`x86_64` / `aarch64`)、Blood VM、および機械検証済みインポート 0 の `wasm32-unknown-unknown` (`346,851` B / `360,000` B 予算、`./scripts/verify-wasm.sh`) で動作確認済み。
+- **標準適合性:** 公式 Unicode MF2 WG スイート (`LDML48.2`、非 NFC テスト **450/450** 合格、NFC 11 件を明記)、Unicode CLDR v48 (`48.2.3` / `release-48-2`: 基数 **6,153/6,153**、序数 **1,174/1,174**、範囲 **441/441**、ISO 4217 **166/166**、コア数値記号 **37/37**、コア `likelySubtags` **452/452**)、Unicode 18.0.0 (`120/120` `SpecialCasing.txt`、`1,944/1,944` `WordBreakTest.txt`、`512/512` `SentenceBreakTest.txt`)、および CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` 層化抽出 `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted、上流全件 `434,107/434,107`) でオフライン機械検証済み。詳細は [docs/CONFORMANCE.md](../CONFORMANCE.md) を参照してください。
 - **セキュリティと DoS 上限:** オーバーフロー安全な演算 (`a > limit || b > limit - a`) により、入力バイト数、ネスト深度、分岐数、宣言数、カタログキー数、`MAX_DATA_BLOB_BYTES`、および `std.SecureMap` `capacity_bytes` に厳格な上限を強制します。詳細は [SECURITY.md](../../SECURITY.md) を参照してください。
 - **検証スイート:**
 
 ```sh
-./scripts/gate.sh                      # ハーネス、アーキテクチャ、センサー、cldrgen+conformancegen --check、check、lint --dead + lexicon、test、guard、7 サンプル、0-import wasm32
-blood test --fuzz 10s --tag fuzz       # 16 個のファズターゲットに対するカバレッジ誘導型 VM ファジング
+./scripts/gate.sh                      # ハーネス、アーキテクチャ、センサー、cldrgen+conformancegen --check、check、lint --dead + lexicon、test、guard、8 サンプル、0-import wasm32
+blood test --fuzz 10s --tag fuzz       # 22 個のファズターゲットに対するカバレッジ誘導型 VM ファジング
 blood test --asan --skip-tag fuzz      # ネイティブ AddressSanitizer スイート
 blood bench --samples 5                # 統計的マイクロベンチマーク (-O3)
 ```
@@ -196,7 +206,7 @@ blood bench --samples 5                # 統計的マイクロベンチマーク
 <a id="roadmap"></a>
 ## ロードマップと 1.0 前のステータス
 
-`blood-i18n` は **Blood 公式ファーストクラス標準パッケージ `pkg/i18n` 品質**（`v1.0.0`）に向けて積極的に開発が進められています: `v0.4.0` のオフライン CLDR v48 パイプライン、プラグイン可能な `service i18n.DataProvider`、完全 Unicode MF2 準拠、および自動 BiDi 分離を基盤に、今後は汎用 CLDR `MeasureUnit`・範囲フォーマット、Unicode UCA 照合順序（`Collator`）、コンパイル時型安全コード生成（`i18n.gen`）、エコシステム連携（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）を追加していきます。
+`blood-i18n` は **Blood 公式ファーストクラス標準パッケージ `pkg/i18n` 品質**（`v1.0.0`）に向けて積極的に開発が進められています: `v0.5.0` のオフライン CLDR v48 パイプライン、プラグイン可能な `service i18n.DataProvider`、汎用 `MeasureUnit`・範囲・`DateSkeleton`、純 Blood UCA/CLDR `Collator`、ロケール対応ケース変換、UAX #29 セグメンテーション、および完全 Unicode MF2 準拠を基盤に、今後はコンパイル時型安全コード生成（`i18n.gen`）、TMS 形式（ARB、XLIFF 2.0、Gettext `.po`）、エコシステム連携（`i18n.http`、`i18n.time`、`i18n.ui`、`i18n.tui`）を追加していきます。
 
 > [!NOTE]
 > Blood（`0.0.x`）および `blood-i18n`（`0.x`）はいずれも 1.0 前の段階にあり、急速に進化しています。`v1.0.0` に向けた今後のマイナーリリースでは、意図的な破壊的 API 変更が含まれる場合があります。今後のマイルストーンと設計目標は [docs/ROADMAP.md](../ROADMAP.md) をご覧ください。

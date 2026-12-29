@@ -33,6 +33,7 @@ from cldr_common import (
     pack_script_u32,
     try_split_locale_key,
 )
+from emit_blood_text_p7 import build_bdat_collation_section
 from emit_blood_units import _encode_unit_prefix
 from plurals_compile import compile_plural_tables
 
@@ -400,6 +401,7 @@ def build_bdat(ir: dict, profile: str = "full", locales: list[str] | None = None
             sec14_map[(lr, qr, 7, 0)] = struct.pack("<QIBBHII", lr, qr, 7, 0, sl, so, 0)
     sec14_rows = sorted(sec14_map.items())
     sec14 = b"".join(r for _, r in sec14_rows)
+    sec15, sec15_cnt = build_bdat_collation_section(allowed)
 
     sec0 = pool.to_bytes()
     sections = [
@@ -418,6 +420,7 @@ def build_bdat(ir: dict, profile: str = "full", locales: list[str] | None = None
         (12, sec12, len(sec12_rows)),
         (13, sec13, len(sec13_rows)),
         (14, sec14, len(sec14_rows)),
+        (15, sec15, sec15_cnt),
     ]
     assert len(sections) == BDAT_SECTION_COUNT
 
@@ -459,7 +462,7 @@ def verify_bdat_bytes(data: bytes) -> dict[str, int | str]:
     if data[32:64] != bytes(32):
         raise ValueError("BDAT reserved header bytes non-zero")
 
-    rec_sizes = (1, 16, 32, 32, 8, 48, 24, 24, 32, 24, 24, 24, 24, 24, 24)
+    rec_sizes = (1, 16, 32, 32, 8, 48, 24, 24, 32, 24, 24, 24, 24, 24, 24, 24)
     counts: dict[str, int | str] = {"total_bytes": total_len, "flags": flags}
     pool_bytes = b""
     for i in range(BDAT_SECTION_COUNT):

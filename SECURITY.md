@@ -9,7 +9,7 @@ Please report security issues privately rather than opening a public GitHub issu
 
 ## Security & Robustness Invariants
 
-`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, translation templates, binary `.bdat` CLDR data packs, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`, and pure algebraic effects `service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions` with zero host service leaks).
+`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, free-form Unicode text for collation/casing/segmentation, translation templates, binary `.bdat` CLDR data packs, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`, and pure algebraic effects `service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions` with zero host service leaks).
 
 ### Bounded Resource Limits (DoS Protection)
 
@@ -49,4 +49,4 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 
 ## Supported Versions
 
-Security fixes target the latest `0.4.x` release on Blood `0.0.26`.
+Security fixes target the latest `0.5.x` release on Blood `0.0.26`.

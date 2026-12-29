@@ -7,7 +7,7 @@ Path-scoped rules for the 14 localized READMEs (`docs/i18n/README.<lang>.md`), c
 1. **15-Language README Parity (`scripts/check-harness.py`):**
    - Root `README.md` plus all 14 `docs/i18n/README.<lang>.md` files (`es`, `zh-hans`, `hi`, `fr`, `de`, `ja`, `pt-br`, `nl`, `ko`, `pl`, `it`, `ru`, `tr`, `id`) must all cross-link each other.
    - Every README must include `assets/blood-i18n-mark.svg`, link `https://tinyblood.com/` in Used in Production (zero private repo links), link `docs/CONFORMANCE.md` and `docs/ROADMAP.md` (with the pre-1.0 breaking-changes notice), and pin the exact `toolchain` (`0.0.26`) and `tag: "v<version>"` from `package.blood`.
-   - Keep module paths in the "What It Does" table synchronized with the internal subfolder layout (`data/`, `locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`) and keep all relative links and `#anchor` fragments valid across all 15 files.
+   - Keep module paths in the "What It Does" table synchronized with the internal subfolder layout (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`) and keep all relative links and `#anchor` fragments valid across all 15 files.
 2. **Public Roadmap (`docs/ROADMAP.md`):**
    - Keep `docs/ROADMAP.md` public-facing (milestones, design principles, pre-1.0 breaking-changes notice, and release cadence). Never commit private prompts, internal planning trackers, or sibling repository references.
 3. **Factual Benchmarks Only:**

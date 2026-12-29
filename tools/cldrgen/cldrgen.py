@@ -23,17 +23,21 @@ from cldr_common import (  # noqa: E402
     IR_PATH,
     LOCK_PATH,
     REPO_ROOT,
+    TEXT_IR_PATH,
     sha256_bytes,
     sha256_file,
 )
 from emit_bdat import build_bdat, verify_bdat_bytes  # noqa: E402
 from emit_blood import generate_all_blood_files  # noqa: E402
 from extract import extract_ir_from_zip, load_ir_gz, write_ir_gz  # noqa: E402
+from extract_text import load_text_ir_gz  # noqa: E402
 
 
 def _build_lock_payload(
     ir_sha256: str,
     ir_bytes: int,
+    text_ir_sha256: str,
+    text_ir_bytes: int,
     blood_files: dict[str, str],
     core_bdat: bytes,
     full_bdat: bytes,
@@ -51,6 +55,11 @@ def _build_lock_payload(
             "path": IR_PATH.relative_to(REPO_ROOT).as_posix(),
             "sha256": ir_sha256,
             "bytes": ir_bytes,
+        },
+        "text_ir_snapshot": {
+            "path": TEXT_IR_PATH.relative_to(REPO_ROOT).as_posix(),
+            "sha256": text_ir_sha256,
+            "bytes": text_ir_bytes,
         },
         "generated_blood": {
             rel: {
@@ -117,7 +126,15 @@ def run_generate(
         )
         return 0
 
-    blood_files = generate_all_blood_files(ir)
+    if not TEXT_IR_PATH.is_file():
+        print(f"[cldrgen] error: missing text IR snapshot {TEXT_IR_PATH}", file=sys.stderr)
+        return 1
+    text_ir_bytes = TEXT_IR_PATH.read_bytes()
+    text_ir_sha = sha256_bytes(text_ir_bytes)
+    text_ir_size = len(text_ir_bytes)
+    text_ir = load_text_ir_gz(TEXT_IR_PATH)
+
+    blood_files = generate_all_blood_files(ir, text_ir=text_ir)
     for rel, content in sorted(blood_files.items()):
         target = REPO_ROOT / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -131,7 +148,9 @@ def run_generate(
     verify_bdat_bytes(subset_bdat)
 
     if update_lock or not LOCK_PATH.is_file():
-        lock_obj = _build_lock_payload(ir_sha, ir_size, blood_files, core_bdat, full_bdat, subset_bdat)
+        lock_obj = _build_lock_payload(
+            ir_sha, ir_size, text_ir_sha, text_ir_size, blood_files, core_bdat, full_bdat, subset_bdat
+        )
         LOCK_PATH.write_text(json.dumps(lock_obj, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"[cldrgen] updated {LOCK_PATH.relative_to(REPO_ROOT).as_posix()}")
 
@@ -178,13 +197,24 @@ def run_check(archive: Path | None = None) -> int:
             if sha256_bytes(rebuilt_gz) != lock.get("ir_snapshot", {}).get("sha256"):
                 errors.append("rebuilt IR from upstream zip does not match locked IR snapshot")
 
+    if not TEXT_IR_PATH.is_file():
+        errors.append(f"missing text IR snapshot: {TEXT_IR_PATH.relative_to(REPO_ROOT).as_posix()}")
+    else:
+        actual_tir_sha = sha256_file(TEXT_IR_PATH)
+        expected_tir_sha = lock.get("text_ir_snapshot", {}).get("sha256")
+        if actual_tir_sha != expected_tir_sha:
+            errors.append(
+                f"text IR snapshot SHA-256 mismatch: expected {expected_tir_sha}, got {actual_tir_sha}"
+            )
+
     if errors:
         for e in errors:
             print(f"[cldrgen] error: {e}", file=sys.stderr)
         return 1
 
     ir = load_ir_gz(IR_PATH)
-    blood_files = generate_all_blood_files(ir)
+    text_ir = load_text_ir_gz(TEXT_IR_PATH)
+    blood_files = generate_all_blood_files(ir, text_ir=text_ir)
     locked_blood = lock.get("generated_blood", {})
     if set(blood_files.keys()) != set(locked_blood.keys()):
         errors.append("generated_blood file set differs from cldr-lock.json")
