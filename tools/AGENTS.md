@@ -1,16 +1,16 @@
 # `tools/` Agent Map
 
-Path-scoped rules for the offline, stdlib-only Unicode CLDR v48 code generator (`tools/cldrgen/`).
+Path-scoped rules for the offline, stdlib-only Unicode CLDR v48 (`tools/cldrgen/`) and conformance (`tools/conformancegen/`) generators.
 
 ## Non-Discoverable Invariants
 
 1. **Role Ownership Split:**
    - `core-standards-engineer`: `tools/cldrgen/` (generator scripts, `cldr-lock.json`, compact IR `data/cldr-48.2.3-ir.json.gz`).
-   - `docs-qa-release-auditor`: `tools/AGENTS.md`.
+   - `docs-qa-release-auditor`: `tools/AGENTS.md`, `tools/conformancegen/` (`conformancegen.py`, `conformance-lock.json`, offline MF2 WG & CLDR v48 snapshots).
 2. **Offline Determinism & SHA-256 Pinning:**
-   - `tools/cldrgen/` must remain 100% Python standard library (`python3 -B`, zero third-party packages, zero `__pycache__` or `*.pyc`).
-   - Upstream Unicode CLDR JSON archives are pinned by exact SHA-256 in `tools/cldrgen/cldr-lock.json`; normal builds, CI, and `./scripts/gate.sh` never access the network.
-   - `python3 -B tools/cldrgen/cldrgen.py --check` verifies the lockfile SHA-256s and proves byte-for-byte reproducibility of all 6 generated `data/cldr_*.blood` modules plus `core`, `full`, and subset `.bdat` binary packs.
+   - Both generators must remain 100% Python standard library (`python3 -B`, zero third-party packages, zero `__pycache__` or `*.pyc`).
+   - Upstream Unicode archives/suites are pinned by exact SHA-256 in `cldr-lock.json` and `conformance-lock.json`; normal builds, CI, and `./scripts/gate.sh` never access the network.
+   - `cldrgen.py --check` verifies all 6 `data/cldr_*.blood` modules + 3 `.bdat` profiles; `conformancegen.py --check` verifies byte-for-byte reproducibility of `tests/conformance_{mf2,cldr}_data.blood`.
 3. **WASM Budget & Exclusion from Package Staging:**
    - Generated `--profile core` tables in `data/cldr_*.blood` must keep the 0-import `wasm32-unknown-unknown` probe `<= 360,000` B (`./scripts/verify-wasm.sh`), split string pools by feature for tree-shaking, and pass `blood lint --json` (`lexicon: true`) with `0` findings.
    - `tools/` is excluded from library `.blood` scans (`scripts/check-arch.py`, `scripts/arch_localizer.py`, `scripts/verify-examples.sh`, `scripts/verify-wasm.sh`).
