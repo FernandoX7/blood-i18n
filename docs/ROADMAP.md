@@ -3,7 +3,7 @@
 `blood-i18n` is actively evolving toward **first-class, official Blood standard-package quality** (`Dep { name: "i18n", source: .Blood }`): ICU4X-grade zero-allocation performance, full Unicode CLDR v48 and MessageFormat 2.0 conformance, Blood-native algebraic effects (`service` / `provide`), compile-time type-safe message code generation (`i18n.gen`), and turnkey ecosystem bridges, while keeping the core `i18n` package strictly pure (`caps: []`, zero FFI, zero `std.Unsafe`, 0-import `wasm32-unknown-unknown`).
 
 > [!NOTE]
-> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.3.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
+> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.5.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## Milestones
 
-### `v0.3.0` -- Official `pkg/` Architecture, Zero-Copy Runtime & Blood Effects
+### `v0.3.0` (Shipped) -- Official `pkg/` Architecture, Zero-Copy Runtime & Blood Effects
 
 - **Latest Blood Toolchain Alignment:** Track the latest Blood `0.0.x` compiler release, adopt new stdlib primitives (`std.NonEmptyVec`, `std.Option.cloned`, `std.bytes.Bytes.with_vec`, `std.SecureMap.capacity_bytes`, `std.text.is_term_hazard`), and enable Blood's official Lexicon lint (`{"lexicon": true}`).
 - **Blood `pkg/` Module Structure:** Fold flat root modules into Blood-idiomatic internal subfolders (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`) while keeping `namespace i18n` flat for callers, plus CI-enforced WASM byte-size budgets.
@@ -27,10 +27,10 @@
 - **Algebraic Effect `service i18n.Localizer` & Pseudolocalization:** Pure effect-driven localization (`needs { i18n.Localizer }`) with `Localizer.Static`, `Localizer.Catalog`, `Localizer.Keys`, and `Localizer.Pseudo` (`en-XA` accented/expanded + `ar-XB` mirrored RTL).
 - **Immediate Locale & Audit Fixes:** Number symbols and compact scales for Arabic (`ar`), Hebrew (`he`), Persian (`fa`), and Urdu (`ur`); `MonthForm.Format` vs `MonthForm.Standalone` (fixing Slavic/Finnish nominative headers); `CatalogAudit` v2 with inline markup parity, disallowed-tag checks, terminal-hazard checks, and JSON/SARIF output.
 
-### `v0.4.0` -- Data-Driven CLDR v48 Compiler, Pluggable `DataProvider` & Full MF2 Conformance
+### `v0.4.0` / `v0.4.1` (Shipped) -- Data-Driven CLDR v48 Compiler, Pluggable `DataProvider` & Full MF2 Conformance
 
-- **Deterministic CLDR v48 Data Pipeline:** Reproducible offline generator producing compact, deduplicated Blood tables directly from pinned Unicode CLDR v48 JSON: all ~200 cardinal/ordinal plural rules plus CLDR plural ranges, all ~160 ISO 4217 currencies, full likely subtags and aliases, localized numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`), format/standalone date symbols, and full `DisplayNames`.
-- **ICU4X-Style Pluggable `DataProvider`:** Compact baked default profile keeping core WASM binaries small, paired with loadable binary data packs and custom locale subsets for full-world coverage.
+- **Deterministic CLDR v48 Data Pipeline:** Reproducible offline generator producing compact, deduplicated Blood tables directly from pinned Unicode CLDR v48 JSON: all 224 cardinal and 108 ordinal plural rules plus 91 CLDR plural ranges, all 166 active ISO 4217 currencies, full likely subtags and aliases, localized numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`), format/standalone date symbols, and full `DisplayNames`.
+- **ICU4X-Style Pluggable `DataProvider` (Wired End-to-End in `v0.4.1`):** Compact baked default profile keeping core WASM binaries small, paired with genuinely zero-copy binary `.bdat` data packs (`BlobProvider.from_bytes` verified at 0 heap allocations) wired directly through `Localizer.CatalogWithProviders`, `Localizer.StaticWithData`, `CompiledCatalog.*_with_providers`, `CompiledMessage.*_with_providers`, `format_mf2*_with_providers`, and core `*_with_provider[_into]` formatters, alongside `Localizer.CatalogWithFunctions` for `service Mf2Functions`.
 - **Complete Unicode MessageFormat 2.0 (LDML Part 9):** Extend `MessageArg` with `Date`, `Time`, `DateTime`, `List`, and `Unit`; add `:datetime`, `:date`, `:time`, `:unit`, `:list`, custom namespaced `:ns:func` function registry, `@attr` attributes, and diagnostic `FormatResult` mode alongside strict `fails { Error }`.
 - **Automatic BiDi Isolation:** Unicode `FSI`/`PDI` isolation in plain text, `<bdi>` emission in `parts_to_html`, and `TextDirection.detect`.
 - **Automated Conformance Scorecards:** Official Unicode MF2 WG JSON conformance suite and CLDR v48 plural/locale test vectors integrated directly into `blood test`, publishing a verified conformance scorecard.

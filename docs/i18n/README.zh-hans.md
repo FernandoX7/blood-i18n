@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>面向原生平台与 WebAssembly 的纯 Blood 国际化与 Unicode MessageFormat 2.0 库</b><br>
-  <i>零 FFI · 零 <code>std.Unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · MF2 WG 450/450 · BiDi 27.5 ns</i>
+  <i>零 FFI · 零 <code>std.Unsafe</code> · <code>caps: []</code> · 96 位精确 Decimal · CLDR v48 · MF2 WG 450/450 · 复数 10.9 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>纯 Blood 0.0.26 · 零 <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM 导入</b><br><sub><code>333,344</code> B / <code>360,000</code> B 预算</sub></td>
+    <td align="center" width="25%"><b>0 WASM 导入</b><br><sub><code>350,122</code> B / <code>360,000</code> B 预算</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 基数 · 108 序数 · 166 货币</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML 第 9 部分 · 自动 BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -74,10 +74,11 @@
 Package {
     name: "my_app"
     toolchain: "0.0.26"
+    entry: "my_app.main"
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
         }
     ]
 }
@@ -114,7 +115,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **完整 MF2、编译 IR 与 `<bdi>` HTML** | LDML 第 9 部分 `.input`/`.local`/`.match`、`:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`、自定义 `:ns:func`（`FunctionRegistry` 与 `service Mf2Functions`）、`@attr`、诊断 `FormatResult`、自动 `FSI`..`PDI` 与 `<bdi>` 隔离、预编译 `CompiledMessage`、防 XSS `html.Html`（17 个允许标签）。 | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
 | **精确数字与 166 种货币** | 96 位 `decimal.Decimal` 格式化（西方 `3,3` 与印度 `3,2` 分组）、5 种数字系统（`latn`, `arab`, `arabext`, `deva`, `beng`）、零分配 `*_into` 与 `parse_decimal`、全部 166 种现行 ISO 4217 货币 + 255 个地区默认值、`Standard` 与 `Accounting` 样式。 | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **单位、日期、列表与本地化名称** | SI/IEC 字节、`MP`、`px`、`ms`、`dB`、带 `CalendarForm`（`Format` / `Standalone`）的 `std.time` 日期/季度/纪元/时段、`RelativeStyle.Auto`、CLDR 列表、`Intl.DisplayNames`（语言、文字、地区、货币）。 | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
-| **`Localizer`、`Catalog` 与 Audit v2** | 纯 `service i18n.Localizer`（`Catalog`、`Static`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 预算、`CompiledCatalog`、零克隆 `Translator`，以及 `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON 与 SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`、`Catalog` 与 Audit v2** | 纯 `service i18n.Localizer`（`Catalog`、`CatalogWithProviders`、`CatalogWithFunctions`、`Static`、`StaticWithData`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 预算、`CompiledCatalog`、零克隆 `Translator`，以及 `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON 与 SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
 
@@ -146,25 +147,25 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | 基准测试 | 工作负载 | 中位数 (ns/iter) | p95 (ns/iter) | 峰值 RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect`（0 次分配） | `27.46` | `29.29` | `2.3 MiB` |
-| `i18n.bench_plural_cardinal` | 波兰语 + 俄语 + 法语基数复数（0 次分配） | `29.74` | `31.77` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 阿拉伯语 + 斯洛文尼亚语 + 立陶宛语 6 形式复数（0 次分配） | `44.31` | `48.58` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_arab` | 东阿拉伯数字（`ar-SA`）归一化 + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_de` | 在 `de-DE` 下对 `"1.234.567,89"` 执行 `parse_decimal`（0 次分配） | `79.86` | `89.07` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 复数 + 范围 + 货币 + 月份 | `83.54` | `84.89` | `2.5 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` 印度 `3,2` 分组（0 次分配） | `91.91` | `101.3` | `2.4 MiB` |
-| `i18n.bench_locale_parse` | 规范化 3 个 BCP 47 语言标签（`Copy` 子标签） | `126.7` | `135.3` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal`（0 次分配） | `148.7` | `165.7` | `2.5 MiB` |
-| `i18n.bench_translator_from_compiled` | 零克隆 `Translator.from_compiled` + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 预编译 ICU1 复数 + 防 XSS HTML `*_into`（0 次分配） | `164.9` | `168.7` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 预编译 MF2 `:datetime` + 自动 `<bdi>` `html_into` | `210.4` | `242.3` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 回退（`es-MX` 到 `es`）+ `html_into` | `249.1` | `279.9` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 5 项 `Accept-Language` 匹配 15 种语言 | `401.1` | `454.7` | `2.4 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 预编译 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
-| `i18n.bench_format_message_plural_html` | 解释执行 ICU1 复数 + 防 XSS `html.Html` | `439.6` | `487.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | 嵌套 JSON 解析与 `SecureMap` 扁平化 | `477.7` | `650.8` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | 解释执行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
+| `i18n.bench_plural_cardinal` | 波兰语 + 俄语 + 法语基数复数（0 次分配） | `10.85` | `11.30` | `2.4 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 阿拉伯语 + 斯洛文尼亚语 + 立陶宛语 6 形式复数（0 次分配） | `11.26` | `11.69` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 复数 + 范围 + 货币 + 月份 | `20.35` | `20.53` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect`（0 次分配） | `27.17` | `28.98` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` 印度 `3,2` 分组（0 次分配） | `31.82` | `33.09` | `2.5 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal`（0 次分配） | `36.98` | `37.39` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | 在 `de-DE` 下对 `"1.234.567,89"` 执行 `parse_decimal`（0 次分配） | `38.01` | `39.19` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | 东阿拉伯数字（`ar-SA`）归一化 + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
+| `i18n.bench_compiled_message_plural_html` | 预编译 ICU1 复数 + 防 XSS HTML `*_into`（0 次分配） | `66.38` | `72.60` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 规范化 3 个 BCP 47 语言标签（`Copy` 子标签） | `71.59` | `72.98` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | 零克隆 `Translator.from_compiled` + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 预编译 MF2 `:datetime` + 自动 `<bdi>` `html_into` | `141.1` | `142.7` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | 预编译 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 回退（`es-MX` 到 `es`）+ `html_into` | `147.3` | `148.6` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 5 项 `Accept-Language` 匹配 15 种语言 | `285.0` | `298.3` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | 解释执行 ICU1 复数 + 防 XSS `html.Html` | `309.7` | `315.7` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | 嵌套 JSON 解析与 `SecureMap` 扁平化 | `424.6` | `429.2` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | 解释执行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
 
 ---
 
@@ -178,7 +179,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="compatibility"></a>
 ## 兼容性与验证
 
-- **工具链与目标平台：** 专为 Blood `0.0.26` 构建；已在原生 macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM 上通过验证，并通过机械校验确保 `wasm32-unknown-unknown` 零导入（`333,344` B / `360,000` B 预算，见 `./scripts/verify-wasm.sh`）。
+- **工具链与目标平台：** 专为 Blood `0.0.26` 构建；已在原生 macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM 上通过验证，并通过机械校验确保 `wasm32-unknown-unknown` 零导入（`350,122` B / `360,000` B 预算，见 `./scripts/verify-wasm.sh`）。
 - **标准一致性：** 已离线机械验证官方 Unicode MF2 WG 测试套件（`LDML48.2`，非 NFC 测试 **450/450** 全部通过；11 项 NFC 用例已明确记录）与 Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 复数范围、**166/166** ISO 4217 货币、**37/37** 核心数字符号、**452/452** 核心 `likelySubtags`）；详见 [docs/CONFORMANCE.md](../CONFORMANCE.md)。
 - **安全性与 DoS 防护边界：** 使用防溢出算术（`a > limit || b > limit - a`）强制限制输入字节数、嵌套深度、分支数、声明数、目录键数量、`MAX_DATA_BLOB_BYTES` 以及 `std.SecureMap` `capacity_bytes`；详见 [SECURITY.md](../../SECURITY.md)。
 - **验证套件：**

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Yerel hedefler ve WebAssembly için saf Blood uluslararasılaştırma ve Unicode MessageFormat 2.0</b><br>
-  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · BiDi 27,5 ns</i>
+  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · Çoğul 10,9 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.26 · <code>std.Unsafe</code> Yok</sub></td>
-    <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub><code>333,344</code> B / <code>360,000</code> B bütçe</sub></td>
+    <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub><code>350,122</code> B / <code>360,000</code> B bütçe</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · %100</b><br><sub>224 asıl · 108 sıra · 166 para birimi</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Bölüm 9 · Oto BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -74,10 +74,11 @@
 Package {
     name: "my_app"
     toolchain: "0.0.26"
+    entry: "my_app.main"
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
         }
     ]
 }
@@ -114,7 +115,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **Tam MF2, Derlenmiş IR ve `<bdi>` HTML** | LDML Bölüm 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, özel `:ns:func` (`FunctionRegistry` ve `service Mf2Functions`), `@attr`, tanılama `FormatResult`, otomatik `FSI`..`PDI` ve `<bdi>` yalıtımı, önceden derlenmiş `CompiledMessage`, XSS güvenli `html.Html` (17 izinli etiket). | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
 | **Tam Sayılar ve 166 Para Birimi** | 96-bit `decimal.Decimal` biçimlendirme (Batı `3,3` ve Hint `3,2`), 5 sayı sistemi (`latn`, `arab`, `arabext`, `deva`, `beng`), sıfır ayırmalı `*_into` ve `parse_decimal`, 166 aktif ISO 4217 para biriminin tamamı + 255 bölge varsayılanı, `Standard` ve `Accounting` stilleri. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **Birimler, Tarihler, Listeler ve Adlar** | SI/IEC baytları, `MP`, `px`, `ms`, `dB`, `CalendarForm` (`Format` / `Standalone`) destekli `std.time` takvim tarihleri, `RelativeStyle.Auto`, CLDR listeleri, `Intl.DisplayNames` (`language`, `script`, `region`, `currency`). | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
-| **`Localizer`, `Catalog` ve Audit v2** | Saf `service i18n.Localizer` (`Catalog`, `Static`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` bütçeleme, `CompiledCatalog`, klonlamasız `Translator` ve `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON ve SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`, `Catalog` ve Audit v2** | Saf `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` bütçeleme, `CompiledCatalog`, klonlamasız `Translator` ve `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON ve SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
 
@@ -146,25 +147,25 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.26`, 
 
 | Kıyaslama | İş Yükü | Medyan (ns/iter) | p95 (ns/iter) | Tepe RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 ayırma) | `27.46` | `29.29` | `2.3 MiB` |
-| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `29.74` | `31.77` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `44.31` | `48.58` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_arab` | Doğu Arap rakamı (`ar-SA`) normalleştirme + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `79.86` | `89.07` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` çoğul + aralık + para birimi + ay | `83.54` | `84.89` | `2.5 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `91.91` | `101.3` | `2.4 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47 etiketinin kurallılaştırılması (`Copy` alt etiketler) | `126.7` | `135.3` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `148.7` | `165.7` | `2.5 MiB` |
-| `i18n.bench_translator_from_compiled` | Klonlamasız `Translator.from_compiled` + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Önceden derlenmiş ICU1 çoğul + XSS güvenli HTML `*_into` (0 ayırma) | `164.9` | `168.7` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Önceden derlenmiş MF2 `:datetime` + otomatik `<bdi>` `html_into` | `210.4` | `242.3` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` geri dönüşü (`es-MX` -> `es`) + `html_into` | `249.1` | `279.9` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `401.1` | `454.7` | `2.4 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | Önceden derlenmiş MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
-| `i18n.bench_format_message_plural_html` | Yorumlanan ICU1 çoğul + XSS güvenli `html.Html` | `439.6` | `487.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | İç içe JSON ayrıştırma ve `SecureMap` düzleştirme | `477.7` | `650.8` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | Yorumlanan MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
+| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `10.85` | `11.30` | `2.4 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `11.26` | `11.69` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` çoğul + aralık + para birimi + ay | `20.35` | `20.53` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 ayırma) | `27.17` | `28.98` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `31.82` | `33.09` | `2.5 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `36.98` | `37.39` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `38.01` | `39.19` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Doğu Arap rakamı (`ar-SA`) normalleştirme + `parse_decimal` | `43.25` | `43.32` | `2.5 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Önceden derlenmiş ICU1 çoğul + XSS güvenli HTML `*_into` (0 ayırma) | `66.38` | `72.60` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47 etiketinin kurallılaştırılması (`Copy` alt etiketler) | `71.59` | `72.98` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | Klonlamasız `Translator.from_compiled` + `html_into` | `92.29` | `93.00` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Önceden derlenmiş MF2 `:datetime` + otomatik `<bdi>` `html_into` | `141.1` | `142.7` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `145.3` | `147.0` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | Önceden derlenmiş MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.6` | `150.3` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` geri dönüşü (`es-MX` -> `es`) + `html_into` | `147.3` | `148.6` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `285.0` | `298.3` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | Yorumlanan ICU1 çoğul + XSS güvenli `html.Html` | `309.7` | `315.7` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | İç içe JSON ayrıştırma ve `SecureMap` düzleştirme | `424.6` | `429.2` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | Yorumlanan MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,156.3` | `1,228.0` | `2.8 MiB` |
 
 ---
 
@@ -178,7 +179,7 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.26`, 
 <a id="compatibility"></a>
 ## Uyumluluk ve Doğrulama
 
-- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`333,344` B / `360,000` B bütçesi, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
+- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`350,122` B / `360,000` B bütçesi, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
 - **Standart Uyumluluğu:** Resmi Unicode MF2 WG test paketi (`LDML48.2`, NFC dışı **450/450** başarılı; 11 NFC durumu belgeli) ve Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** asıl, **1,174/1,174** sıra, **441/441** çoğul aralığı, **166/166** ISO 4217 para birimi, **37/37** temel sayı sembolü, **452/452** temel `likelySubtags`) ile çevrimdışı mekanik olarak doğrulandı; bkz. [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Güvenlik ve DoS Sınırları:** Taşma güvenli aritmetik (`a > limit || b > limit - a`) kullanarak girdi baytı, iç içe geçme derinliği, dal, bildirim, katalog anahtarı, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını katı biçimde uygular; bkz. [SECURITY.md](../../SECURITY.md).
 - **Doğrulama Paketi:**
