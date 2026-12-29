@@ -3,6 +3,39 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-29
+
+### Added
+- **Compile-Time Type-Safe Message Codegen (`i18n.gen`, `pkg/i18n/gen/`):**
+  - Added pure-Blood (`caps: []`, zero file I/O) `i18n.gen` code generator (`generate_from_catalog`, `generate_from_sources`, `CodegenOptions`, `SourceFile`, `CatalogFormat`, `EmitMode`, `GenerateResult`, `GeneratedFile`, `Diagnostic`, `DiagnosticCode`, `render_diagnostics`, `strict_audit_options`) emitting deterministic, `blood-lint.json` (`{"lexicon": true}`) clean, infallible Blood message modules with compile-time checked keys, parameter names/types (`str`, `i64`, `u64`, `decimal.Decimal`, `std.time.Date`, `std.time.TimeOfDay`, `std.time.DateTime`, `[str]`, `UnitValue`), and mechanical dead-key detection via `blood lint --dead`.
+  - Added `scripts/verify-codegen.sh` golden proof verifying generated ARB/JSON/XLIFF 2.0/PO Blood modules compile with 0 lint findings, execute end-to-end, flag unused keys via `blood lint --dead`, and reject wrong argument types via `blood check`.
+- **TMS File Format Interop & Typed Placeholder Contracts (`pkg/i18n/catalog/catalog_{arb,xliff*,po*,meta,types}.blood`):**
+  - Added bounded loaders and exporters (`MAX_TMS_CATALOG_LEN` = 4 MiB) for Application Resource Bundle (ARB: `Catalog.from_arb`, `from_arb_with_sip_key`, `merge_arb`, `parse_arb_locale`, `to_arb`, `to_arb_into`), XXE-immune XLIFF 2.0 (`Catalog.from_xliff`, `from_xliff_with_sip_key`, `merge_xliff`, `to_xliff`, `to_xliff_into`, `Error.InvalidXliff`, `MAX_XLIFF_DEPTH` = 32), and Gettext `.po` (`Catalog.from_po`, `from_po_with_sip_key`, `merge_po`, `merge_po_with`, `to_po`, `to_po_into`, `PoOptions`, `Error.InvalidPo`, `MAX_PO_LINE_CONTINUATIONS` = 1,024).
+  - Added `KeyMetadata`, `PlaceholderType`, `PlaceholderSpec`, `Catalog.metadata`, `Catalog.metadata_for`, `Catalog.set_metadata`, `Catalog.set_metadata_for`, `infer_placeholder_types`, `template_has_markup`, `resolve_static_locale`, and `AuditIssueKind.PlaceholderTypeMismatch` in `CatalogAudit` (`AuditOptions.check_placeholder_types`).
+- **Four First-Party Companion Packages (`workspace.blood`, `pkg/i18n_{time,http,ui,tui}/`):**
+  - **`i18n.time` (`pkg/i18n_time/`, `caps: [.Fs]`):** Added `ZonedDateTime` (`utc`, `fixed`, `from_timestamp`, `from_civil` with `Disambiguation` `Compatible`/`Earlier`/`Later`/`Reject`), typed `i18n.time.Error` (`InvalidZoneId`, `ZoneLoad`, `AmbiguousWallTime`, `NonExistentWallTime`, `TimestampOutOfRange`), `ZoneNameStyle` (`Short`, `Long`, `ShortGeneric`, `LongGeneric`, `ShortOffset`, `LongOffset`, `ExemplarCity`), `ZonedDateTimeOptions`, `load_zone` / `load_zone_from_dir` (`std.sys.Fs` confined to `time.blood`), `format_gmt_offset[_into]`, `exemplar_city`, `format_zone_name[_into]`, `format_zoned[_into]`, `format_timestamp_in_zone`, and `layer ZonedFunctions: i18n.Mf2Functions` + `format_mf2_zoned` for `:time:zoned`.
+  - **`i18n.http` (`pkg/i18n_http/`, `caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`):** Added `NegotiateOptions`, `RequestLocale`, `LocaleSource` (`UrlPrefix`, `Cookie`, `AcceptLanguage`, `Default`), `HreflangLink`, `detect_locale_from_parts`, `detect_request_locale`, `detect_wire_locale`, `apply_locale_headers`, `with_locale_headers`, `with_typed_locale_headers`, `format_locale_cookie`, `html_lang_attrs`, `build_hreflang_links`, `render_hreflang_tags`, `with_request_translator`, `with_static_translator`, `handle_localized(req, options, catalog, handler: (RequestLocale, i18n.Translator) -> http.Response)`, and `layer LocalizedHeadersApp(options): http.App needs { http.App }` (plus `provide { i18n.Localizer.Catalog(detected.locale, catalog) }` directly in route handlers).
+  - **`i18n.ui` (`pkg/i18n_ui/`, `caps: []`, zero C/FFI in `pkg/i18n_ui`):** Added `RichStylePalette` (`default`, `dark`), `StylePalette` (`default`), `RichDocOutput`, `ui_direction`, `tokens_direction`, `detect_ui_direction`, `ui_text_align`, `mirror_insets`, `mirror_justify`, `locale_style`, `apply_locale_a11y`, `safe_link_href`, `parts_to_rich_doc`, `render_parts`, `render_parts_interactive`, and `render_message`.
+  - **`i18n.tui` (`pkg/i18n_tui/`, `caps: [.Env]`):** Added `sanitize_terminal_text` (`std.text.escape_term_hazards`), `sanitize_link_url`, `AnsiRenderOptions` (`default`, `plain`), `parts_to_ansi[_into]`, `format_mf2_ansi`, `localizer_ansi`, `RichTheme` (`default`), `rtl_text_options`, `rtl_box`, `render_parts`, and `render_localizer` for `tui.View`.
+- **Examples, Fuzzers, Benchmarks & Verification:**
+  - Added 4 new runnable examples (`examples/09_http_middleware.blood`, `examples/10_zoned_datetime.blood`, `examples/11_i18n_gen_tms.blood`, `examples/12_ui_tui_rich_text.blood`; 12 total verified by `./scripts/verify-examples.sh`), expanded `@tag("fuzz")` targets to 26 (`25` in `pkg/i18n` + `1` in `pkg/i18n_time`, `701,976` cases in 10s), and added `bench_catalog_from_arb`, `bench_catalog_from_xliff_po`, and `bench_i18n_gen_codegen` (30 total `-O3` microbenchmarks).
+  - Expanded architecture sensors with `scripts/arch_workspace.py` and `scripts/sensor_tests_workspace.py` enforcing workspace grants, per-member `caps` isolation, companion source purity, and 4-role `.agents/roles/` ownership (`ecosystem-bridges-engineer`).
+
+### Changed
+- **Blood `workspace.blood` Multi-Package Layout:** Relocated core `i18n` into `pkg/i18n/` under root `workspace.blood` (`members: ["pkg/*"]`, `toolchain: "0.0.26"`) alongside `pkg/i18n_time/`, `pkg/i18n_http/`, `pkg/i18n_ui/`, and `pkg/i18n_tui/`. Core `pkg/i18n` remains strictly `caps: []` with zero FFI, zero `std.Unsafe`, and a `346,887` B (`0` host imports / `360,000` B budget) `wasm32-unknown-unknown` probe.
+- **Documentation & Conformance:** Updated `README.md`, all 14 `docs/i18n/README.<lang>.md` translations, `docs/CONFORMANCE.md`, `docs/ROADMAP.md`, and `SECURITY.md` for `v0.6.0` with fresh live `blood bench --samples 5` measurements.
+
+### Breaking Changes & Migration Guide (from `0.5.0` to `0.6.0`)
+1. **`.Git` Consumers Must Specify `path: "pkg/i18n"`:** Because `blood-i18n` now uses a Blood `workspace.blood` multi-package layout under `pkg/*`, downstream `.Git` dependencies must add `path: "pkg/i18n"` (and opt into companion packages via their `pkg/i18n_*` paths):
+   ```blood
+   Dep { name: "i18n", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n" } }
+   Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+   Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+   Dep { name: "i18n.ui", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_ui" } }
+   Dep { name: "i18n.tui", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+   ```
+   Downstream `.Git` consumers importing `i18n.time`, `i18n.http`, `i18n.ui`, or `i18n.tui` must authorize companion and transitive capability & FFI edges in their root `grants:` (e.g., `i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), whereas core `i18n` requires zero `caps` and zero `grants`.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added
