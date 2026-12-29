@@ -46,7 +46,10 @@ blood lint --dead \
   --entry i18n.bench_collator_ascii_simd \
   --entry i18n.bench_collator_unicode_sort_key_into \
   --entry i18n.bench_case_map_locale_into \
-  --entry i18n.bench_segmenter_word_sentence
+  --entry i18n.bench_segmenter_word_sentence \
+  --entry i18n.bench_catalog_from_arb \
+  --entry i18n.bench_catalog_from_xliff_po \
+  --entry i18n.bench_i18n_gen_codegen
 python3 -B - <<'PY'
 import json, subprocess, sys
 
@@ -97,8 +100,9 @@ if re.search(r"\b(?:test_caps\s*:\s*\[\s*[^\s\]]|grants\s*:|ffi\s*:|allow_ffi\b|
 print("ok: pure Blood caps: [] manifest verified")
 PY
 
-echo "==> [7/8] Standalone runnable examples verification"
+echo "==> [7/8] Standalone runnable examples & i18n.gen golden codegen verification"
 ./scripts/verify-examples.sh
+./scripts/verify-codegen.sh
 
 echo "==> [8/8] Mechanical zero-import wasm32-unknown-unknown & size-budget verification"
 ./scripts/verify-wasm.sh

@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=347096
+WASM_BASELINE_BYTES=346851
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then

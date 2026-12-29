@@ -129,6 +129,7 @@ priv fn audit_issue_kind_name(kind: AuditIssueKind) -> str {
         .DisallowedHtmlTag => "DisallowedHtmlTag"
         .TerminalHazard => "TerminalHazard"
         .ExcessiveExpansion => "ExcessiveExpansion"
+        .PlaceholderTypeMismatch => "PlaceholderTypeMismatch"
     }
 }
 
@@ -145,6 +146,7 @@ priv fn audit_issue_rule_id(kind: AuditIssueKind) -> str {
         .DisallowedHtmlTag => "i18n/disallowed-html-tag"
         .TerminalHazard => "i18n/terminal-hazard"
         .ExcessiveExpansion => "i18n/excessive-expansion"
+        .PlaceholderTypeMismatch => "i18n/placeholder-type-mismatch"
     }
 }
 
@@ -168,11 +170,12 @@ priv fn audit_issue_short_desc(kind: AuditIssueKind) -> str {
         .DisallowedHtmlTag => "Template uses an inline MF2 markup tag outside the HTML allowlist."
         .TerminalHazard => "Template contains a terminal control or BiDi spoofing character."
         .ExcessiveExpansion => "Target template length exceeds configured permille expansion threshold."
+        .PlaceholderTypeMismatch => "Placeholder value type conflicts with declared ARB metadata or template formatter."
     }
 }
 
 priv fn write_all_sarif_rules(mut w: std.json.Writer) {
-    let kinds: [AuditIssueKind; 11] = [
+    let kinds: [AuditIssueKind; 12] = [
         .MissingKey,
         .ExtraKey,
         .EmptyValue,
@@ -184,9 +187,10 @@ priv fn write_all_sarif_rules(mut w: std.json.Writer) {
         .DisallowedHtmlTag,
         .TerminalHazard,
         .ExcessiveExpansion,
+        .PlaceholderTypeMismatch,
     ]
     let i = 0u64
-    while i < 11u64 {
+    while i < 12u64 {
         let k = kinds[i]
         w.begin_object()
         w.field_str("id", audit_issue_rule_id(k))

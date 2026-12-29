@@ -45,6 +45,7 @@ forbidden:
   - message_parts.blood
   - mf2/
   - catalog/
+  - gen/
   - tests/message_catalog_tests.blood
   - tests/mf2_translator_tests.blood
   - README.md

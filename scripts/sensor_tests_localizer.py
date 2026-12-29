@@ -105,7 +105,7 @@ def _make_pure_services_repo(tmp: Path) -> Path:
         "data/provider.blood": VALID_DATA_PROVIDER_SRC,
         "mf2/mf2_functions.blood": VALID_MF2_FUNCTIONS_SRC,
         "tests/bench_tests.blood": "namespace i18n\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n{lint_cmd}",
+        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n./scripts/verify-codegen.sh\n{lint_cmd}",
         ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
         "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
@@ -308,12 +308,42 @@ class PureServicesSensorTests(unittest.TestCase):
             check_pure_services(ok_errs, root)
             self.assertEqual(ok_errs, [])
 
-            # Core modules cannot reference Mf2Functions or FormatResult.
+            # Core modules cannot reference Mf2Functions, FormatResult, TMS metadata, or i18n.gen.
             for leak in (
                 "pub fn bad() needs { Mf2Functions } {}",
                 "pub fn bad() -> Option<FormatResult> { .None }",
+                "pub fn bad() -> Option<PlaceholderType> { .None }",
+                "pub fn bad() { let _ = i18n.gen.CodegenOptions.default() }",
             ):
                 (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
                 errs = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), (leak, errs))
+
+    def test_gen_modules_namespace_purity_and_gate_codegen_check(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = _make_pure_services_repo(Path(td))
+            (root / "gen").mkdir()
+            (root / "gen" / "model.blood").write_text("namespace i18n.gen\npub const X: u64 = 1u64\n", encoding="utf-8")
+            ok_errs: list[str] = []
+            ARCH.check_library_purity_and_layering(ok_errs, root)
+            self.assertEqual(ok_errs, [])
+
+            # Wrong namespace in gen/ must fail.
+            (root / "gen" / "model.blood").write_text("namespace i18n\npub const X: u64 = 1u64\n", encoding="utf-8")
+            ns_errs: list[str] = []
+            ARCH.check_library_purity_and_layering(ns_errs, root)
+            self.assertTrue(any("namespace i18n.gen" in e for e in ns_errs), ns_errs)
+
+            # Host capability / FFI inside gen/ must fail.
+            (root / "gen" / "model.blood").write_text("namespace i18n.gen\npub fn bad() needs { std.sys.Fs } {}\n", encoding="utf-8")
+            cap_errs: list[str] = []
+            ARCH.check_library_purity_and_layering(cap_errs, root)
+            self.assertTrue(any("std.sys.*" in e for e in cap_errs), cap_errs)
+
+            # Missing verify-codegen.sh in gate.sh must fail.
+            gate_p = root / "scripts" / "gate.sh"
+            gate_p.write_text(gate_p.read_text(encoding="utf-8").replace("./scripts/verify-codegen.sh\n", ""), encoding="utf-8")
+            gate_errs: list[str] = []
+            ARCH.check_benchmarks_and_lint_sync(gate_errs, root)
+            self.assertTrue(any("verify-codegen.sh" in e for e in gate_errs), gate_errs)

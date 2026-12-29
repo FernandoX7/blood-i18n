@@ -16,13 +16,8 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from arch_localizer import check_pure_services  # noqa: E402
 from blood_lexer import (  # noqa: E402
-    extract_balanced_parens,
-    iter_preceding_attrs,
-    lex_char_literal,
-    lex_raw_string,
-    mask_blood_for_fuzz_scan,
-    strip_blood_comments_and_strings,
-    strip_blood_comments_only,
+    extract_balanced_parens, iter_preceding_attrs, lex_char_literal, lex_raw_string,
+    mask_blood_for_fuzz_scan, strip_blood_comments_and_strings, strip_blood_comments_only,
 )
 
 ROOT = SCRIPT_DIR.parent
@@ -46,31 +41,30 @@ MESSAGE_MODULES = {
     "mf2/mf2_builtins.blood", "mf2/mf2_select.blood", "mf2/mf2_eval.blood", "mf2/mf2_diag.blood", "mf2/mf2_pattern.blood",
     "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood",
     "mf2/compiled_format.blood", "mf2/compiled_select.blood",
-    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/audit_report.blood",
-    "catalog/compiled_catalog.blood", "catalog/translator.blood",
-    "catalog/localizer.blood", "catalog/pseudo.blood",
+    "catalog/catalog.blood", "catalog/catalog_meta.blood", "catalog/catalog_types.blood", "catalog/catalog_arb.blood",
+    "catalog/catalog_xliff.blood", "catalog/catalog_xliff_xml.blood", "catalog/catalog_po.blood", "catalog/catalog_po_lex.blood",
+    "catalog/catalog_audit.blood", "catalog/audit_report.blood", "catalog/compiled_catalog.blood",
+    "catalog/translator.blood", "catalog/localizer.blood", "catalog/pseudo.blood",
+}
+GEN_MODULES = {
+    "gen/model.blood", "gen/naming.blood", "gen/analyze.blood", "gen/lower.blood", "gen/lower_mf2.blood", "gen/emit.blood", "gen/api.blood",
 }
 
 FORBIDDEN_CORE_RE = re.compile(
     r"\b(?:MessagePart|MessageArg|ArgEntry|Catalog|CatalogAudit|AuditOptions|AuditReport|AuditIssue|Translator|"
     r"CompiledMessage|CompiledCatalog|Localizer|PseudoMode|pseudolocalize\w*|Mf2Functions|FunctionRegistry|"
     r"FormatResult|FormatError|FormatErrorKind|Mf2Options|Mf2FunctionContext|format_message\w*|format_mf2\w*|"
-    r"validate_template|parse_mf2\w*|parts_to_html)\b|\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
+    r"validate_template|parse_mf2\w*|parts_to_html|PlaceholderType|PlaceholderSpec|KeyMetadata|PoOptions|UnitValue|"
+    r"resolve_static_locale|infer_placeholder_types|template_has_markup)\b|"
+    r"\bi18n\s*\.\s*gen\b|\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
 )
 FORBIDDEN_LIB_PATTERNS = (
     (re.compile(r"\bstd\s*\.\s*Unsafe\b|\bunsafe\b"), "forbidden `std.Unsafe`/`unsafe` in pure-Blood library"),
-    (
-        re.compile(
-            r"\bextern\s+service\b|\bffi\s*:|\bstd\s*\.\s*ffi\s*\.|\bstd\s*\.\s*os\s*\.|"
-            r"@\s*(?:export|c_fn|objc(?:_block|_class|_super)?)\b|\b__BLOOD_CSTR__\b"
-        ),
-        "forbidden FFI (`extern service`, `std.ffi.*`, `std.os.*`, `@export`, `@c_fn`, `@objc*`, `c\"...\"`) in pure-Blood library",
-    ),
+    (re.compile(r"\bextern\s+service\b|\bffi\s*:|\bstd\s*\.\s*ffi\s*\.|\bstd\s*\.\s*os\s*\.|@\s*(?:export|c_fn|objc(?:_block|_class|_super)?)\b|\b__BLOOD_CSTR__\b"),
+     "forbidden FFI (`extern service`, `std.ffi.*`, `std.os.*`, `@export`, `@c_fn`, `@objc*`, `c\"...\"`) in pure-Blood library"),
     (re.compile(r"\bstd\s*\.\s*perf\s*\.\s*Bencher\b"), "benchmarks allowed only in tests/bench_tests.blood"),
-    (
-        re.compile(r"\bstd\s*\.\s*sys\s*\.\s*(?!EnvMap\b)[A-Za-z_][A-Za-z0-9_]*"),
-        "forbidden host service `std.sys.*` in `caps: []` library (only pure data `std.sys.EnvMap` is permitted)",
-    ),
+    (re.compile(r"\bstd\s*\.\s*sys\s*\.\s*(?!EnvMap\b)[A-Za-z_][A-Za-z0-9_]*"),
+     "forbidden host service `std.sys.*` in `caps: []` library (only pure data `std.sys.EnvMap` is permitted)"),
 )
 
 REQUIRED_DOS_CONSTANTS = (
@@ -78,7 +72,8 @@ REQUIRED_DOS_CONSTANTS = (
     "MAX_TEMPLATE_LEN", "MAX_TEMPLATE_DEPTH", "MAX_TEMPLATE_BRANCHES",
     "MAX_MF2_DECLS", "MAX_MF2_SELECTORS", "MAX_VARIANT_COUNT", "MAX_NUMBER_PARSE_LEN",
     "MAX_JSON_CATALOG_LEN", "MAX_JSON_CATALOG_DEPTH", "MAX_JSON_CATALOG_KEYS",
-    "MAX_CATALOG_MAP_BYTES", "MAX_DATA_BLOB_BYTES",
+    "MAX_CATALOG_MAP_BYTES", "MAX_DATA_BLOB_BYTES", "MAX_TMS_CATALOG_LEN",
+    "MAX_XLIFF_DEPTH", "MAX_PO_LINE_CONTINUATIONS", "MAX_GEN_KEYS", "MAX_GEN_LOCALES",
 )
 
 TEST_DECL_RE = re.compile(
@@ -213,11 +208,13 @@ def check_library_purity_and_layering(errors: list[str], root: pathlib.Path = RO
         if path.name == "package.blood":
             errors.append(f"{rel}: internal library subfolders must not declare child package.blood manifests")
             continue
-        if rel not in CORE_MODULES and rel not in MESSAGE_MODULES:
-            errors.append(f"{rel}: unclassified library module (add to CORE_MODULES or MESSAGE_MODULES)")
+        if rel not in CORE_MODULES and rel not in MESSAGE_MODULES and rel not in GEN_MODULES:
+            errors.append(f"{rel}: unclassified library module (add to CORE_MODULES, MESSAGE_MODULES, or GEN_MODULES)")
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
-        if not re.search(r"(?m)^\s*namespace\s+i18n(?:\s*;|\s*$)", code):
-            errors.append(f"{rel}: library module must declare flat `namespace i18n`")
+        ns_pat = r"(?m)^\s*namespace\s+i18n\.gen(?:\s*;|\s*$)" if rel in GEN_MODULES else r"(?m)^\s*namespace\s+i18n(?:\s*;|\s*$)"
+        if not re.search(ns_pat, code):
+            want_ns = "`namespace i18n.gen`" if rel in GEN_MODULES else "flat `namespace i18n`"
+            errors.append(f"{rel}: library module must declare {want_ns}")
         for pat, msg in FORBIDDEN_LIB_PATTERNS:
             m = pat.search(code)
             if m:
@@ -231,9 +228,7 @@ def check_library_purity_and_layering(errors: list[str], root: pathlib.Path = RO
             m = FORBIDDEN_CORE_RE.search(code)
             if m:
                 lineno = code.count("\n", 0, m.start()) + 1
-                errors.append(
-                    f"{rel}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)"
-                )
+                errors.append(f"{rel}:{lineno}: core-layer violation (`{m.group(0)}` belongs to message/catalog layer)")
 
     i18n_code = strip_blood_comments_and_strings((root / "i18n.blood").read_text(encoding="utf-8"))
     for const_name in REQUIRED_DOS_CONSTANTS:
@@ -284,6 +279,8 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
             errors.append(f"{sp.relative_to(root).as_posix()}: missing `blood lint --json` lexicon zero-findings check")
         if sp.name == "gate.sh" and "tools/cldrgen/cldrgen.py --check" not in stext:
             errors.append("scripts/gate.sh: missing `tools/cldrgen/cldrgen.py --check` determinism gate")
+        if sp.name == "gate.sh" and "verify-codegen.sh" not in stext:
+            errors.append("scripts/gate.sh: missing `verify-codegen.sh` golden codegen gate")
 
     gate_entries = gate_lint[0]
     if len(gate_entries) != len(set(gate_entries)):

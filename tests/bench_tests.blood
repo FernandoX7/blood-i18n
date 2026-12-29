@@ -5,42 +5,38 @@ priv fn bench_loc(tag: str) -> Locale {
     (try Locale.parse(tag)).ok() ?? Locale { language: LANG_EN }
 }
 
+priv const BENCH_EN_SAVE: str = r#".input {$count :number}
+.match $count
+one {{Saved {#bold}{$count} file{/bold}}}
+* {{Saved {#bold}{$count} files{/bold}}}"#
+
+priv const BENCH_ES_SAVE: str = r#".input {$count :number}
+.match $count
+one {{Guardado {#bold}{$count} archivo{/bold}}}
+* {{Guardados {#bold}{$count} archivos{/bold}}}"#
+
 /// Benchmark BCP 47 parsing and canonicalization (`zh-CN`, `pt_BR`, `en-US`).
 pub fn bench_locale_parse(mut b: std.perf.Bencher) -> u64 {
     let acc = 0u64
     while b.step() {
-        if (try Locale.parse("zh-CN")).ok() is .Some(l1) {
-            acc = acc.wrapping_add(l1.language.len())
-        }
-        if (try Locale.parse("pt_BR")).ok() is .Some(l2) {
-            acc = acc.wrapping_add(l2.language.len())
-        }
-        if (try Locale.parse("en-Latn-US")).ok() is .Some(l3) {
-            acc = acc.wrapping_add(l3.language.len())
-        }
+        if (try Locale.parse("zh-CN")).ok() is .Some(l1) { acc = acc.wrapping_add(l1.language.len()) }
+        if (try Locale.parse("pt_BR")).ok() is .Some(l2) { acc = acc.wrapping_add(l2.language.len()) }
+        if (try Locale.parse("en-Latn-US")).ok() is .Some(l3) { acc = acc.wrapping_add(l3.language.len()) }
     }
     acc
 }
 
 /// Benchmark HTTP `Accept-Language` parsing + RFC 4647 lookup across 15 supported locales.
 pub fn bench_negotiate_lookup(mut b: std.perf.Bencher) -> u64 {
-    let tags = [
-        "en", "es", "zh-Hans", "hi", "fr", "de", "ja", "pt-BR",
-        "nl", "ko", "pl", "it", "ru", "tr", "id",
-    ]
+    let tags = ["en", "es", "zh-Hans", "hi", "fr", "de", "ja", "pt-BR", "nl", "ko", "pl", "it", "ru", "tr", "id"]
     let supported: Vec<Locale> = []
     for tag in tags {
-        if (try Locale.parse(tag)).ok() is .Some(loc) {
-            supported.push(move loc)
-        }
+        if (try Locale.parse(tag)).ok() is .Some(loc) { supported.push(move loc) }
     }
     let def_loc = bench_loc("en")
     let header = "zh-CN,zh;q=0.9,es-MX;q=0.8,en-GB;q=0.7,en;q=0.5"
     let acc = 0u64
-    while b.step() {
-        let picked = negotiate_lookup(header, supported.view_of(), def_loc)
-        acc = acc.wrapping_add(picked.language.len())
-    }
+    while b.step() { acc = acc.wrapping_add(negotiate_lookup(header, supported.view_of(), def_loc).language.len()) }
     acc
 }
 
@@ -100,9 +96,7 @@ pub fn bench_format_message_plural_html(mut b: std.perf.Bencher) -> u64 {
     let args = [arg_i64("count", 42i64), arg_str("user", "Ada <admin>")]
     let acc = 0u64
     while b.step() {
-        if (try format_message_html(en, tpl, args)).ok() is .Some(h) {
-            acc = acc.wrapping_add(h.as_str().len())
-        }
+        if (try format_message_html(en, tpl, args)).ok() is .Some(h) { acc = acc.wrapping_add(h.as_str().len()) }
     }
     acc
 }
@@ -131,9 +125,7 @@ pub fn bench_parse_decimal_de(mut b: std.perf.Bencher) -> u64 {
     let de = bench_loc("de-DE")
     let acc = 0u64
     while b.step() {
-        if (try parse_decimal(de, "1.234.567,89")).ok() is .Some(d) {
-            acc = acc.wrapping_add(d.mantissa_lo())
-        }
+        if (try parse_decimal(de, "1.234.567,89")).ok() is .Some(d) { acc = acc.wrapping_add(d.mantissa_lo()) }
     }
     acc
 }
@@ -149,9 +141,7 @@ one {{Saved {#bold}{$count} file{/bold}}}
     let args = [arg_i64("count", 42i64), arg_u64("size", 12_400_000u64)]
     let acc = 0u64
     while b.step() {
-        if (try format_mf2_html(en, tpl, args)).ok() is .Some(h) {
-            acc = acc.wrapping_add(h.as_str().len())
-        }
+        if (try format_mf2_html(en, tpl, args)).ok() is .Some(h) { acc = acc.wrapping_add(h.as_str().len()) }
     }
     acc
 }
@@ -162,9 +152,7 @@ pub fn bench_catalog_from_json(mut b: std.perf.Bencher) -> u64 {
     let payload = r#"{"nav":{"home":"Home","docs":"Docs","pricing":"Pricing"},"hero":{"title":"Compress images","cta":"Start now"},"status":{"saved":"{$count :number} files saved"}}"#
     let acc = 0u64
     while b.step() {
-        if (try Catalog.from_json(en, en, payload)).ok() is .Some(cat) {
-            acc = acc.wrapping_add(cat.locales().len())
-        }
+        if (try Catalog.from_json(en, en, payload)).ok() is .Some(cat) { acc = acc.wrapping_add(cat.locales().len()) }
     }
     acc
 }
@@ -211,23 +199,15 @@ pub fn bench_compiled_catalog_format_into(mut b: std.perf.Bencher) -> u64 {
     let es = bench_loc("es")
     let es_mx = bench_loc("es-MX")
     let cat = Catalog.new(en)
-    cat.add_locale(en, [("save", r#".input {$count :number}
-.match $count
-one {{Saved {#bold}{$count} file{/bold}}}
-* {{Saved {#bold}{$count} files{/bold}}}"#)])
-    cat.add_locale(es, [("save", r#".input {$count :number}
-.match $count
-one {{Guardado {#bold}{$count} archivo{/bold}}}
-* {{Guardados {#bold}{$count} archivos{/bold}}}"#)])
+    cat.add_locale(en, [("save", BENCH_EN_SAVE)])
+    cat.add_locale(es, [("save", BENCH_ES_SAVE)])
     let .Some(compiled) = (try cat.compile()).ok() else { return 0u64 }
     let args = [arg_i64("count", 42i64)]
     let out = std.bytes.Bytes.with_capacity(128u64)
     let acc = 0u64
     while b.step() {
         out.clear()
-        if (try compiled.format_html_into(es_mx, "save", args, mut out)).is_ok() {
-            acc = acc.wrapping_add(out.len())
-        }
+        if (try compiled.format_html_into(es_mx, "save", args, mut out)).is_ok() { acc = acc.wrapping_add(out.len()) }
     }
     acc
 }
@@ -236,10 +216,7 @@ one {{Guardado {#bold}{$count} archivo{/bold}}}
 pub fn bench_translator_from_compiled(mut b: std.perf.Bencher) -> u64 {
     let en = bench_loc("en-US")
     let cat = Catalog.new(en)
-    cat.add_locale(en, [("save", r#".input {$count :number}
-.match $count
-one {{Saved {#bold}{$count} file{/bold}}}
-* {{Saved {#bold}{$count} files{/bold}}}"#)])
+    cat.add_locale(en, [("save", BENCH_EN_SAVE)])
     let .Some(compiled) = (try cat.compile()).ok() else { return 0u64 }
     let args = [arg_i64("count", 42i64)]
     let out = std.bytes.Bytes.with_capacity(128u64)
@@ -247,9 +224,7 @@ one {{Saved {#bold}{$count} file{/bold}}}
     while b.step() {
         let tr = Translator.from_compiled(en, compiled)
         out.clear()
-        if (try tr.html_into("save", args, mut out)).is_ok() {
-            acc = acc.wrapping_add(out.len())
-        }
+        if (try tr.html_into("save", args, mut out)).is_ok() { acc = acc.wrapping_add(out.len()) }
     }
     acc
 }
@@ -260,14 +235,8 @@ pub fn bench_localizer_catalog_html_into(mut b: std.perf.Bencher) -> u64 {
     let es = bench_loc("es")
     let es_mx = bench_loc("es-MX")
     let cat = Catalog.new(en)
-    cat.add_locale(en, [("save", r#".input {$count :number}
-.match $count
-one {{Saved {#bold}{$count} file{/bold}}}
-* {{Saved {#bold}{$count} files{/bold}}}"#)])
-    cat.add_locale(es, [("save", r#".input {$count :number}
-.match $count
-one {{Guardado {#bold}{$count} archivo{/bold}}}
-* {{Guardados {#bold}{$count} archivos{/bold}}}"#)])
+    cat.add_locale(en, [("save", BENCH_EN_SAVE)])
+    cat.add_locale(es, [("save", BENCH_ES_SAVE)])
     let .Some(compiled) = (try cat.compile()).ok() else { return 0u64 }
     let args = [arg_i64("count", 42i64)]
     let out = std.bytes.Bytes.with_capacity(128u64)
@@ -275,9 +244,7 @@ one {{Guardado {#bold}{$count} archivo{/bold}}}
     provide { Localizer.Catalog(es_mx, compiled) } {
         while b.step() {
             out.clear()
-            if (try Localizer.html_into("save", args, mut out)).is_ok() {
-                acc = acc.wrapping_add(out.len())
-            }
+            if (try Localizer.html_into("save", args, mut out)).is_ok() { acc = acc.wrapping_add(out.len()) }
         }
     }
     acc
@@ -288,9 +255,7 @@ pub fn bench_parse_decimal_arab(mut b: std.perf.Bencher) -> u64 {
     let ar_sa = bench_loc("ar-SA")
     let acc = 0u64
     while b.step() {
-        if (try parse_decimal(ar_sa, "١٬٢٣٤٬٥٦٧٫٨٩")).ok() is .Some(d) {
-            acc = acc.wrapping_add(d.mantissa_lo())
-        }
+        if (try parse_decimal(ar_sa, "١٬٢٣٤٬٥٦٧٫٨٩")).ok() is .Some(d) { acc = acc.wrapping_add(d.mantissa_lo()) }
     }
     acc
 }
@@ -397,15 +362,9 @@ pub fn bench_format_ranges_into(mut b: std.perf.Bencher) -> u64 {
     let out = std.bytes.Bytes.with_capacity(96u64)
     let acc = 0u64
     while b.step() {
-        out.clear()
-        format_currency_range_into(en, s10, e25, .USD, c_opts, mut out)
-        acc = acc.wrapping_add(out.len())
-        out.clear()
-        format_measure_range_into(pl, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_opts, mut out)
-        acc = acc.wrapping_add(out.len())
-        out.clear()
-        format_date_range_into(en, d1, d2, .YMMMd, mut out)
-        acc = acc.wrapping_add(out.len())
+        out.clear(); format_currency_range_into(en, s10, e25, .USD, c_opts, mut out); acc = acc.wrapping_add(out.len())
+        out.clear(); format_measure_range_into(pl, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_opts, mut out); acc = acc.wrapping_add(out.len())
+        out.clear(); format_date_range_into(en, d1, d2, .YMMMd, mut out); acc = acc.wrapping_add(out.len())
     }
     acc
 }
@@ -489,6 +448,49 @@ pub fn bench_segmenter_word_sentence(mut b: std.perf.Bencher) -> u64 {
         }
         let ss = SentenceSegmenter.for_locale(en, text)
         while ss.next() is .Some((s, e)) { acc = acc.wrapping_add(e - s) }
+    }
+    acc
+}
+
+/// Benchmark bounded ARB JSON loading (`Catalog.from_arb`) with `@key` typed placeholder contracts.
+pub fn bench_catalog_from_arb(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let payload = r#"{"@@locale":"en-US","nav.home":"Home","@nav.home":{"description":"Home link"},"hero.welcome":"Welcome, {name}! {count, plural, one {# file} other {# files}}","@hero.welcome":{"placeholders":{"name":{"type":"str"},"count":{"type":"int"}}}}"#
+    let acc = 0u64
+    while b.step() {
+        if (try Catalog.from_arb(en, en, payload)).ok() is .Some(cat) { acc = acc.wrapping_add(cat.keys().len()) }
+    }
+    acc
+}
+
+/// Benchmark bounded XLIFF 2.0 and Gettext `.po` plural catalog loading.
+pub fn bench_catalog_from_xliff_po(mut b: std.perf.Bencher) -> u64 {
+    let pl = bench_loc("pl-PL")
+    let xliff = "<xliff version=\"2.0\" srcLang=\"en-US\" trgLang=\"de-DE\"><file id=\"f\"><unit id=\"nav.home\"><segment><source>Home</source><target>Startseite</target></segment></unit></file></xliff>"
+    let po = "msgctxt \"nav\"\nmsgid \"files\"\nmsgid_plural \"files_p\"\nmsgstr[0] \"{n} plik\"\nmsgstr[1] \"{n} pliki\"\nmsgstr[2] \"{n} plików\"\nmsgstr[3] \"{n} pliku\"\n"
+    let acc = 0u64
+    while b.step() {
+        if (try Catalog.from_xliff(xliff)).ok() is .Some(c1) { acc = acc.wrapping_add(c1.locales().len()) }
+        if (try Catalog.from_po(pl, pl, po)).ok() is .Some(c2) { acc = acc.wrapping_add(c2.keys().len()) }
+    }
+    acc
+}
+
+/// Benchmark `i18n.gen` compile-time audit + codegen and zero-alloc `resolve_static_locale`.
+pub fn bench_i18n_gen_codegen(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let de = bench_loc("de-DE")
+    let de_at = bench_loc("de-AT")
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [("nav.home", "Home"), ("save", BENCH_EN_SAVE)])
+    cat.add_locale(de, [("nav.home", "Startseite"), ("save", BENCH_EN_SAVE)])
+    let opts = i18n.gen.CodegenOptions.default()
+    let tags = ["en-US", "de-DE", "pt-BR", "zh-Hans", "zh-Hant"]
+    let acc = 0u64
+    while b.step() {
+        let res = i18n.gen.generate_from_catalog(cat, opts)
+        if res.file is .Some(f) { acc = acc.wrapping_add(f.content.len()) }
+        acc = acc.wrapping_add(resolve_static_locale(de_at, tags, 0u64))
     }
     acc
 }
