@@ -1,0 +1,65 @@
+/// End-to-end TMS & `i18n.gen` compile-time codegen workflow across ARB, XLIFF 2.0,
+/// and Gettext `.po` catalogs with strict `CatalogAudit` parity.
+namespace i18n_examples.i18n_gen_tms
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+
+    let en_arb = r#"{
+  "@@locale": "en-US",
+  "nav.home": "Home",
+  "@nav.home": { "description": "Primary home navigation label" },
+  "hero.saved": "Welcome, {name}! Saved {count, plural, one {# file} other {# files}}.",
+  "@hero.saved": {
+    "description": "Save confirmation banner",
+    "placeholders": {
+      "name": { "type": "str", "example": "Ada" },
+      "count": { "type": "int", "example": "3" }
+    }
+  }
+}"#
+
+    let de_xliff = r#"<xliff version="2.0" srcLang="en-US" trgLang="de-DE"><file id="app"><unit id="nav.home"><segment><source>Home</source><target>Startseite</target></segment></unit><unit id="hero.saved"><segment><source>Welcome, {name}! Saved {count, plural, one {# file} other {# files}}.</source><target>Willkommen, {name}! {count, plural, one {# Datei} other {# Dateien}} gespeichert.</target></segment></unit></file></xliff>"#
+
+    let cat = i18n.Catalog.from_arb(en, en, en_arb)?
+    cat.merge_xliff(de_xliff)?
+
+    let audit = i18n.CatalogAudit.new(i18n.gen.strict_audit_options())
+    let report = audit.verify(cat)
+    let xliff_export = cat.to_xliff(de)
+    let po_export = cat.to_po(de)
+
+    let gen_res = i18n.gen.generate_from_sources(
+        [
+            i18n.gen.SourceFile { path: "locales/en.arb", source: en_arb },
+            i18n.gen.SourceFile { path: "locales/de.xlf", source: de_xliff },
+        ],
+        i18n.gen.CodegenOptions {
+            target_namespace: "demo.msg"
+            base_locale: "en-US"
+            output_path: "demo/msg.gen.blood"
+            emit_mode: .Smart
+            emit_into: false
+            ..i18n.gen.CodegenOptions.default()
+        },
+    )
+
+    let clean = report.is_clean()
+    let has_xliff = xliff_export.contains("Startseite")
+    let has_po = po_export.contains("msgid \"nav.home\"")
+    let .Some(gen_file) = gen_res.file else {
+        provide { std.sys.SystemStdio } {
+            std.sys.Stdio.write_out("gen_error: ${i18n.gen.render_diagnostics(gen_res.diagnostics.view_of())}\n")?
+        }
+        return ()
+    }
+    let has_fn = gen_file.content.contains("pub fn hero_saved(")
+    let key_cnt = gen_file.key_count
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("audit_clean: $clean\n")?
+        std.sys.Stdio.write_out("tms_roundtrip: xliff=$has_xliff po=$has_po\n")?
+        std.sys.Stdio.write_out("gen_keys: $key_cnt has_hero_saved=$has_fn\n")?
+    }
+}

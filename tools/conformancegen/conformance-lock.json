@@ -1,16 +1,16 @@
 {
   "generated_blood": {
-    "tests/conformance_cldr_data.blood": {
+    "pkg/i18n/tests/conformance_cldr_data.blood": {
       "bytes": 568414,
       "lines": 23,
       "sha256": "51d5ed2680d29ea387be9cd23f2f39d7b598cd5a2b4c8cb4d95e92dd9cc73d6c"
     },
-    "tests/conformance_mf2_data.blood": {
+    "pkg/i18n/tests/conformance_mf2_data.blood": {
       "bytes": 98532,
       "lines": 9,
       "sha256": "e5c7bd92554bafaddebdbaa281e0662a20e2f3a2df88e2c8e1bd5bb4fb019a48"
     },
-    "tests/conformance_text_data.blood": {
+    "pkg/i18n/tests/conformance_text_data.blood": {
       "bytes": 288816,
       "lines": 16,
       "sha256": "90bff0e900ab3d8113e6892ff222ea75c96856d91763e9b2efd6cccfe26a03cb"

@@ -1,0 +1,463 @@
+/// Unit and integration tests for `i18n.http` request negotiation, headers, hreflang, and middleware.
+namespace i18n.http
+
+priv fn make_supported() -> Vec<i18n.Locale> fails { i18n.Error } {
+    [
+        i18n.Locale.parse("en")?,
+        i18n.Locale.parse("de")?,
+        i18n.Locale.parse("pt-BR")?,
+        i18n.Locale.parse("zh-Hans")?,
+    ]
+}
+
+priv fn make_test_catalog() -> i18n.CompiledCatalog fails { i18n.Error } {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let ar = i18n.Locale.parse("ar")?
+    let cat = i18n.Catalog.new(en)
+    cat.insert(en, "greeting", "Hello, {$$name}!")
+    cat.insert(de, "greeting", "Hallo, {$$name}!")
+    cat.insert(ar, "greeting", "مرحبا {$$name}")
+    cat.compile()?
+}
+
+priv fn make_parsed_request(raw_http: str) -> http.Request fails { i18n.Error } {
+    let rx = std.bytes.Bytes.from_vec(std.bytes.of_str(raw_http))
+    let scan = 0u64
+    match http.next_request(rx.view_of(), mut scan, rx.len()) {
+        .Whole { req: wire } => http.Request.from_wire(wire, move rx),
+        _ => fail i18n.Error.InvalidLocale { input: raw_http.clone() },
+    }
+}
+
+priv fn has_response_header(headers: [(str, str)], name: str, value: str) -> bool {
+    for hdr in headers {
+        if hdr.0.eq_ignore_ascii_case(name) && hdr.1 == value {
+            return true
+        }
+    }
+    false
+}
+
+priv layer LocalizedRouterApp(options: NegotiateOptions, catalog: i18n.CompiledCatalog): http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/greet", 1u32)?
+        b.add(http.Method.Get, "/de/greet", 2u32)?
+        b.add(http.Method.Get, "/static", 3u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(err_res) {
+            return err_res
+        }
+        if req.route_id() == 3u32 {
+            let det = detect_request_locale(req, options)
+            let loc = det.locale.clone()
+            let res = provide { i18n.Localizer.Static(loc.clone()) } {
+                let rtl = i18n.Localizer.is_rtl()
+                let num = i18n.Localizer.int(1234)
+                http.Response.ok("${loc.to_bcp47()}:$rtl:$num")
+            }
+            return with_locale_headers(move res, loc, options.vary_accept_language)
+        }
+        let det = detect_request_locale(req, options)
+        let loc = det.locale.clone()
+        let res = provide { i18n.Localizer.Catalog(loc.clone(), catalog) } {
+            let text = i18n.Localizer.t_or_key("greeting", [i18n.arg_str("name", "Blood")])
+            http.Response.ok("${det.stripped_path}|${det.source}|$text")
+        }
+        with_locale_headers(move res, loc, options.vary_accept_language)
+    }
+}
+
+priv layer HandleLocalizedWrapperApp(options: NegotiateOptions, catalog: i18n.CompiledCatalog): http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/wrap", 1u32)?
+        b.add(http.Method.Get, "/de/wrap", 2u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(err_res) {
+            return err_res
+        }
+        handle_localized(req, options, catalog, { det, tr =>
+            let msg = tr.t_or_key("greeting", [i18n.arg_str("name", "Wrapper")])
+            http.Response.ok("${det.stripped_path}|${det.source}|$msg")
+        })
+    }
+}
+
+priv layer InnerEchoApp: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/echo", 1u32)?
+        b.add(http.Method.Get, "/de/echo", 2u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(err_res) {
+            return err_res
+        }
+        http.Response.ok("inner").with_header("Vary", "Accept-Encoding")
+    }
+}
+
+test "detect_locale_from_parts enforces URL prefix, cookie, Accept-Language, and Default precedence" {
+    assert VERSION == "0.6.0"
+    let sup = make_supported()?
+    let en = sup[0u64].clone()
+    let options = NegotiateOptions.new(sup, en)
+
+    // 1. URL prefix wins over Cookie and Accept-Language.
+    let r1 = detect_locale_from_parts("/de/docs", .Some("locale=pt-BR"), .Some("zh-Hans, en;q=0.5"), options)
+    assert r1.locale.to_bcp47() == "de"
+    assert r1.source == .UrlPrefix
+    assert r1.stripped_path == "/docs"
+    assert r1.matched_prefix == .Some("/de")
+
+    // Case-insensitive BCP 47 / URL slug matching and root / query-string stripping.
+    let r2 = detect_locale_from_parts("/PT-BR", .None, .None, options)
+    assert r2.locale.to_bcp47() == "pt-BR"
+    assert r2.source == .UrlPrefix
+    assert r2.stripped_path == "/"
+    assert r2.matched_prefix == .Some("/PT-BR")
+
+    let r2_slash = detect_locale_from_parts("/de/", .None, .None, options)
+    assert r2_slash.locale.to_bcp47() == "de"
+    assert r2_slash.source == .UrlPrefix
+    assert r2_slash.stripped_path == "/"
+
+    let r3 = detect_locale_from_parts("/de?x=1&y=2", .None, .None, options)
+    assert r3.locale.to_bcp47() == "de"
+    assert r3.source == .UrlPrefix
+    assert r3.stripped_path == "/?x=1&y=2"
+    assert r3.matched_prefix == .Some("/de")
+
+    let r4 = detect_locale_from_parts("/zh-hans/guide?tab=api", .None, .None, options)
+    assert r4.locale.to_bcp47() == "zh-Hans"
+    assert r4.source == .UrlPrefix
+    assert r4.stripped_path == "/guide?tab=api"
+
+    // Never strip partial segment prefixes.
+    let r_partial = detect_locale_from_parts("/debug", .None, .None, options)
+    assert r_partial.locale.to_bcp47() == "en"
+    assert r_partial.source == .Default
+    assert r_partial.stripped_path == "/debug"
+    assert r_partial.matched_prefix == .None
+
+    // Reject protocol-relative // and prevent /de//evil.com -> //evil.com open-redirect stripping.
+    let r_proto = detect_locale_from_parts("//de/docs", .None, .None, options)
+    assert r_proto.source == .Default
+    assert r_proto.matched_prefix == .None
+    assert r_proto.stripped_path == "//de/docs"
+
+    let r_redirect = detect_locale_from_parts("/de//evil.com", .None, .None, options)
+    assert r_redirect.source == .Default
+    assert r_redirect.matched_prefix == .None
+    assert r_redirect.stripped_path == "/de//evil.com"
+
+    // Empty, non-slash, or oversized paths do not match URL prefix.
+    let r_noslash = detect_locale_from_parts("de/docs", .None, .None, options)
+    assert r_noslash.source == .Default
+
+    let over_path = std.text.with_capacity(MAX_URL_PATH_LEN + 8u64)
+    over_path.push("/de/")
+    for _i in 0u64..MAX_URL_PATH_LEN {
+        over_path.push("a")
+    }
+    let r_over_path = detect_locale_from_parts(over_path, .None, .None, options)
+    assert r_over_path.source == .Default
+    assert r_over_path.matched_prefix == .None
+
+    // 2. Cookie wins over Accept-Language when URL prefix does not match.
+    let r_cookie = detect_locale_from_parts("/docs", .Some("sid=abc; locale=\"pt-BR\""), .Some("de"), options)
+    assert r_cookie.locale.to_bcp47() == "pt-BR"
+    assert r_cookie.source == .Cookie
+    assert r_cookie.stripped_path == "/docs"
+    assert r_cookie.matched_prefix == .None
+
+    // Cookie compatible subtag fallback (de-AT -> de).
+    let r_cookie_fb = detect_locale_from_parts("/docs", .Some("locale=de-AT"), .None, options)
+    assert r_cookie_fb.locale.to_bcp47() == "de"
+    assert r_cookie_fb.source == .Cookie
+
+    // Unsupported, oversized, or malformed cookies fall through to Accept-Language rather than Default.
+    let r_bad_cookie = detect_locale_from_parts("/docs", .Some("locale=fr"), .Some("de, en;q=0.5"), options)
+    assert r_bad_cookie.locale.to_bcp47() == "de"
+    assert r_bad_cookie.source == .AcceptLanguage
+
+    let r_multi_cookie = detect_locale_from_parts("/docs", .Some("locale=en, de"), .Some("pt-BR"), options)
+    assert r_multi_cookie.locale.to_bcp47() == "pt-BR"
+    assert r_multi_cookie.source == .AcceptLanguage
+
+    let over_cookie = std.text.with_capacity(i18n.MAX_LOCALE_TAG_LEN + 20u64)
+    over_cookie.push("locale=")
+    for _i in 0u64..(i18n.MAX_LOCALE_TAG_LEN + 5u64) {
+        over_cookie.push("a")
+    }
+    let r_over_cookie = detect_locale_from_parts("/docs", .Some(over_cookie), .Some("de"), options)
+    assert r_over_cookie.locale.to_bcp47() == "de"
+    assert r_over_cookie.source == .AcceptLanguage
+
+    // Script compatibility: zh-Hant cookie must not match zh-Hans; falls through to Accept-Language.
+    let r_script_cookie = detect_locale_from_parts("/docs", .Some("locale=zh-Hant"), .Some("de"), options)
+    assert r_script_cookie.locale.to_bcp47() == "de"
+    assert r_script_cookie.source == .AcceptLanguage
+
+    // 3. RFC 4647 Lookup matching in Accept-Language: regional tags match base supported locales.
+    let r_al_de = detect_locale_from_parts("/docs", .None, .Some("de-DE;q=0.9"), options)
+    assert r_al_de.locale.to_bcp47() == "de"
+    assert r_al_de.source == .AcceptLanguage
+
+    let r_al_en = detect_locale_from_parts("/docs", .None, .Some("en-US;q=0.9"), options)
+    assert r_al_en.locale.to_bcp47() == "en"
+    assert r_al_en.source == .AcceptLanguage
+
+    // Script compatibility and q=0 / wildcard handling in Accept-Language Lookup.
+    let r_al_hant_miss = detect_locale_from_parts("/docs", .None, .Some("zh-Hant-TW;q=0.9"), options)
+    assert r_al_hant_miss.locale.to_bcp47() == "en"
+    assert r_al_hant_miss.source == .Default
+
+    let r_al_excl = detect_locale_from_parts("/docs", .None, .Some("de-DE;q=0.9, de;q=0"), options)
+    assert r_al_excl.locale.to_bcp47() == "en"
+    assert r_al_excl.source == .Default
+
+    let r_al_star = detect_locale_from_parts("/docs", .None, .Some("*"), options)
+    assert r_al_star.locale.to_bcp47() == "en"
+    assert r_al_star.source == .Default
+
+    let hant_sup: Vec<i18n.Locale> = [i18n.Locale.parse("en")?, i18n.Locale.parse("zh-Hant")?]
+    let hant_opts = NegotiateOptions.new(hant_sup, en)
+    let r_al_hant_hit = detect_locale_from_parts("/docs", .None, .Some("zh-Hant-TW;q=0.9"), hant_opts)
+    assert r_al_hant_hit.locale.to_bcp47() == "zh-Hant"
+    assert r_al_hant_hit.source == .AcceptLanguage
+
+    // Non-matching Accept-Language falls through to .Default (not .AcceptLanguage).
+    let r_nomatch = detect_locale_from_parts("/docs", .None, .Some("ja;q=0.9"), options)
+    assert r_nomatch.locale.to_bcp47() == "en"
+    assert r_nomatch.source == .Default
+
+    // 4. Toggling options off respects disabled stages.
+    let no_prefix = NegotiateOptions {
+        supported: options.supported.clone(),
+        default_locale: en.clone(),
+        enable_url_prefix: false,
+    }
+    let r_disabled = detect_locale_from_parts("/de/docs", .Some("locale=pt-BR"), .None, no_prefix)
+    assert r_disabled.locale.to_bcp47() == "pt-BR"
+    assert r_disabled.source == .Cookie
+    assert r_disabled.stripped_path == "/de/docs"
+}
+
+test "detect_request_locale and detect_wire_locale extract path, Cookie, and Accept-Language" {
+    let sup = make_supported()?
+    let options = NegotiateOptions.new(sup, sup[0u64].clone())
+
+    let raw = "GET /docs HTTP/1.1\r\nHost: example.com\r\nCookie: locale=de\r\nAccept-Language: pt-BR\r\n\r\n"
+    let req = make_parsed_request(raw)?
+    let det_req = detect_request_locale(req, options)
+    assert det_req.locale.to_bcp47() == "de"
+    assert det_req.source == .Cookie
+    assert det_req.stripped_path == "/docs"
+
+    let det_wire = detect_wire_locale(req.wire(), req.rx.view_of(), options)
+    assert det_wire.locale.to_bcp47() == "de"
+    assert det_wire.source == .Cookie
+    assert det_wire.stripped_path == "/docs"
+}
+
+test "apply_locale_headers, with_locale_headers, with_typed_locale_headers, and format_locale_cookie" {
+    let de = i18n.Locale.parse("de-DE")?
+
+    // HeaderBuf: sets Content-Language and merges Vary without duplicating or clobbering Vary: *.
+    let hb = http.HeaderBuf.new()
+    let _ = hb.set("Vary", "Accept-Encoding")
+    assert apply_locale_headers(mut hb, de, true)
+    assert hb.get("Content-Language") == .Some("de-DE")
+    assert hb.get("Vary") == .Some("Accept-Encoding, Accept-Language")
+
+    // Idempotent second call does not duplicate Accept-Language.
+    assert apply_locale_headers(mut hb, de, true)
+    assert hb.get("Vary") == .Some("Accept-Encoding, Accept-Language")
+
+    // HeaderBuf: preserves multiple pushed Vary lines (Origin + Accept-Encoding) plus Accept-Language.
+    let hb_multi = http.HeaderBuf.new()
+    assert hb_multi.push("Vary", "Origin")
+    assert hb_multi.push("Vary", "Accept-Encoding")
+    assert apply_locale_headers(mut hb_multi, de, true)
+    assert hb_multi.get("Content-Language") == .Some("de-DE")
+    assert hb_multi.get("Vary") == .Some("Origin, Accept-Encoding, Accept-Language")
+
+    // Vary: * is preserved untouched.
+    let hb_star = http.HeaderBuf.new()
+    let _ = hb_star.set("Vary", "*")
+    assert apply_locale_headers(mut hb_star, de, true)
+    assert hb_star.get("Vary") == .Some("*")
+
+    // http.Response: merges Vary: Accept-Encoding + Vary: Origin, preserves Vary: *.
+    let res1 = http.Response.ok("hallo")
+        .with_added_header("Vary", "Origin")
+        .with_added_header("Vary", "Accept-Encoding")
+    let res1_out = with_locale_headers(move res1, de, true)
+    assert res1_out.header("Content-Language") == .Some("de-DE")
+    assert res1_out.header("Vary") == .Some("Origin, Accept-Encoding, Accept-Language")
+
+    let res_dup = http.Response.ok("dup").with_header("Vary", "accept-language, Accept-Encoding")
+    let res_dup_out = with_locale_headers(move res_dup, de, true)
+    assert res_dup_out.header("Vary") == .Some("accept-language, Accept-Encoding")
+
+    let res_star = http.Response.ok("star").with_header("Vary", "*")
+    let res_star_out = with_locale_headers(move res_star, de, true)
+    assert res_star_out.header("Vary") == .Some("*")
+
+    let res_novary = http.Response.ok("plain")
+    let res_novary_out = with_locale_headers(move res_novary, de, false)
+    assert res_novary_out.header("Content-Language") == .Some("de-DE")
+    assert res_novary_out.header("Vary") == .None
+
+    // http.With<T>: merges Vary cleanly and preserves Vary: *.
+    let typed = http.With.ok("payload").with_header("Vary", "Accept-Encoding")
+    let typed_out = with_typed_locale_headers(move typed, de, true)
+    assert typed_out.header("Content-Language") == .Some("de-DE")
+    assert typed_out.header("Vary") == .Some("Accept-Encoding, Accept-Language")
+
+    let typed_star = http.With.ok("star").with_header("Vary", "*")
+    let typed_star_out = with_typed_locale_headers(move typed_star, de, true)
+    assert typed_star_out.header("Vary") == .Some("*")
+
+    // Cookie formatting (valid and invalid cookie name).
+    let cookie = format_locale_cookie(de, "locale", http.CookieOptions { same_site: .Lax, secure: true })
+    assert cookie == .Some("locale=de-DE; Path=/; SameSite=Lax; Secure; HttpOnly")
+    assert format_locale_cookie(de, "bad;name") == .None
+}
+
+test "html_lang_attrs, build_hreflang_links, and render_hreflang_tags enforce XSS and URL bounds" {
+    let de = i18n.Locale.parse("de-DE")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    assert html_lang_attrs(de) == "lang=\"de-DE\" dir=\"ltr\""
+    assert html_lang_attrs(ar) == "lang=\"ar-SA\" dir=\"rtl\""
+
+    let en = i18n.Locale.parse("en")?
+    let links = build_hreflang_links("https://example.com/", "/docs", [en.clone(), de.clone()], .Some(en.clone()))
+    assert links.len() == 3u64
+    assert links[0u64].hreflang == "en" && links[0u64].href == "https://example.com/en/docs"
+    assert links[1u64].hreflang == "de-DE" && links[1u64].href == "https://example.com/de-de/docs"
+    assert links[2u64].hreflang == "x-default" && links[2u64].href == "https://example.com/en/docs"
+
+    // Leading slash normalization when path omits '/'.
+    let links_noslash = build_hreflang_links("https://example.com", "guide", [en.clone()], .None)
+    assert links_noslash.len() == 1u64
+    assert links_noslash[0u64].href == "https://example.com/en/guide"
+
+    // Unsafe base_url yields empty links.
+    assert build_hreflang_links("javascript:alert(1)", "/docs", [en.clone()], .None).is_empty()
+
+    // Over-long URLs are dropped cleanly without overflow traps.
+    let long_seg = std.text.with_capacity(MAX_HREFLANG_URL_LEN)
+    for _i in 0u64..MAX_HREFLANG_URL_LEN {
+        long_seg.push("a")
+    }
+    assert build_hreflang_links("https://example.com", "/$long_seg", [en.clone()], .None).is_empty()
+
+    // render_hreflang_tags rejects javascript:/data:/vbscript:, drops oversized URLs, and escapes attributes.
+    let mixed = [
+        HreflangLink { hreflang: "en", href: "https://example.com/en/docs?a=1&b=2" },
+        HreflangLink { hreflang: "xss1", href: "javascript:alert(1)" },
+        HreflangLink { hreflang: "xss2", href: "data:text/html,<script>alert(1)</script>" },
+        HreflangLink { hreflang: "en\" onclick=\"alert(1)", href: "https://example.com/en" },
+        HreflangLink { hreflang: "de", href: "https://example.com/$long_seg" },
+    ]
+    let rendered = render_hreflang_tags(mixed)
+    let html_text = rendered.as_str()
+    assert html_text.contains("href=\"https://example.com/en/docs?a=1&amp;b=2\"")
+    assert html_text.contains("hreflang=\"en&quot; onclick=&quot;alert(1)\"")
+    assert !html_text.contains("javascript:")
+    assert !html_text.contains("data:text/html")
+    assert !html_text.contains(long_seg)
+}
+
+test "with_request_translator, with_static_translator, handle_localized, and LocalizedHeadersApp" {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let ar = i18n.Locale.parse("ar")?
+    let compiled = make_test_catalog()?
+    let options = NegotiateOptions.new([en.clone(), de.clone(), ar.clone()], en)
+
+    let req_de = make_parsed_request("GET /de/hello HTTP/1.1\r\nHost: localhost\r\n\r\n")?
+    let out_cat = with_request_translator(req_de, options, compiled, { det, tr =>
+        let msg = tr.t_or_key("greeting", [i18n.arg_str("name", "Welt")])
+        "${det.stripped_path}:$msg"
+    })
+    assert out_cat == "/hello:Hallo, Welt!"
+
+    let req_ar = make_parsed_request("GET /hello HTTP/1.1\r\nHost: localhost\r\nAccept-Language: ar\r\n\r\n")?
+    let out_static = with_static_translator(req_ar, options, { det, tr =>
+        "${det.locale.to_bcp47()}:${tr.is_rtl()}:${tr.int(1234)}"
+    })
+    assert out_static.starts_with("ar:true:")
+
+    // Direct http.Router compilation check + http.call_req middleware dispatch verifying per-request Localizer.
+    let router = http.Router.compile([
+        http.get_route("/greet"),
+        http.get_route("/de/greet"),
+    ])?
+    assert router.len() == 2u64
+
+    let res_de = provide { LocalizedRouterApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/de/greet"))
+    }
+    assert res_de.status == 200u16
+    assert (try res_de.body_text()).ok() == .Some("/greet|LocaleSource.UrlPrefix|Hallo, Blood!")
+    assert has_response_header(res_de.headers.view_of(), "Content-Language", "de")
+    assert has_response_header(res_de.headers.view_of(), "Vary", "Accept-Language")
+
+    let res_cookie = provide { LocalizedRouterApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/greet").header("Cookie", "locale=ar"))
+    }
+    assert res_cookie.status == 200u16
+    let body_cookie = (try res_cookie.body_text()).ok() ?? ""
+    assert body_cookie == "/greet|LocaleSource.Cookie|مرحبا \u{2068}Blood\u{2069}"
+    assert has_response_header(res_cookie.headers.view_of(), "Content-Language", "ar")
+
+    let res_static = provide { LocalizedRouterApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/static").header("Accept-Language", "ar"))
+    }
+    assert res_static.status == 200u16
+    assert ((try res_static.body_text()).ok() ?? "").starts_with("ar:true:")
+    assert has_response_header(res_static.headers.view_of(), "Content-Language", "ar")
+
+    let res_default = provide { LocalizedRouterApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/greet").header("Accept-Language", "fr-FR"))
+    }
+    assert res_default.status == 200u16
+    assert (try res_default.body_text()).ok() == .Some("/greet|LocaleSource.Default|Hello, Blood!")
+    assert has_response_header(res_default.headers.view_of(), "Content-Language", "en")
+
+    let res_404 = provide { LocalizedRouterApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/missing"))
+    }
+    assert res_404.status == 404u16
+
+    let res_wrap = provide { HandleLocalizedWrapperApp(options, compiled) } {
+        http.call_req(http.TestReq.get("/de/wrap"))
+    }
+    assert res_wrap.status == 200u16
+    assert (try res_wrap.body_text()).ok() == .Some("/wrap|LocaleSource.UrlPrefix|Hallo, Wrapper!")
+    assert has_response_header(res_wrap.headers.view_of(), "Content-Language", "de")
+    assert has_response_header(res_wrap.headers.view_of(), "Vary", "Accept-Language")
+
+    // LocalizedHeadersApp wrapping InnerEchoApp applies Content-Language and merges Vary.
+    let res_mw = provide { InnerEchoApp, LocalizedHeadersApp(options) } {
+        http.call_req(http.TestReq.get("/de/echo"))
+    }
+    assert res_mw.status == 200u16
+    assert (try res_mw.body_text()).ok() == .Some("inner")
+    assert has_response_header(res_mw.headers.view_of(), "Content-Language", "de")
+    assert has_response_header(res_mw.headers.view_of(), "Vary", "Accept-Encoding, Accept-Language")
+
+    let res_mw_al = provide { InnerEchoApp, LocalizedHeadersApp(options) } {
+        http.call_req(http.TestReq.get("/echo").header("Accept-Language", "ar-EG;q=0.9"))
+    }
+    assert res_mw_al.status == 200u16
+    assert has_response_header(res_mw_al.headers.view_of(), "Content-Language", "ar")
+    assert has_response_header(res_mw_al.headers.view_of(), "Vary", "Accept-Encoding, Accept-Language")
+}

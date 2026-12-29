@@ -16,11 +16,11 @@ STAGED="$(git diff --cached --name-only --no-renames --diff-filter=ACMRD || true
 if printf '%s\n' "$STAGED" | grep -Eq '(^scripts/|^\.githooks/|^docs/stale-claims\.txt$)'; then
   python3 -B scripts/test-sensors.py
 fi
-if printf '%s\n' "$STAGED" | grep -Eq '(^tools/|^data/|^tests/conformance_)'; then
+if printf '%s\n' "$STAGED" | grep -Eq '(^tools/|^pkg/i18n/data/|^pkg/i18n/tests/conformance_)'; then
   python3 -B tools/cldrgen/cldrgen.py --check
   python3 -B tools/conformancegen/conformancegen.py --check
 fi
-if printf '%s\n' "$STAGED" | grep -Eq '(^package\.(blood|lock)$|^blood-lint\.json$|\.blood$)'; then
+if printf '%s\n' "$STAGED" | grep -Eq '(^workspace\.blood$|^pkg/[^/]+/package\.blood$|^package\.(blood|lock)$|^blood-lint\.json$|\.blood$)'; then
   blood check
   blood lint --dead \
     --entry i18n.bench_locale_parse \

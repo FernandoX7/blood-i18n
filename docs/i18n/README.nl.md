@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Puur-Blood internationalisatie &amp; Unicode MessageFormat 2.0 voor native en WebAssembly</b><br>
-  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · Meervouden 9,4 ns</i>
+  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · Meervouden 10,56 ns</i>
 </p>
 
 <p align="center">
@@ -55,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.26 · Geen <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM-imports</b><br><sub><code>346,851</code> B / <code>360,000</code> B budget</sub></td>
+    <td align="center" width="25%"><b>0 WASM-imports</b><br><sub><code>346,887</code> B / <code>360,000</code> B budget</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 meervouden · 166 valuta's · 48 eenheden</sub></td>
     <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatiebibliotheek voor Blood <code>0.0.26</code>. Ze combineert inline <code>Copy</code> BCP 47-locales, Unicode 18.0.0 BiDi-detectie en -isolatie, offline SHA-256-verankerde CLDR v48-data met inplugbare <code>service i18n.DataProvider</code>, universele <code>MeasureUnit</code> / <code>DurationFormat</code> / bereiken / <code>DateSkeleton</code> / <code>*_to_parts</code>, puur-Blood UCA/CLDR <code>Collator</code> met SIMD ASCII-versnelling, taalgevoelige hoofdletterconversie, zero-copy UAX #29 woord- en zinssegmenters, volledige Unicode MessageFormat 2.0 (LDML Deel 9) met <code>service i18n.Mf2Functions</code>, vooraf gecompileerde <code>CompiledCatalog</code>, het zuivere algebraïsche effect <code>service i18n.Localizer</code>, pseudolokalisatie en XSS-veilige HTML-weergave in een begrensd, tegen HashDoS gehard <code>caps: []</code>-pakket.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) is een zelfstandige internationalisatie-workspace voor Blood <code>0.0.26</code>. Kernpakket <code>pkg/i18n</code> combineert inline <code>Copy</code> BCP 47-locales, Unicode 18.0.0 BiDi-detectie en -isolatie, offline SHA-256-verankerde CLDR v48-data met inplugbare <code>service i18n.DataProvider</code>, universele <code>MeasureUnit</code> / <code>DurationFormat</code> / bereiken / <code>DateSkeleton</code> / <code>*_to_parts</code>, puur-Blood UCA/CLDR <code>Collator</code> met SIMD ASCII-versnelling, taalgevoelige hoofdletterconversie, zero-copy UAX #29 woord- en zinssegmenters, volledige Unicode MessageFormat 2.0 (LDML Deel 9) met <code>service i18n.Mf2Functions</code>, vooraf gecompileerde <code>CompiledCatalog</code>, het zuivere algebraïsche effect <code>service i18n.Localizer</code>, pseudolokalisatie, XSS-veilige HTML-weergave, ARB/XLIFF 2.0/PO TMS-interop en compile-time typeveilige codegeneratie <code>i18n.gen</code> in een begrensd, tegen HashDoS gehard <code>caps: []</code>-pakket, aangevuld met 4 optionele begeleidende pakketten (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -78,10 +78,19 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.5.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n" }
         }
     ]
 }
+```
+
+Optionele eerste-partij begeleidende pakketten staan in `pkg/i18n_*` binnen dezelfde workspace. Downstream `.Git`-gebruikers die `i18n.time`, `i18n.http`, `i18n.ui` of `i18n.tui` importeren autoriseren begeleidende en transitieve capability-/FFI-randen in hun root-`grants:` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), terwijl kernpakket `i18n` nul `caps` en nul `grants` vereist:
+
+```blood
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compileer een `Catalog` eenmalig en lever `service i18n.Localizer` via `Localizer.Catalog` (of leen via `Translator.from_compiled`) om zonder klonen MF2-rijke HTML met automatische `<bdi>`-isolatie, exacte valuta, byte-eenheden en RTL-controles op te maken:
@@ -116,7 +125,17 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **Exacte getallen, 166 valuta's &amp; bereiken** | 96-bits `decimal.Decimal`-opmaak (Westers `3,3` en Indiaas `3,2`), 5 getalsystemen (`latn`, `arab`, `arabext`, `deva`, `beng`), allocatievrije `*_into` en `parse_decimal`, alle 166 actieve ISO 4217-valuta's + 255 regiostandaarden, stijlen `Standard`/`Accounting`, gelokaliseerde bereiken en `format_*_to_parts` (`NumberPart`). | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **Eenheden, duur, datums &amp; skeletten** | 8-domeins CLDR `MeasureUnit` (48 eenheden + `Per`, `Short`/`Narrow`/`Long`), `DurationFormat` (`Long`/`Short`/`Narrow`/`Digital`), SI/IEC-bytes, `std.time`-datums met `CalendarForm`, CLDR `DateSkeleton` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`, enz.), datum-/tijdbereiken, `DatePart`/`ListPart`, `RelativeStyle.Auto`, CLDR-lijsten, `Intl.DisplayNames`. | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
 | **Collatie, hoofdletters &amp; segmentatie** | Puur-Blood UCA 17.0.0 / CLDR 48.2 `Collator` (4 niveaus, taalaanpassingen, numeriek sorteren, `sort_key_into`, `contains`, `std.simd.u8x16` ASCII-snelpad), taalgevoelige `to_upper`/`to_lower`/`to_title` (`tr`/`az`, `de`, `el`, `nl`, `lt`; 120/120 `SpecialCasing.txt`), en zero-copy UAX #29 `WordSegmenter` (`is_word_like`) + CLDR-onderdrukte `SentenceSegmenter`. | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
-| **`Localizer`, `Catalog` &amp; Audit v2** | Zuiver `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes`-budgettering, `CompiledCatalog`, zero-clone `Translator` en `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON en SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`, `Catalog`, TMS &amp; Audit v2** | Zuiver `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes`-budgettering, `CompiledCatalog`, zero-clone `Translator`, ARB / XXE-immune XLIFF 2.0 / Gettext `.po`-laders &amp; -exporteurs (`KeyMetadata`, `PlaceholderType`), en `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, `PlaceholderTypeMismatch`, JSON en SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/catalog_{arb,xliff*,po*,meta,types}.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **Compile-Time `i18n.gen` Codegen** | Puur-Blood (`caps: []`) typeveilige berichtcodegenerator (`generate_from_catalog`, `generate_from_sources`) die foutloze, `lexicon: true`-schone functies genereert met tijdens compilatie gecontroleerde sleutels/typen en detectie van dode sleutels via `blood lint --dead`. | `gen/api.blood`, `gen/model.blood`, `gen/analyze.blood`, `gen/lower*.blood`, `gen/emit.blood`, `gen/naming.blood` |
+
+### Begeleidende pakketten (`pkg/i18n_*`)
+
+| Pakket | Pad &amp; `caps` | Mogelijkheden |
+|---|---|---|
+| **`i18n.time`** | `pkg/i18n_time/` (`[.Fs]`) | `ZonedDateTime` (`from_timestamp`, `from_civil` met `Disambiguation`-regels), `load_zone` / `load_zone_from_dir` TZif-laden, gelokaliseerde tijdzone-namen (`ZoneNameStyle`) en MF2 `:time:zoned` (`layer ZonedFunctions`). |
+| **`i18n.http`** | `pkg/i18n_http/` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`) | `NegotiateOptions` (URL-prefix met `//`-open-redirect-beveiliging, cookie, `Accept-Language`), `Content-Language` &amp; `Vary` samenvoegen, `HreflangLink`-tags, `with_request_translator` / `with_static_translator` / `handle_localized` (geeft `RequestLocale` + `i18n.Translator` door) en `layer LocalizedHeadersApp` (plus direct `provide { i18n.Localizer.Catalog(...) }` in route-handlers). |
+| **`i18n.ui`** | `pkg/i18n_ui/` (`[]`, nul C/FFI) | `MessagePart` naar `ui.tokens.RichDoc` (`RichStylePalette`), `ui.View` RTL-lay-outspiegeling (`mirror_insets`, `mirror_justify`, `apply_locale_a11y`), `safe_link_href` en `render_parts_interactive`. |
+| **`i18n.tui`** | `pkg/i18n_tui/` (`[.Env]`) | Geharde ANSI SGR + OSC 8-rendering (`parts_to_ansi`), `std.text.escape_term_hazards`-opschoning (`sanitize_terminal_text`), strikte `sanitize_link_url` en `tui.View` RTL-helpers (`RichTheme`, `rtl_box`, `render_parts`). |
 
 ---
 
@@ -139,6 +158,10 @@ Elk voorbeeld is zelfstandige Blood `0.0.26`-code die in een geïsoleerde werkru
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `service i18n.Localizer` met `Localizer.Catalog`, `Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)` en `Localizer.Keys`. |
 | [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`, MF2 `:datetime` / `:unit` / `:list`, eigen `:acme:badge` via `FunctionRegistry` en automatische `<bdi>`-isolatie. |
 | [`examples/08_units_collation_casing_segments.blood`](../../examples/08_units_collation_casing_segments.blood) | CLDR `MeasureUnit` (`Per` &amp; meervouden), `DurationFormat`, valuta-/datumbereiken, `DateSkeleton`, `Collator` (`sv`, numeriek, `contains`), `tr`/`el`/`nl`/`de`-casing, `WordSegmenter` &amp; `SentenceSegmenter`. |
+| [`examples/09_http_middleware.blood`](../../examples/09_http_middleware.blood) | `i18n.http`-verzoekonderhandeling (URL-prefix + cookie + `Accept-Language`), `Content-Language` / `Vary`, `hreflang`-HTML-tags en per-request `Localizer` in `http.Router`. |
+| [`examples/10_zoned_datetime.blood`](../../examples/10_zoned_datetime.blood) | `i18n.time` `ZonedDateTime` TZif-laden via `MemFs`, DST-sprongresolutie, gelokaliseerde zonenamen, voorbeeldsteden en MF2 `:time:zoned`. |
+| [`examples/11_i18n_gen_tms.blood`](../../examples/11_i18n_gen_tms.blood) | End-to-end `i18n.gen` compile-time codegen + ARB / XLIFF 2.0 / Gettext `.po` TMS-workflow met `strict_audit_options`. |
+| [`examples/12_ui_tui_rich_text.blood`](../../examples/12_ui_tui_rich_text.blood) | `i18n.ui` (`RichDoc` + `ui.View` RTL-spiegeling + interactieve links) en `i18n.tui` (geharde ANSI SGR/OSC 8 + `tui.TestApp` + opschoning van terminalrisico's). |
 
 ---
 
@@ -147,35 +170,38 @@ Elk voorbeeld is zelfstandige Blood `0.0.26`-code die in een geïsoleerde werkru
 
 Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
-| Benchmark | Werkbelasting | Mediaan (ns/iter) | p95 (ns/iter) | Piek-RSS |
-|---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `9.40` | `9.60` | `2.5 MiB` |
-| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `10.32` | `11.89` | `2.5 MiB` |
-| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII-snelpad (0 allocaties) | `11.95` | `12.79` | `2.5 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` meervoud + bereik + valuta + maand | `24.70` | `25.84` | `2.6 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocaties) | `25.67` | `27.57` | `2.4 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `31.28` | `33.00` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `35.96` | `36.92` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `39.67` | `40.58` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | Oost-Arabische (`ar-SA`) cijfernormalisatie + `parse_decimal` | `41.25` | `42.58` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Vooraf gecompileerd ICU1-meervoud + XSS-veilige HTML `*_into` (0 allocaties) | `70.26` | `78.36` | `2.7 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd (`Copy`-subtags) | `72.97` | `73.87` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `95.01` | `96.44` | `2.8 MiB` |
-| `i18n.bench_format_measure_into` | `format_measure_into` enkelvoudige + samengestelde `Per`-eenheden (0 allocaties) | `140.1` | `140.3` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Vooraf gecompileerd MF2 `:datetime` + automatische `<bdi>` `html_into` | `142.7` | `145.8` | `2.8 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | Vooraf gecompileerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `144.4` | `145.7` | `2.8 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.2` | `164.3` | `2.8 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog`-terugval (`es-MX` naar `es`) + `html_into` | `159.4` | `164.1` | `2.8 MiB` |
-| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `185.6` | `186.6` | `2.6 MiB` |
-| `i18n.bench_format_duration_into` | `format_duration_into` stijlen `Long` + `Digital` (0 allocaties) | `242.1` | `247.6` | `2.7 MiB` |
-| `i18n.bench_case_map_locale_into` | Taalgevoelig `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `268.8` | `274.6` | `2.5 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `288.7` | `294.2` | `2.5 MiB` |
-| `i18n.bench_format_ranges_into` | Gelokaliseerde valuta- + datum- + eenheidsbereiken `*_range_into` (0 allocaties) | `298.9` | `300.7` | `2.8 MiB` |
-| `i18n.bench_format_message_plural_html` | Geïnterpreteerd ICU1-meervoud + XSS-veilige `html.Html` | `315.4` | `323.7` | `2.7 MiB` |
-| `i18n.bench_catalog_from_json` | Geneste JSON parsen en in `SecureMap` afvlakken | `464.8` | `531.5` | `2.6 MiB` |
-| `i18n.bench_mf2_match_markup` | Geïnterpreteerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,161.0` | `1,164.1` | `2.9 MiB` |
-| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + taalaanpassing, 0 allocaties) | `1,374.2` | `1,904.3` | `2.6 MiB` |
-| `i18n.bench_segmenter_word_sentence` | Zero-copy UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,503.2` | `1,536.2` | `2.5 MiB` |
+| Benchmark | Werkbelasting | Mediaan (ns/iter) | p95 (ns/iter) |
+|---|---|---:|---:|
+| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `10.56` | `11.02` |
+| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `11.26` | `11.76` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII-snelpad (0 allocaties) | `11.85` | `12.80` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocaties) | `25.95` | `27.24` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` meervoud + bereik + valuta + maand | `26.95` | `29.50` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `36.65` | `37.13` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `39.39` | `42.71` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `41.75` | `45.66` |
+| `i18n.bench_parse_decimal_arab` | Oost-Arabische (`ar-SA`) cijfernormalisatie + `parse_decimal` | `44.62` | `45.74` |
+| `i18n.bench_compiled_message_plural_html` | Vooraf gecompileerd ICU1-meervoud + XSS-veilige HTML `*_into` (0 allocaties) | `76.68` | `78.77` |
+| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd (`Copy`-subtags) | `83.24` | `88.84` |
+| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `99.10` | `102.6` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Vooraf gecompileerd MF2 `:datetime` + automatische `<bdi>` `html_into` | `150.2` | `155.9` |
+| `i18n.bench_format_measure_into` | `format_measure_into` enkelvoudige + samengestelde `Per`-eenheden (0 allocaties) | `151.3` | `158.5` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog`-terugval (`es-MX` naar `es`) + `html_into` | `152.0` | `154.8` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.3` | `164.1` |
+| `i18n.bench_compiled_mf2_match_markup` | Vooraf gecompileerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `177.2` | `182.4` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `193.2` | `197.3` |
+| `i18n.bench_format_duration_into` | `format_duration_into` stijlen `Long` + `Digital` (0 allocaties) | `254.9` | `270.9` |
+| `i18n.bench_case_map_locale_into` | Taalgevoelig `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `285.8` | `310.1` |
+| `i18n.bench_format_ranges_into` | Gelokaliseerde valuta- + datum- + eenheidsbereiken `*_range_into` (0 allocaties) | `324.1` | `373.2` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `335.4` | `366.2` |
+| `i18n.bench_format_message_plural_html` | Geïnterpreteerd ICU1-meervoud + XSS-veilige `html.Html` | `355.6` | `386.3` |
+| `i18n.bench_catalog_from_json` | Geneste JSON parsen en in `SecureMap` afvlakken | `500.8` | `516.3` |
+| `i18n.bench_catalog_from_arb` | ARB-catalogus parsen + `@key`-metadata extraheren | `942.0` | `1,005.6` |
+| `i18n.bench_mf2_match_markup` | Geïnterpreteerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,290.1` | `1,332.1` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + taalaanpassing, 0 allocaties) | `1,393.1` | `1,427.2` |
+| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po`-catalogus parsen | `1,478.1` | `1,529.3` |
+| `i18n.bench_segmenter_word_sentence` | Zero-copy UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,523.2` | `1,762.0` |
+| `i18n.bench_i18n_gen_codegen` | End-to-end `i18n.gen` ARB/XLIFF/PO-analyse &amp; -codegeneratie | `13,459` | `16,235` |
 
 ---
 
@@ -189,14 +215,14 @@ Gemeten op Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Compatibiliteit &amp; verificatie
 
-- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`346,851` B / `360,000` B budget via `./scripts/verify-wasm.sh`).
+- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`346,887` B / `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standaardconformiteit:** Offline mechanisch geverifieerd tegen de officiële Unicode MF2 WG-suite (`LDML48.2`, **450/450** niet-NFC-tests geslaagd; 11 NFC-gevallen gedocumenteerd), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinaal, **1,174/1,174** ordinaal, **441/441** meervoudsbereiken, **166/166** ISO 4217-valuta's, **37/37** kern-getalsymbolen, **452/452** kern-`likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) en CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted in `blood test`, `434,107/434,107` volledig); zie [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Beveiliging en DoS-grenzen:** Handhaaft strikte limieten op invoerbytes, nestdiepte, vertakkingen, declaraties, catalogussleutels, `MAX_DATA_BLOB_BYTES` en `std.SecureMap` `capacity_bytes` met overflow-veilige rekenkunde (`a > limit || b > limit - a`); zie [SECURITY.md](../../SECURITY.md).
+- **Beveiliging en DoS-grenzen:** Handhaaft strikte limieten op invoerbytes, nestdiepte, vertakkingen, declaraties, catalogussleutels, TMS/codegen, `MAX_DATA_BLOB_BYTES` en `std.SecureMap` `capacity_bytes` met overflow-veilige rekenkunde (`a > limit || b > limit - a`), plus XXE-immune XLIFF 2.0-parsing en geharde beveiligingscontroles in begeleidende pakketten; zie [SECURITY.md](../../SECURITY.md).
 - **Verificatiesuite:**
 
 ```sh
-./scripts/gate.sh                      # Harness, architectuur, sensoren, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 8 voorbeelden, 0-import wasm32
-blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 22 fuzz-doelen
+./scripts/gate.sh                      # Harness, architectuur, sensoren, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 12 voorbeelden, codegen, 0-import wasm32
+blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 26 fuzz-doelen
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer-suite
 blood bench --samples 5                # Statistische microbenchmarks (-O3)
 ```
@@ -206,7 +232,7 @@ blood bench --samples 5                # Statistische microbenchmarks (-O3)
 <a id="roadmap"></a>
 ## Roadmap &amp; pre-1.0-status
 
-`blood-i18n` wordt actief doorontwikkeld naar **eersteklas, officiële Blood `pkg/i18n`-kwaliteit** (`v1.0.0`): voortbouwend op de offline CLDR v48-pijplijn, inplugbare `service i18n.DataProvider`, universele `MeasureUnit`/bereiken/`DateSkeleton`, puur-Blood UCA/CLDR `Collator`, taalgevoelige hoofdletters, UAX #29-segmentatie en volledige Unicode MF2-conformiteit van `v0.5.0` voegen komende releases compile-time typeveilige codegeneratie (`i18n.gen`), TMS-formaten (ARB, XLIFF 2.0, Gettext `.po`) en ecosysteemkoppelingen (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`) toe.
+`blood-i18n` wordt actief doorontwikkeld naar **eersteklas, officiële Blood `pkg/i18n`-kwaliteit** (`v1.0.0`): voortbouwend op `v0.6.0` met `i18n.gen` compile-time typeveilige codegeneratie, ARB/XLIFF 2.0/PO TMS-interop, workspace-indeling en 4 begeleidende pakketten (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`), richt de volgende mijlpaal zich op de SemVer `v1.0.0` API-freeze, uitgebreide verificatie en officiële Blood-gereedheid.
 
 > [!NOTE]
 > Zowel Blood (`0.0.x`) als `blood-i18n` (`0.x`) bevinden zich vóór 1.0 en ontwikkelen zich snel. Komende minor-releases kunnen op weg naar `v1.0.0` opzettelijke brekende API-wijzigingen bevatten. Bekijk de komende mijlpalen en ontwerpdoelen in [docs/ROADMAP.md](../ROADMAP.md).

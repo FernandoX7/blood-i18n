@@ -16,7 +16,7 @@ TOOL_DIR = Path(__file__).resolve().parent
 ROOT = TOOL_DIR.parent.parent
 DATA_DIR = TOOL_DIR / "data"
 TEXT_VECTORS_GZ = DATA_DIR / "unicode18-text-vectors.json.gz"
-OUT_TEXT = ROOT / "tests" / "conformance_text_data.blood"
+OUT_TEXT = ROOT / "pkg" / "i18n" / "tests" / "conformance_text_data.blood"
 
 COND_CODE_MAP = {
     "": 0,

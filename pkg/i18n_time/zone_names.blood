@@ -1,0 +1,208 @@
+/// Localized GMT/UTC offset formatting, CLDR exemplar city names, and
+/// localized timezone display names across core CLDR locales (`i18n.time`).
+namespace i18n.time
+
+priv fn push_localized_digit_into(ascii_digit: u8, ns: i18n.NumberingSystem, mut out: std.bytes.Bytes) {
+    let d = ascii_digit - 48u8
+    match ns {
+        .Latn => out.push_byte(ascii_digit)
+        .Arab => {
+            out.push_byte(0xD9u8)
+            out.push_byte(0xA0u8 + d)
+        }
+        .ArabExt => {
+            out.push_byte(0xDBu8)
+            out.push_byte(0xB0u8 + d)
+        }
+        .Deva => {
+            out.push_byte(0xE0u8)
+            out.push_byte(0xA5u8)
+            out.push_byte(0xA6u8 + d)
+        }
+        .Beng => {
+            out.push_byte(0xE0u8)
+            out.push_byte(0xA7u8)
+            out.push_byte(0xA6u8 + d)
+        }
+    }
+}
+
+priv fn push_uint_digits_into(value: u64, min_digits: u64, ns: i18n.NumberingSystem, mut out: std.bytes.Bytes) {
+    let buf = [0u8; 24]
+    let idx = 24u64
+    if value == 0u64 {
+        idx = idx - 1u64
+        buf[idx] = 48u8
+    } else {
+        let v = value
+        while v > 0u64 {
+            idx = idx - 1u64
+            buf[idx] = (48u64 + (v % 10u64)).to_u8()
+            v = v / 10u64
+        }
+    }
+    let count = 24u64 - idx
+    while count < min_digits {
+        push_localized_digit_into(48u8, ns, mut out)
+        count = count + 1u64
+    }
+    let i = idx
+    while i < 24u64 {
+        push_localized_digit_into(buf[i], ns, mut out)
+        i = i + 1u64
+    }
+}
+
+priv fn gmt_prefix_for(locale: i18n.Locale) -> str {
+    let lang = locale.language_code()
+    if lang == "fr" || lang == "fi" { return "UTC" }
+    if lang == "ar" { return "غرينتش" }
+    "GMT"
+}
+
+priv fn push_gmt_minus_into(locale: i18n.Locale, syms: i18n.NumberSymbols, mut out: std.bytes.Bytes) {
+    let lang = locale.language_code()
+    if lang == "fr" || lang == "sv" || lang == "fi" || lang == "nb" || lang == "nn" || lang == "no" || lang == "fa" {
+        out.push_str("\u{2212}")
+        return
+    }
+    out.push_str(syms.minus_sign)
+}
+
+/// Zero-allocation buffer writer for a localized GMT/UTC offset string
+/// (e.g. `"GMT+1"`, `"GMT-05:00"`, `"UTC\u{2212}5"`, including `:SS` for sub-minute
+/// historical TZif offsets and localized digits via `-u-nu-*` / locale default).
+pub fn format_gmt_offset_into(
+    locale: i18n.Locale,
+    offset_secs: i32,
+    short: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let syms = i18n.number_symbols(locale)
+    let prefix = gmt_prefix_for(locale)
+    let abs_secs = std.i64.unsigned_abs(offset_secs.to_i64())
+    if abs_secs == 0u64 {
+        out.push_str(prefix)
+        return
+    }
+    let hours = abs_secs / 3600u64
+    let rem = abs_secs % 3600u64
+    let mins = rem / 60u64
+    let secs = rem % 60u64
+
+    out.push_str(prefix)
+    if offset_secs > 0i32 {
+        out.push_byte(43u8)
+    } else {
+        push_gmt_minus_into(locale, syms, mut out)
+    }
+    let ns = syms.numbering_system
+    push_uint_digits_into(hours, if short { 1u64 } else { 2u64 }, ns, mut out)
+    if !short || mins != 0u64 || secs != 0u64 {
+        out.push_byte(58u8)
+        push_uint_digits_into(mins, 2u64, ns, mut out)
+    }
+    if secs != 0u64 {
+        out.push_byte(58u8)
+        push_uint_digits_into(secs, 2u64, ns, mut out)
+    }
+}
+
+/// Formats a localized GMT/UTC offset string for `offset_secs`.
+pub fn format_gmt_offset(locale: i18n.Locale, offset_secs: i32, short: bool) -> str {
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    format_gmt_offset_into(locale, offset_secs, short, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+priv fn push_exemplar_city_into(locale: i18n.Locale, zone_id: str, mut out: std.bytes.Bytes) {
+    if lookup_localized_city(locale, zone_id) is .Some(city) {
+        out.push_str(city)
+        return
+    }
+    let raw: [u8] = zone_id
+    let n = raw.len()
+    let start = 0u64
+    let i = 0u64
+    while i < n {
+        if raw[i] == 47u8 { start = i + 1u64 }
+        i = i + 1u64
+    }
+    let j = start
+    while j < n {
+        let b = raw[j]
+        out.push_byte(if b == 95u8 { 32u8 } else { b })
+        j = j + 1u64
+    }
+}
+
+/// Returns the localized CLDR exemplar city name for `zone_id` (extracting the segment
+/// after the last `'/'` and normalizing `'_'` to `' '` when unmapped).
+pub fn exemplar_city(locale: i18n.Locale, zone_id: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    push_exemplar_city_into(locale, zone_id, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Zero-allocation buffer writer for a localized timezone display name when `out` has capacity.
+pub fn format_zone_name_into(
+    locale: i18n.Locale,
+    zone_id: str,
+    zone: time.ZoneInfo,
+    style: ZoneNameStyle,
+    mut out: std.bytes.Bytes,
+) {
+    match style {
+        .ShortOffset => format_gmt_offset_into(locale, zone.offset_secs, true, mut out)
+        .LongOffset => format_gmt_offset_into(locale, zone.offset_secs, false, mut out)
+        .ExemplarCity => push_exemplar_city_into(locale, zone_id, mut out)
+        .Short => {
+            if metazone_for_zone(zone_id) is .Some(mz) {
+                if lookup_short_name(locale, mz, zone.is_dst, false) is .Some(s) {
+                    out.push_str(s)
+                    return
+                }
+            }
+            format_gmt_offset_into(locale, zone.offset_secs, true, mut out)
+        }
+        .ShortGeneric => {
+            if metazone_for_zone(zone_id) is .Some(mz) {
+                if lookup_short_name(locale, mz, zone.is_dst, true) is .Some(s) {
+                    out.push_str(s)
+                    return
+                }
+            }
+            format_gmt_offset_into(locale, zone.offset_secs, true, mut out)
+        }
+        .Long => {
+            if metazone_for_zone(zone_id) is .Some(mz) {
+                if lookup_long_name(locale, mz, zone.is_dst, false) is .Some(s) {
+                    out.push_str(s)
+                    return
+                }
+            }
+            format_gmt_offset_into(locale, zone.offset_secs, false, mut out)
+        }
+        .LongGeneric => {
+            if metazone_for_zone(zone_id) is .Some(mz) {
+                if lookup_long_name(locale, mz, zone.is_dst, true) is .Some(s) {
+                    out.push_str(s)
+                    return
+                }
+            }
+            format_gmt_offset_into(locale, zone.offset_secs, false, mut out)
+        }
+    }
+}
+
+/// Formats a localized timezone display name for `zone_id` and `zone` in `style`.
+pub fn format_zone_name(
+    locale: i18n.Locale,
+    zone_id: str,
+    zone: time.ZoneInfo,
+    style: ZoneNameStyle,
+) -> str {
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    format_zone_name_into(locale, zone_id, zone, style, mut out)
+    (try out.into_str()).ok() ?? ""
+}

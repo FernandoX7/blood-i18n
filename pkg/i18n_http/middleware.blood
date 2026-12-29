@@ -1,0 +1,65 @@
+/// Per-request `i18n.Translator` and `http.App` response-header middleware helpers.
+namespace i18n.http
+
+/// Negotiates the request locale from `req` and invokes `body` with `(detected, translator)`,
+/// where `translator` is a zero-clone `i18n.Translator` bound to `detected.locale` and `catalog`.
+///
+/// Note: in Blood `0.0.26`, `service i18n.Localizer` evidence is lexically scoped at closure/layer
+/// creation sites, so route handlers that invoke `i18n.Localizer.*` directly should wrap their
+/// request body in `provide { i18n.Localizer.Catalog(detected.locale, catalog) } { ... }`.
+pub fn with_request_translator<R>(
+    req: http.Request,
+    options: NegotiateOptions,
+    catalog: i18n.CompiledCatalog,
+    body: (RequestLocale, i18n.Translator) -> R,
+) -> R {
+    let detected = detect_request_locale(req, options)
+    let translator = i18n.Translator.from_compiled(detected.locale, catalog)
+    body(detected, translator)
+}
+
+/// Negotiates the request locale from `req` and invokes `body` with `(detected, translator)`,
+/// where `translator` is a locale-only `i18n.Translator.for_locale(detected.locale)` with no catalog.
+pub fn with_static_translator<R>(
+    req: http.Request,
+    options: NegotiateOptions,
+    body: (RequestLocale, i18n.Translator) -> R,
+) -> R {
+    let detected = detect_request_locale(req, options)
+    let translator = i18n.Translator.for_locale(detected.locale)
+    body(detected, translator)
+}
+
+/// Negotiates the request locale from `req`, runs `handler(detected, translator)` with a
+/// per-request `i18n.Translator.from_compiled`, and attaches `Content-Language` and `Vary` headers.
+///
+/// Route handlers using `service i18n.Localizer` directly should wrap their handler body in
+/// `provide { i18n.Localizer.Catalog(detected.locale, catalog) } { ... }` instead of capturing an
+/// outer `Localizer` in a closure.
+pub fn handle_localized(
+    req: http.Request,
+    options: NegotiateOptions,
+    catalog: i18n.CompiledCatalog,
+    handler: (RequestLocale, i18n.Translator) -> http.Response,
+) -> http.Response {
+    let detected = detect_request_locale(req, options)
+    let loc = detected.locale.clone()
+    let translator = i18n.Translator.from_compiled(loc, catalog)
+    let response = handler(detected, translator)
+    with_locale_headers(move response, loc, options.vary_accept_language)
+}
+
+/// Wrapping `http.App` middleware layer that negotiates each request's locale via
+/// `detect_request_locale(req, options)` and applies `Content-Language` and
+/// `Vary: Accept-Language` headers to the inner `http.App`'s response.
+pub layer LocalizedHeadersApp(options: NegotiateOptions): http.App needs { http.App } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        http.App.routes(mut b)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let detected = detect_request_locale(req, options)
+        let response = http.App.handle(mut req)
+        with_locale_headers(move response, detected.locale, options.vary_accept_language)
+    }
+}

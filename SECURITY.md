@@ -9,11 +9,23 @@ Please report security issues privately rather than opening a public GitHub issu
 
 ## Security & Robustness Invariants
 
-`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, free-form Unicode text for collation/casing/segmentation, translation templates, binary `.bdat` CLDR data packs, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`, and pure algebraic effects `service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions` with zero host service leaks).
+`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, free-form Unicode text for collation/casing/segmentation, translation templates, binary `.bdat` CLDR data packs, and JSON/ARB/XLIFF 2.0/PO catalog payloads safely. Core `pkg/i18n` declares `caps: []` with zero FFI, zero `std.Unsafe`, and pure algebraic effects (`service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions`) with zero host service leaks.
+
+### Workspace Isolation & Least-Privilege Companion Capabilities (`0.6.0`)
+
+In the `workspace.blood` multi-package layout, host capabilities and transitive `grants` are strictly isolated per companion package (`scripts/arch_workspace.py`):
+
+| Package | Path | `caps` | Transitive `grants` / Security Boundary |
+|---|---|---|---|
+| `i18n` (core) | `pkg/i18n` | `[]` | Zero FFI, zero `std.Unsafe`, zero `grants`, zero host `std.sys.*` services. |
+| `i18n.time` | `pkg/i18n_time` | `[.Fs]` | `std.sys.Fs` confined solely to `time.blood` (`load_zone` / `load_zone_from_dir`); civil resolution & formatting are pure `needs {}`. |
+| `i18n.http` | `pkg/i18n_http` | `[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]` | Workspace `grants` scoped to `http -> schedule/tls/tls.io`; zero `std.sys.*` or `allow_ffi`. |
+| `i18n.ui` | `pkg/i18n_ui` | `[]` | Zero C/FFI or `std.sys.*` in `pkg/i18n_ui`; delegates layout/rendering to `ui` (`allow_callbacks: ["blood_ui_live_relayout_cb"]`) and `ui.tokens`. |
+| `i18n.tui` | `pkg/i18n_tui` | `[.Env]` | Workspace `grants` scoped to `tui -> terminal` (`[.Env], allow_ffi: true`); zero `std.sys.*` or FFI in `pkg/i18n_tui`. |
 
 ### Bounded Resource Limits (DoS Protection)
 
-All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-safe arithmetic (`a > limit || b > limit - a`):
+All public parsers enforce strict upfront bounds in `pkg/i18n/i18n.blood` (and companion modules) using overflow-safe arithmetic (`a > limit || b > limit - a`):
 
 | Constant | Default Limit | Protects |
 |---|---|---|
@@ -23,7 +35,7 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 | `MAX_ACCEPT_LANGUAGE_ITEMS` | `64` items | `parse_accept_language` |
 | `MAX_NUMBER_PARSE_LEN` | `128` bytes | `parse_decimal` |
 | `MAX_TEMPLATE_LEN` | `65,536` bytes | `format_message`, `format_mf2`, `validate_template`, `CompiledMessage.compile` |
-| `MAX_TEMPLATE_DEPTH` | `16` levels | Nested plural/select/markup recursion |
+| `MAX_TEMPLATE_DEPTH` | `16` levels | Nested plural/select/markup recursion (including `i18n.ui` & `i18n.tui` tag stacks) |
 | `MAX_TEMPLATE_BRANCHES` | `64` branches | ICU1 plural/select and MF2 `.match` variants |
 | `MAX_MF2_DECLS` | `32` declarations | MF2 `.input` / `.local` declarations |
 | `MAX_MF2_SELECTORS` | `8` selectors | MF2 `.match` selector tuple width |
@@ -32,6 +44,17 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 | `MAX_JSON_CATALOG_KEYS` | `65,536` keys | Flattened catalog entry count |
 | `MAX_CATALOG_MAP_BYTES` | `16,777,216` bytes (16 MiB) | Combined `std.SecureMap` backing-table bytes in `Catalog` / `CompiledCatalog` |
 | `MAX_DATA_BLOB_BYTES` | `33,554,432` bytes (32 MiB) | `BlobProvider.from_bytes` binary `.bdat` CLDR data pack loading (with FNV-1a checksum & offset bounds) |
+| `MAX_TMS_CATALOG_LEN` | `4,194,304` bytes (4 MiB) | ARB (`from_arb`/`merge_arb`), XLIFF 2.0 (`from_xliff`/`merge_xliff`), and Gettext `.po` (`from_po`/`merge_po*`) |
+| `MAX_XLIFF_DEPTH` | `32` levels | XLIFF 2.0 XML element nesting (`MAX_XLIFF_ATTRS` per-element attribute cap) |
+| `MAX_PO_LINE_CONTINUATIONS` | `1,024` chunks | Concatenated quoted strings per Gettext `.po` directive |
+| `MAX_GEN_KEYS` / `MAX_GEN_LOCALES` | `16,384` keys / `256` locales | `i18n.gen` compile-time code generation (`generate_from_catalog`, `generate_from_sources`) |
+| `i18n.time.MAX_ZONE_ID_LEN` | `128` bytes | `ZonedDateTime.from_timestamp`, `from_civil`, `load_zone`, `load_zone_from_dir` |
+| `i18n.time.MIN_TIMESTAMP_SECS` / `MAX_TIMESTAMP_SECS` | `+-9,223,372,036` secs | `unix_secs_to_timestamp` / `:time:zoned` (`Timestamp.ns` overflow guard) |
+| `i18n.http.MAX_URL_PATH_LEN` / `MAX_HREFLANG_URL_LEN` | `4,096` / `2,048` bytes | `detect_locale_from_parts`, `build_hreflang_links`, `render_hreflang_tags` |
+
+### XXE-Immune XLIFF 2.0 Parsing (`pkg/i18n/catalog/catalog_xliff_xml.blood`)
+
+- **Zero DTD / External Entity Resolution:** The pure-Blood XML parser used by `Catalog.from_xliff` / `merge_xliff` rejects DTD `<!DOCTYPE` / `<!ENTITY` declarations and external entity expansion, decodes only standard predefined XML entities (`&lt;`, `&gt;`, `&amp;`, `&quot;`, `&apos;`) and bounded numeric character references (`&#...;` / `&#x...;`), and enforces `MAX_TMS_CATALOG_LEN`, `MAX_XLIFF_DEPTH`, and `MAX_XLIFF_ATTRS` with zero filesystem or network access.
 
 ### HashDoS Hardening & JSON Catalog Memory Budgeting
 
@@ -47,6 +70,22 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
   - `AuditIssueKind.TerminalHazard`: Scans raw base and target template strings using Blood `0.0.26`'s `std.text.term_hazard_at` / `std.text.is_term_hazard` (allowing legitimate `\n` and `\t` whitespace) to catch NUL/CR/ESC/C0/C1 control sequences, `U+2028..=U+2029`, and BiDi Trojan-Source spoofing controls (`U+061C`, `U+200E..=U+200F`, `U+202A..=U+202E`, `U+2066..=U+2069`) before templates reach CLI/TUI terminals, formatting details with safe `U+XXXX` hex codes.
   - `AuditIssueKind.DisallowedHtmlTag`: Flags inline MF2 tags outside the HTML allowlist (and malformed void/non-void usage of `br`/`wbr`) in CI before runtime rendering strips them, exportable via `AuditReport.to_json()` and `AuditReport.to_sarif()` (SARIF `2.1.0`).
 
+### Companion Package Security Controls (`i18n.http`, `i18n.tui`, `i18n.ui`, `i18n.time`)
+
+- **`i18n.http` Open-Redirect & Header Hygiene:**
+  - `detect_locale_from_parts` requires a single leading `'/'` and rejects protocol-relative `"//..."` paths as well as `/<locale>//...` sequences that would strip into `"//evil.com"`, preventing open-redirect bugs after URL-prefix stripping.
+  - Cookie locales are bounded by `i18n.MAX_LOCALE_TAG_LEN` and matched strictly against `NegotiateOptions.supported`; invalid or unsupported cookie tags fall through cleanly to `Accept-Language`.
+  - `apply_locale_headers`, `with_locale_headers`, and `with_typed_locale_headers` merge `Accept-Language` into `Vary` without duplicating existing tokens or clobbering `Vary: *`.
+  - `build_hreflang_links` and `render_hreflang_tags` validate URLs with `html.Url.parse`, enforce `MAX_HREFLANG_URL_LEN` and `MAX_URL_PATH_LEN`, and attribute-escape outputs via `html.escape_attr_into`.
+- **`i18n.tui` Terminal Hazard & OSC 8 Hardening:**
+  - `sanitize_terminal_text` and all ANSI / `tui.View` renderers (`parts_to_ansi`, `format_mf2_ansi`, `localizer_ansi`, `render_parts`, `render_localizer`) sanitize every `.Text` span via `std.text.escape_term_hazards`, neutralizing `ESC` (`\x1b`), C0/C1 controls, `DEL`, line/paragraph separators, and BiDi Trojan-Source overrides (`U+202A..U+202E`, `U+2066..U+2069`, `U+200E..U+200F`, `U+061C`).
+  - `sanitize_link_url` rejects any URL containing ASCII control bytes (`<= 0x1F` or `0x7F`) or `std.text.term_hazard_at` matches before validating via `html.Url.parse`, blocking `javascript:`, `data:`, `vbscript:`, and OSC 8 escape injection without mutating unsafe strings. SGR resets and OSC 8 terminators (`\x1b]8;;\x1b\\`) are balanced automatically and emitted only when enabled and opened.
+- **`i18n.ui` XSS-Safe Rich Text & Links:**
+  - `safe_link_href` validates link `href` attributes via `html.Url.parse` (matching core `parts_to_html` allowed schemes), and `parts_to_rich_doc` / `render_parts_interactive` bound nested tag stacks by `i18n.MAX_TEMPLATE_DEPTH`.
+- **`i18n.time` Bounds & Path Safety:**
+  - `unix_secs_to_timestamp` and MF2 `:time:zoned` range-check Unix seconds against `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]` before computing `std.time.Timestamp { ns: unix_secs * 1_000_000_000i64 }`, failing recoverably with `TimeError` (`i18n.time.Error.TimestampOutOfRange`) instead of trapping on `i64` overflow.
+  - `load_zone` and `load_zone_from_dir` enforce `MAX_ZONE_ID_LEN` (`128`) and `time.is_valid_zone_name` path-traversal validation before delegating to `pkg/time`.
+
 ## Supported Versions
 
-Security fixes target the latest `0.5.x` release on Blood `0.0.26`.
+Security fixes target the latest `0.6.x` release on Blood `0.0.26`.

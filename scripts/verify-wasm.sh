@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=346851
+WASM_BASELINE_BYTES=346887
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -49,12 +49,12 @@ TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-wasm.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/probe"
-python3 -B - "$ROOT" "$TMP_DIR/i18n" <<'PY'
+python3 -B - "$ROOT/pkg/i18n" "$TMP_DIR/i18n" <<'PY'
 import pathlib, shutil, sys
 
 root = pathlib.Path(sys.argv[1])
 dst = pathlib.Path(sys.argv[2])
-skip_dirs = {"tests", "examples", "tools", ".git", ".blood", "dist"}
+skip_dirs = {"tests", ".git", ".blood", "dist"}
 for src in sorted(root.rglob("*.blood")):
     rel = src.relative_to(root)
     if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):
@@ -63,7 +63,7 @@ for src in sorted(root.rglob("*.blood")):
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, out)
 PY
-grep -v '^[[:space:]]*toolchain:' "$ROOT/package.blood" > "$TMP_DIR/i18n/package.blood"
+grep -v '^[[:space:]]*toolchain:' "$ROOT/pkg/i18n/package.blood" > "$TMP_DIR/i18n/package.blood"
 cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
@@ -76,7 +76,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -88,6 +88,8 @@ Package {
     }
 }
 EOF
+
+(cd "$TMP_DIR" && blood pkg lock --offline >/dev/null)
 
 cat > "$TMP_DIR/probe/probe.blood" <<'EOF'
 namespace i18n_wasm_probe

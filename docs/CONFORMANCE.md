@@ -1,6 +1,6 @@
-# Standards Conformance Scorecard (`blood-i18n` `v0.5.0`)
+# Standards Conformance Scorecard (`blood-i18n` `v0.6.0`)
 
-Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`.
+Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` in core `pkg/i18n` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`.
 
 ---
 
@@ -8,22 +8,22 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 
 | Standard / Upstream Suite | Upstream Tag / Commit | Scope | Passed | Total | Pass Rate | Test Runner |
 |---|---|---|---:|---:|---:|---|
-| **Unicode MessageFormat 2.0 WG** (`LDML Part 9`) | `LDML48.2` (`7f142fb4`) | Non-NFC evaluated suite (16 JSON files) | **450** | **450** | **100.0%** | [conformance_mf2_tests.blood](../tests/conformance_mf2_tests.blood) |
-| **Unicode MessageFormat 2.0 WG** (incl. NFC exclusions) | `LDML48.2` (`7f142fb4`) | Full WG repository (incl. 11 NFC cases) | **450** | **461** | **97.6%** | [conformance_mf2_tests.blood](../tests/conformance_mf2_tests.blood) |
-| **CLDR v48 Cardinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 224 CLDR cardinal locales | **6,153** | **6,153** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 Ordinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 108 CLDR ordinal locales | **1,174** | **1,174** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 Plural Ranges** (`pluralRanges.json`) | `48.2.3` (`91c26740`) | All 91 CLDR plural-range locales | **441** | **441** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 / ISO 4217 Currencies** | `48.2.3` (`91c26740`) | All 166 active ISO 4217 currencies | **166** | **166** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 Number & Percent Symbols** | `48.2.3` (`91c26740`) | All 37 core baked locales (`dec`/`grp`/`min`/`pct`) | **37** | **37** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 `likelySubtags.txt`** (core languages) | `release-48-2` (`11299982`) | All 36 core baked languages (`BakedProvider`) | **452** | **452** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 `likelySubtags.txt`** (global all-languages) | `release-48-2` (`11299982`) | Full global table under lean `--profile core` | **894** | **1,802** | **49.6%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **CLDR v48 `localeCanonicalization.txt`** | `release-48-2` (`11299982`) | Full CLDR alias & variant matrix | **963** | **1,773** | **54.3%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
-| **Unicode 18.0.0 BiDi (`DerivedBidiClass.txt`)** | `Unicode 18.0.0` | All 1,114,112 code points (`R` \| `AL`, UAX #9 P2/P3) | **100%** | **100%** | **100.0%** | [locale/bidi.blood](../locale/bidi.blood), [mf2_phase5_tests.blood](../tests/mf2_phase5_tests.blood) |
-| **Unicode 18.0.0 `SpecialCasing.txt`** | `Unicode 18.0.0` | All unconditional + locale/context-sensitive rules (`tr`/`az`, `de`, `el`, `lt`, `nl`) | **120** | **120** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
-| **Unicode 18.0.0 UAX #29 `WordBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD word boundary test suite | **1,944** | **1,944** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
-| **Unicode 18.0.0 UAX #29 `SentenceBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD sentence boundary test suite | **512** | **512** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
-| **CLDR v48 / UCA 17.0.0 `CollationTest` (Non-Ignorable)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`206,298/206,298` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
-| **CLDR v48 / UCA 17.0.0 `CollationTest` (Shifted)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`227,809/227,809` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../tests/conformance_text_tests.blood) |
+| **Unicode MessageFormat 2.0 WG** (`LDML Part 9`) | `LDML48.2` (`7f142fb4`) | Non-NFC evaluated suite (16 JSON files) | **450** | **450** | **100.0%** | [conformance_mf2_tests.blood](../pkg/i18n/tests/conformance_mf2_tests.blood) |
+| **Unicode MessageFormat 2.0 WG** (incl. NFC exclusions) | `LDML48.2` (`7f142fb4`) | Full WG repository (incl. 11 NFC cases) | **450** | **461** | **97.6%** | [conformance_mf2_tests.blood](../pkg/i18n/tests/conformance_mf2_tests.blood) |
+| **CLDR v48 Cardinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 224 CLDR cardinal locales | **6,153** | **6,153** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Ordinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 108 CLDR ordinal locales | **1,174** | **1,174** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Plural Ranges** (`pluralRanges.json`) | `48.2.3` (`91c26740`) | All 91 CLDR plural-range locales | **441** | **441** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 / ISO 4217 Currencies** | `48.2.3` (`91c26740`) | All 166 active ISO 4217 currencies | **166** | **166** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Number & Percent Symbols** | `48.2.3` (`91c26740`) | All 37 core baked locales (`dec`/`grp`/`min`/`pct`) | **37** | **37** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `likelySubtags.txt`** (core languages) | `release-48-2` (`11299982`) | All 36 core baked languages (`BakedProvider`) | **452** | **452** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `likelySubtags.txt`** (global all-languages) | `release-48-2` (`11299982`) | Full global table under lean `--profile core` | **894** | **1,802** | **49.6%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `localeCanonicalization.txt`** | `release-48-2` (`11299982`) | Full CLDR alias & variant matrix | **963** | **1,773** | **54.3%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
+| **Unicode 18.0.0 BiDi (`DerivedBidiClass.txt`)** | `Unicode 18.0.0` | All 1,114,112 code points (`R` \| `AL`, UAX #9 P2/P3) | **100%** | **100%** | **100.0%** | [locale/bidi.blood](../pkg/i18n/locale/bidi.blood), [mf2_phase5_tests.blood](../pkg/i18n/tests/mf2_phase5_tests.blood) |
+| **Unicode 18.0.0 `SpecialCasing.txt`** | `Unicode 18.0.0` | All unconditional + locale/context-sensitive rules (`tr`/`az`, `de`, `el`, `lt`, `nl`) | **120** | **120** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
+| **Unicode 18.0.0 UAX #29 `WordBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD word boundary test suite | **1,944** | **1,944** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
+| **Unicode 18.0.0 UAX #29 `SentenceBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD sentence boundary test suite | **512** | **512** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
+| **CLDR v48 / UCA 17.0.0 `CollationTest` (Non-Ignorable)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`206,298/206,298` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
+| **CLDR v48 / UCA 17.0.0 `CollationTest` (Shifted)** | `release-48-2` (`11299982`) | Stratified `blood test` sample (`227,809/227,809` full upstream verified) | **3,000** | **3,000** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
 
 ---
 

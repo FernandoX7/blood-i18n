@@ -1,0 +1,397 @@
+/// Comprehensive tests for `i18n.time`: TZif zone loading, civil DST resolution,
+/// historical sub-minute offsets, timestamp bounds, localized zone names across
+/// CLDR locales, MF2 `:time:zoned`, and `@budget(max_heap_allocs: 0)` writers.
+namespace i18n.time
+
+priv fn push_u32_be(mut buf: Vec<u8>, v: u32) {
+    buf.push(((v >> 24u32) & 0xFFu32).to_u8())
+    buf.push(((v >> 16u32) & 0xFFu32).to_u8())
+    buf.push(((v >> 8u32) & 0xFFu32).to_u8())
+    buf.push((v & 0xFFu32).to_u8())
+}
+
+priv fn push_i32_be(mut buf: Vec<u8>, v: i32) {
+    push_u32_be(mut buf, v.to_u32())
+}
+
+priv fn push_i64_be(mut buf: Vec<u8>, v: i64) {
+    let u = v.to_u64()
+    push_u32_be(mut buf, ((u >> 32u64) & 0xFFFF_FFFFu64).to_u32())
+    push_u32_be(mut buf, (u & 0xFFFF_FFFFu64).to_u32())
+}
+
+priv fn push_tzif_header(
+    mut buf: Vec<u8>,
+    ver: u8,
+    timecnt: u32,
+    typecnt: u32,
+    charcnt: u32,
+) {
+    buf.push(0x54u8)
+    buf.push(0x5Au8)
+    buf.push(0x69u8)
+    buf.push(0x66u8)
+    buf.push(ver)
+    let i = 0u64
+    while i < 15u64 {
+        buf.push(0u8)
+        i = i + 1u64
+    }
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, 0u32)
+    push_u32_be(mut buf, timecnt)
+    push_u32_be(mut buf, typecnt)
+    push_u32_be(mut buf, charcnt)
+}
+
+@derive(Copy)
+priv struct SyntheticType {
+    offset_secs: i32
+    is_dst: bool
+    desig_idx: u8
+}
+
+priv fn build_tzif_v2(
+    transitions: [i64],
+    trans_types: [u8],
+    types: [SyntheticType],
+    chars: [u8],
+) -> Vec<u8> {
+    let buf: Vec<u8> = []
+    // Block 1 (32-bit header + empty body so v2 block governs all 64-bit transitions)
+    push_tzif_header(mut buf, 50u8, 0u32, 1u32, 1u32)
+    push_i32_be(mut buf, types[0u64].offset_secs)
+    buf.push(if types[0u64].is_dst { 1u8 } else { 0u8 })
+    buf.push(0u8)
+    buf.push(0u8)
+
+    // Block 2 (64-bit TZif2 data block + empty footer "\n\n")
+    push_tzif_header(
+        mut buf,
+        50u8,
+        transitions.len().to_u32(),
+        types.len().to_u32(),
+        chars.len().to_u32(),
+    )
+    for t in transitions {
+        push_i64_be(mut buf, t)
+    }
+    for tt in trans_types {
+        buf.push(tt)
+    }
+    for ty in types {
+        push_i32_be(mut buf, ty.offset_secs)
+        buf.push(if ty.is_dst { 1u8 } else { 0u8 })
+        buf.push(ty.desig_idx)
+    }
+    for ch in chars {
+        buf.push(ch)
+    }
+    buf.push(10u8)
+    buf.push(10u8)
+    buf
+}
+
+priv fn rfc3339_secs(s: str) -> i64 {
+    let ts = (try std.time.parse_rfc3339(s)).ok() ?? std.time.Timestamp { ns: 0i64 }
+    std.i64.div_floor(ts.ns, 1_000_000_000i64)
+}
+
+priv fn make_ny_tz() -> time.TimeZone {
+    // EST (-5h) -> EDT (-4h) on 2026-03-08T07:00:00Z -> EST (-5h) on 2026-11-01T06:00:00Z
+    let t_spring = rfc3339_secs("2026-03-08T07:00:00Z")
+    let t_fall = rfc3339_secs("2026-11-01T06:00:00Z")
+    let bytes = build_tzif_v2(
+        [t_spring, t_fall],
+        [1u8, 0u8],
+        [
+            SyntheticType { offset_secs: -18000i32, is_dst: false, desig_idx: 0u8 },
+            SyntheticType { offset_secs: -14400i32, is_dst: true, desig_idx: 4u8 },
+        ],
+        [69u8, 83u8, 84u8, 0u8, 69u8, 68u8, 84u8, 0u8], // "EST\0EDT\0"
+    )
+    (try time.TimeZone.parse(bytes.view_of())).ok() ?? time.TimeZone.utc()
+}
+
+priv fn make_paris_tz() -> time.TimeZone {
+    // Historical PMT (+561s = +00:09:21) before 1911-03-11T00:00:00Z, then CET (+3600s), then 2026 CEST (+7200s)
+    let t_1911 = -1_855_958_400i64
+    let t_dst_2026 = rfc3339_secs("2026-03-29T01:00:00Z")
+    let t_std_2026 = rfc3339_secs("2026-10-25T01:00:00Z")
+    let bytes = build_tzif_v2(
+        [t_1911, t_dst_2026, t_std_2026],
+        [1u8, 2u8, 1u8],
+        [
+            SyntheticType { offset_secs: 561i32, is_dst: false, desig_idx: 0u8 },
+            SyntheticType { offset_secs: 3600i32, is_dst: false, desig_idx: 4u8 },
+            SyntheticType { offset_secs: 7200i32, is_dst: true, desig_idx: 8u8 },
+        ],
+        [80u8, 77u8, 84u8, 0u8, 67u8, 69u8, 84u8, 0u8, 67u8, 69u8, 83u8, 84u8, 0u8], // "PMT\0CET\0CEST\0"
+    )
+    (try time.TimeZone.parse(bytes.view_of())).ok() ?? time.TimeZone.utc()
+}
+
+test "version, constants, utc, fixed, and timestamp out-of-range bounds" {
+    assert VERSION == "0.6.0"
+    assert MAX_ZONE_ID_LEN == 128u64
+    assert MIN_TIMESTAMP_SECS == -9_223_372_036i64
+    assert MAX_TIMESTAMP_SECS == 9_223_372_036i64
+    let defaults = ZonedDateTimeOptions.default()
+    assert defaults.date_style == .Medium
+    assert defaults.time_style == .Short
+    assert defaults.cycle == .Auto
+    assert defaults.zone_style == .Short
+
+    let min_ts = unix_secs_to_timestamp(MIN_TIMESTAMP_SECS)?
+    assert min_ts.ns == -9_223_372_036_000_000_000i64
+    let max_ts = unix_secs_to_timestamp(MAX_TIMESTAMP_SECS)?
+    assert max_ts.ns == 9_223_372_036_000_000_000i64
+
+    assert (try unix_secs_to_timestamp(MIN_TIMESTAMP_SECS - 1i64)) == .Err(.TimestampOutOfRange { unix_secs: MIN_TIMESTAMP_SECS - 1i64 })
+    assert (try unix_secs_to_timestamp(MAX_TIMESTAMP_SECS + 1i64)) == .Err(.TimestampOutOfRange { unix_secs: MAX_TIMESTAMP_SECS + 1i64 })
+    assert (try unix_secs_to_timestamp(std.i64.MIN)) == .Err(.TimestampOutOfRange { unix_secs: std.i64.MIN })
+    assert (try unix_secs_to_timestamp(std.i64.MAX)) == .Err(.TimestampOutOfRange { unix_secs: std.i64.MAX })
+
+    let ts = std.time.parse_rfc3339("2026-12-28T22:02:00Z")?
+    let z_utc = ZonedDateTime.utc(ts)
+    assert z_utc.zone_id == "UTC"
+    assert z_utc.zone.offset_secs == 0i32
+    assert !z_utc.zone.is_dst
+    assert z_utc.datetime == std.time.utc(ts)
+
+    let z_ist = ZonedDateTime.fixed(19800i32, "IST", "Asia/Kolkata", ts)?
+    assert z_ist.zone_id == "Asia/Kolkata"
+    assert z_ist.zone.offset_secs == 19800i32
+    assert z_ist.datetime.date == std.time.date(2026i32, 12u8, 29u8)?
+    assert z_ist.datetime.time.hour == 3u8
+    assert z_ist.datetime.time.minute == 32u8
+
+    assert (try ZonedDateTime.from_timestamp(time.TimeZone.utc(), "", ts)) == .Err(.InvalidZoneId { zone_id: "" })
+    let long_id = "America/Long_Zone_Name_Exceeding_One_Hundred_Twenty_Eight_Bytes_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789"
+    assert long_id.len() > MAX_ZONE_ID_LEN
+    assert (try ZonedDateTime.fixed(0i32, "UTC", long_id, ts)) == .Err(.InvalidZoneId { zone_id: long_id })
+
+    // Nano overflow on boundary year/second traps safely as TimestampOutOfRange
+    let max_dt = std.time.DateTime {
+        date: std.time.utc(max_ts).date
+        time: std.time.TimeOfDay {
+            hour: std.time.utc(max_ts).time.hour
+            minute: std.time.utc(max_ts).time.minute
+            second: std.time.utc(max_ts).time.second
+            nano: 999_999_999u32
+        }
+    }
+    assert (try ZonedDateTime.from_civil(time.TimeZone.utc(), "UTC", max_dt, .Compatible)) is .Err(.TimestampOutOfRange { .. })
+
+    let far_dt = std.time.DateTime {
+        date: std.time.date(3000i32, 1u8, 1u8)?
+        time: std.time.TimeOfDay { hour: 0u8, minute: 0u8, second: 0u8, nano: 0u32 }
+    }
+    assert (try ZonedDateTime.from_civil(time.TimeZone.utc(), "UTC", far_dt, .Compatible)) is .Err(.TimestampOutOfRange { .. })
+}
+
+test "from_civil handles DST spring-forward gaps and fall-back folds accurately" {
+    let ny = make_ny_tz()
+
+    // Unique winter instant
+    let winter_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 1u8, 15u8)?
+        time: std.time.TimeOfDay { hour: 12u8, minute: 0u8, second: 0u8, nano: 123_456_789u32 }
+    }
+    let z_win = ZonedDateTime.from_civil(ny, "America/New_York", winter_dt, .Compatible)?
+    assert z_win.zone.offset_secs == -18000i32
+    assert !z_win.zone.is_dst
+    assert z_win.zone.abbrev == "EST"
+    assert z_win.datetime == winter_dt
+    assert z_win.datetime.time.nano == 123_456_789u32
+
+    // Spring-forward gap: 2026-03-08T02:30:00 does not exist in America/New_York
+    let gap_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 3u8, 8u8)?
+        time: std.time.TimeOfDay { hour: 2u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    }
+    let z_gap_compat = ZonedDateTime.from_civil(ny, "America/New_York", gap_dt, .Compatible)?
+    let z_gap_later = ZonedDateTime.from_civil(ny, "America/New_York", gap_dt, .Later)?
+    let z_gap_earlier = ZonedDateTime.from_civil(ny, "America/New_York", gap_dt, .Earlier)?
+
+    assert z_gap_compat == z_gap_later
+    assert z_gap_compat.datetime.time.hour == 3u8
+    assert z_gap_compat.datetime.time.minute == 30u8
+    assert z_gap_compat.zone.offset_secs == -14400i32
+    assert z_gap_compat.zone.is_dst
+    assert z_gap_compat.zone.abbrev == "EDT"
+
+    // .Earlier steps back across the gap: (02:30 - 1h) - (-5h) = 01:30 EST
+    assert z_gap_earlier.datetime.time.hour == 1u8
+    assert z_gap_earlier.datetime.time.minute == 30u8
+    assert z_gap_earlier.zone.offset_secs == -18000i32
+    assert !z_gap_earlier.zone.is_dst
+    assert z_gap_earlier.zone.abbrev == "EST"
+    assert z_gap_earlier.timestamp != z_gap_later.timestamp
+
+    assert (try ZonedDateTime.from_civil(ny, "America/New_York", gap_dt, .Reject)) == .Err(.NonExistentWallTime { zone_id: "America/New_York" })
+
+    // Fall-back fold: 2026-11-01T01:30:00 occurs twice in America/New_York
+    let fold_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 11u8, 1u8)?
+        time: std.time.TimeOfDay { hour: 1u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    }
+    let z_fold_compat = ZonedDateTime.from_civil(ny, "America/New_York", fold_dt, .Compatible)?
+    let z_fold_earlier = ZonedDateTime.from_civil(ny, "America/New_York", fold_dt, .Earlier)?
+    let z_fold_later = ZonedDateTime.from_civil(ny, "America/New_York", fold_dt, .Later)?
+
+    assert z_fold_compat == z_fold_earlier
+    assert z_fold_earlier.zone.offset_secs == -14400i32
+    assert z_fold_earlier.zone.is_dst
+    assert z_fold_earlier.zone.abbrev == "EDT"
+
+    assert z_fold_later.zone.offset_secs == -18000i32
+    assert !z_fold_later.zone.is_dst
+    assert z_fold_later.zone.abbrev == "EST"
+    assert z_fold_later.timestamp.ns - z_fold_earlier.timestamp.ns == 3_600_000_000_000i64
+
+    assert (try ZonedDateTime.from_civil(ny, "America/New_York", fold_dt, .Reject)) == .Err(.AmbiguousWallTime { zone_id: "America/New_York" })
+}
+
+test "load_zone and load_zone_from_dir validate names and load TZif files via MemFs" {
+    let ny_bytes = build_tzif_v2(
+        [rfc3339_secs("2026-03-08T07:00:00Z"), rfc3339_secs("2026-11-01T06:00:00Z")],
+        [1u8, 0u8],
+        [
+            SyntheticType { offset_secs: -18000i32, is_dst: false, desig_idx: 0u8 },
+            SyntheticType { offset_secs: -14400i32, is_dst: true, desig_idx: 4u8 },
+        ],
+        [69u8, 83u8, 84u8, 0u8, 69u8, 68u8, 84u8, 0u8],
+    )
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/zones")?
+        std.sys.Fs.create_dir("/zones/America")?
+        std.sys.Fs.write("/zones/America/New_York", ny_bytes)?
+
+        let loaded = load_zone_from_dir("/zones", "America/New_York")?
+        let ts = std.time.parse_rfc3339("2026-07-01T12:00:00Z")?
+        assert loaded.offset_at_timestamp(ts).abbrev == "EDT"
+
+        std.sys.Fs.create_dir("/usr")?
+        std.sys.Fs.create_dir("/usr/share")?
+        std.sys.Fs.create_dir("/usr/share/zoneinfo")?
+        std.sys.Fs.create_dir("/usr/share/zoneinfo/America")?
+        std.sys.Fs.write("/usr/share/zoneinfo/America/New_York", ny_bytes)?
+        let sys_loaded = load_zone("America/New_York")?
+        assert sys_loaded.offset_at_timestamp(ts).offset_secs == -14400i32
+
+        match (try load_zone("")) {
+            .Err(e) => assert e == .InvalidZoneId { zone_id: "" }
+            .Ok(_) => assert false
+        }
+        match (try load_zone("../etc/passwd")) {
+            .Err(e) => assert e == .InvalidZoneId { zone_id: "../etc/passwd" }
+            .Ok(_) => assert false
+        }
+        match (try load_zone_from_dir("/zones", "Bad:Zone")) {
+            .Err(e) => assert e == .InvalidZoneId { zone_id: "Bad:Zone" }
+            .Ok(_) => assert false
+        }
+        assert (try load_zone_from_dir("/zones", "Europe/Missing")) is .Err(.ZoneLoad { .. })
+    }
+}
+
+test "GMT offsets handle historical sub-minute offsets, localized digits, and i32.MIN" {
+    let en = i18n.Locale.parse("en-US")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let fa_ext = i18n.Locale.parse("en-US-u-nu-arabext")?
+
+    assert format_gmt_offset(en, 0i32, true) == "GMT"
+    assert format_gmt_offset(en, 0i32, false) == "GMT"
+    assert format_gmt_offset(fr, 0i32, true) == "UTC"
+    assert format_gmt_offset(en, 3600i32, true) == "GMT+1"
+    assert format_gmt_offset(en, -18000i32, false) == "GMT-05:00"
+    assert format_gmt_offset(fr, 3600i32, true) == "UTC+1"
+    assert format_gmt_offset(fr, -18000i32, true) == "UTC\u{2212}5"
+    assert format_gmt_offset(en, 19800i32, true) == "GMT+5:30"
+    assert format_gmt_offset(en, 19800i32, false) == "GMT+05:30"
+
+    // Historical Paris Meridian Time (+00:09:21 = 561s)
+    let paris = make_paris_tz()
+    let ts_1900 = std.time.parse_rfc3339("1900-06-01T12:00:00Z")?
+    let z_1900 = ZonedDateTime.from_timestamp(paris, "Europe/Paris", ts_1900)?
+    assert z_1900.zone.offset_secs == 561i32
+    assert format_gmt_offset(en, z_1900.zone.offset_secs, true) == "GMT+0:09:21"
+    assert format_gmt_offset(en, z_1900.zone.offset_secs, false) == "GMT+00:09:21"
+
+    // Localized digits & negative sign in ar-SA and -u-nu-arabext
+    assert format_gmt_offset(ar, 10800i32, true) == "غرينتش+٣"
+    assert format_gmt_offset(fa_ext, 19800i32, false) == "GMT+۰۵:۳۰"
+
+    // Safe on std.i32.MIN (unsigned_abs avoids signed overflow trap)
+    let extreme = format_gmt_offset(en, std.i32.MIN, true)
+    assert extreme.starts_with("GMT-")
+}
+
+test "localized zone display names, exemplar cities, and format_zoned across locales" {
+    let en_us = i18n.Locale.parse("en-US")?
+    let en_gb = i18n.Locale.parse("en-GB")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    let de = i18n.Locale.parse("de-DE")?
+    let ja = i18n.Locale.parse("ja-JP")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let pl = i18n.Locale.parse("pl-PL")?
+
+    let chi_std = time.ZoneInfo { offset_secs: -21600i32, is_dst: false, abbrev: "CST" }
+    let ny_dst = time.ZoneInfo { offset_secs: -14400i32, is_dst: true, abbrev: "EDT" }
+    let paris_std = time.ZoneInfo { offset_secs: 3600i32, is_dst: false, abbrev: "CET" }
+    let berlin_dst = time.ZoneInfo { offset_secs: 7200i32, is_dst: true, abbrev: "CEST" }
+    let tokyo = time.ZoneInfo { offset_secs: 32400i32, is_dst: false, abbrev: "JST" }
+
+    assert format_zone_name(en_us, "America/Chicago", chi_std, .Short) == "CST"
+    assert format_zone_name(en_us, "America/Chicago", chi_std, .Long) == "Central Standard Time"
+    assert format_zone_name(en_us, "America/Chicago", chi_std, .ShortGeneric) == "CT"
+    assert format_zone_name(en_us, "America/Chicago", chi_std, .LongGeneric) == "Central Time"
+    assert format_zone_name(en_us, "America/New_York", ny_dst, .Long) == "Eastern Daylight Time"
+    assert format_zone_name(en_gb, "Europe/Berlin", berlin_dst, .Short) == "CEST"
+    assert format_zone_name(en_gb, "Europe/Berlin", berlin_dst, .Long) == "Central European Summer Time"
+    assert format_zone_name(en_gb, "Europe/Berlin", berlin_dst, .ShortGeneric) == "CET"
+    assert format_zone_name(en_gb, "Europe/Berlin", berlin_dst, .LongGeneric) == "Central European Time"
+    assert format_zone_name(fr, "Europe/Paris", paris_std, .Short) == "UTC+1"
+    assert format_zone_name(fr, "Europe/Paris", paris_std, .Long) == "heure normale d’Europe centrale"
+    assert format_zone_name(de, "Europe/Berlin", berlin_dst, .Short) == "MESZ"
+    assert format_zone_name(de, "Europe/Berlin", berlin_dst, .Long) == "Mitteleuropäische Sommerzeit"
+    assert format_zone_name(ja, "Asia/Tokyo", tokyo, .Short) == "JST"
+    assert format_zone_name(ja, "Asia/Tokyo", tokyo, .Long) == "日本標準時"
+    assert format_zone_name(ar, "Europe/Paris", paris_std, .Long) == "توقيت وسط أوروبا الرسمي"
+
+    // Exemplar cities & fallback
+    assert exemplar_city(en_us, "America/New_York") == "New York"
+    assert exemplar_city(en_us, "America/Sao_Paulo") == "São Paulo"
+    assert exemplar_city(pl, "Europe/Warsaw") == "Warszawa"
+    assert exemplar_city(i18n.Locale.parse("es-ES")?, "Europe/Warsaw") == "Varsovia"
+    assert exemplar_city(i18n.Locale.parse("it-IT")?, "Europe/Warsaw") == "Varsavia"
+    assert exemplar_city(ja, "Asia/Tokyo") == "東京"
+    assert exemplar_city(fr, "Europe/Warsaw") == "Varsovie"
+    assert exemplar_city(de, "Europe/Moscow") == "Moskau"
+    assert exemplar_city(ar, "Asia/Dubai") == "دبي"
+    assert exemplar_city(en_us, "America/Argentina/Buenos_Aires") == "Buenos Aires"
+
+    // Unmapped zone falls back cleanly to GMT offset
+    let unmapped = time.ZoneInfo { offset_secs: -10800i32, is_dst: false, abbrev: "-03" }
+    assert format_zone_name(en_us, "Antarctica/Rothera", unmapped, .Short) == "GMT-3"
+    assert format_zone_name(en_us, "Antarctica/Rothera", unmapped, .Long) == "GMT-03:00"
+
+    // Full zoned date/time formatting across locales
+    let ts_chi = std.time.parse_rfc3339("2026-12-28T22:02:00Z")?
+    let z_chi = ZonedDateTime.fixed(-21600i32, "CST", "America/Chicago", ts_chi)?
+    assert format_zoned(en_us, z_chi) == "Dec 28, 2026, 4:02\u{00A0}PM CST"
+
+    let paris = make_paris_tz()
+    assert format_timestamp_in_zone(fr, paris, "Europe/Paris", ts_chi)? == "28 déc. 2026, 23:02 UTC+1"
+    assert format_timestamp_in_zone(de, paris, "Europe/Paris", ts_chi)? == "28. Dez. 2026, 23:02 MEZ"
+    let ts_tok = std.time.parse_rfc3339("2026-12-28T14:02:00Z")?
+    let z_tok = ZonedDateTime.fixed(32400i32, "JST", "Asia/Tokyo", ts_tok)?
+    assert format_zoned(ja, z_tok) == "2026年12月28日 23:02 JST"
+    let z_riy = ZonedDateTime.fixed(10800i32, "+03", "Asia/Riyadh", ts_tok)?
+    assert format_zoned(ar, z_riy, ZonedDateTimeOptions { zone_style: .Long, ..ZonedDateTimeOptions.default() }).contains("توقيت العربي الرسمي")
+    assert (try format_timestamp_in_zone(en_us, paris, "", ts_chi)) == .Err(.InvalidZoneId { zone_id: "" })
+}
+

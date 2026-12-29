@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>네이티브 및 WebAssembly를 위한 순수 Blood 국제화 및 Unicode MessageFormat 2.0</b><br>
-  <i>FFI 없음 · <code>std.Unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · 복수형 9.4 ns</i>
+  <i>FFI 없음 · <code>std.Unsafe</code> 없음 · <code>caps: []</code> · 정확한 96비트 Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · 복수형 10.56 ns</i>
 </p>
 
 <p align="center">
@@ -55,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.26 · <code>std.Unsafe</code> 없음</sub></td>
-    <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub><code>346,851</code> B / <code>360,000</code> B 예산</sub></td>
+    <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub><code>346,887</code> B / <code>360,000</code> B 예산</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>복수형 224 · 166 통화 · 48 단위</sub></td>
     <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code>(<code>namespace i18n</code>)은 Blood <code>0.0.26</code>용 독립형 국제화 라이브러리입니다. 인라인 <code>Copy</code> BCP 47 로캘, Unicode 18.0.0 BiDi 감지·격리, SHA-256 고정 오프라인 CLDR v48 데이터와 플러그형 <code>service i18n.DataProvider</code>, 범용 <code>MeasureUnit</code> / <code>DurationFormat</code> / 범위 / <code>DateSkeleton</code> / <code>*_to_parts</code>, SIMD ASCII 가속 순수 Blood UCA/CLDR <code>Collator</code>, 로캘별 대소문자 변환, 제로카피 UAX #29 단어·문장 세그멘터, 완전한 Unicode MessageFormat 2.0(LDML Part 9) 및 사용자 지정 <code>service i18n.Mf2Functions</code>, 사전 컴파일된 <code>CompiledCatalog</code>, 순수 대수적 이펙트 <code>service i18n.Localizer</code>, 의사 지역화, XSS 안전 HTML 렌더링을 경계가 제한되고 HashDoS에 강한 <code>caps: []</code> 패키지에 담았습니다.</sub></p>
+<p align="center"><sub><code>blood-i18n</code>(<code>namespace i18n</code>)은 Blood <code>0.0.26</code>용 독립형 국제화 워크스페이스입니다. 코어 <code>pkg/i18n</code>은 인라인 <code>Copy</code> BCP 47 로캘, Unicode 18.0.0 BiDi 감지·격리, SHA-256 고정 오프라인 CLDR v48 데이터와 플러그형 <code>service i18n.DataProvider</code>, 범용 <code>MeasureUnit</code> / <code>DurationFormat</code> / 범위 / <code>DateSkeleton</code> / <code>*_to_parts</code>, SIMD ASCII 가속 순수 Blood UCA/CLDR <code>Collator</code>, 로캘별 대소문자 변환, 제로카피 UAX #29 단어·문장 세그멘터, 완전한 Unicode MessageFormat 2.0(LDML Part 9) 및 사용자 지정 <code>service i18n.Mf2Functions</code>, 사전 컴파일된 <code>CompiledCatalog</code>, 순수 대수적 이펙트 <code>service i18n.Localizer</code>, 의사 지역화, XSS 안전 HTML 렌더링, ARB/XLIFF 2.0/PO TMS 상호 운용 및 컴파일 타임 타입 안전 코드 생성 <code>i18n.gen</code>을 경계가 제한되고 HashDoS에 강한 <code>caps: []</code> 패키지에 담았으며, 4개의 선택적 동반 패키지(<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>)를 함께 제공합니다.</sub></p>
 
 ---
 
@@ -78,10 +78,19 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.5.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n" }
         }
     ]
 }
+```
+
+선택적 공식 동반 패키지는 동일한 워크스페이스 내 `pkg/i18n_*`에 위치합니다. `.Git`으로 `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`를 가져오는 하위 소비자는 루트 `grants:`에서 동반 및 전이적 권한·FFI 경계를 승인해야 합니다(`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). 반면 코어 `i18n`은 `caps`와 `grants`가 모두 불필요합니다:
+
+```blood
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 `Catalog`를 한 번 컴파일하고 `Localizer.Catalog`로 `service i18n.Localizer`를 제공(또는 `Translator.from_compiled`로 대여)하여 카탈로그 복제 없이 자동 `<bdi>` 격리가 포함된 MF2 리치 HTML, 정확한 통화, 바이트 단위, RTL 검사를 수행하세요:
@@ -116,7 +125,17 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **정확한 숫자, 166개 통화 및 범위** | 96비트 `decimal.Decimal` 서식(서구식 `3,3` 및 인도식 `3,2`), 5개 숫자 체계(`latn`, `arab`, `arabext`, `deva`, `beng`), 무할당 `*_into` 및 `parse_decimal`, 활성 ISO 4217 166개 통화 전체 + 255개 지역 기본값, `Standard`/`Accounting` 스타일, 현지화 범위 및 `format_*_to_parts`(`NumberPart`). | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **단위, 기간, 날짜, 스켈레톤 및 이름** | 8개 영역 CLDR `MeasureUnit`(48단위 + 복합 `Per`, `Short`/`Narrow`/`Long`), `DurationFormat`(`Long`/`Short`/`Narrow`/`Digital`), SI/IEC 바이트, `CalendarForm` 지원 `std.time` 날짜, CLDR `DateSkeleton`(`yMMMd`, `MMMEd`, `yQQQ`, `jm` 등), 날짜/시간 범위, `DatePart`/`ListPart`, `RelativeStyle.Auto`, CLDR 목록, `Intl.DisplayNames`. | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
 | **정렬, 대소문자 변환 및 세그멘테이션** | 순수 Blood UCA 17.0.0 / CLDR 48.2 `Collator`(4단계 강도, 언어별 테일러링, 숫자 자연 정렬, `sort_key_into`, `contains`, `std.simd.u8x16` ASCII 고속 경로), 로캘별 `to_upper`/`to_lower`/`to_title`(`tr`/`az`, `de`, `el`, `nl`, `lt`; 120/120 `SpecialCasing.txt`), 제로카피 UAX #29 `WordSegmenter`(`is_word_like`) + CLDR 억제 `SentenceSegmenter`. | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
-| **`Localizer`, `Catalog` 및 Audit v2** | 순수 `service i18n.Localizer`(`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` 예산 제한, `CompiledCatalog`, 제로-클론 `Translator`, 그리고 `CatalogAudit` v2(`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON 및 SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`, `Catalog`, TMS 및 Audit v2** | 순수 `service i18n.Localizer`(`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` 예산 제한, `CompiledCatalog`, 제로-클론 `Translator`, ARB / XXE 안전 XLIFF 2.0 / Gettext `.po` 로더 및 내보내기(`KeyMetadata`, `PlaceholderType`), 그리고 `CatalogAudit` v2(`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, `PlaceholderTypeMismatch`, JSON 및 SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/catalog_{arb,xliff*,po*,meta,types}.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **컴파일 타임 `i18n.gen` 코드 생성** | 순수 Blood(`caps: []`) 타입 안전 메시지 코드 생성기(`generate_from_catalog`, `generate_from_sources`)로 컴파일 타임에 키·인자 타입을 검증하는 무오류 `lexicon: true` 준수 함수를 생성하고 `blood lint --dead`로 미사용 키를 탐지합니다. | `gen/api.blood`, `gen/model.blood`, `gen/analyze.blood`, `gen/lower*.blood`, `gen/emit.blood`, `gen/naming.blood` |
+
+### 동반 패키지(`pkg/i18n_*`)
+
+| 패키지 | 경로 및 `caps` | 기능 |
+|---|---|---|
+| **`i18n.time`** | `pkg/i18n_time/` (`[.Fs]`) | `ZonedDateTime`(`from_timestamp`, `Disambiguation` 규칙 지원 `from_civil`), `load_zone` / `load_zone_from_dir` TZif 로딩, 현지화된 시간대 표시 이름(`ZoneNameStyle`), MF2 `:time:zoned`(`layer ZonedFunctions`). |
+| **`i18n.http`** | `pkg/i18n_http/` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`) | `NegotiateOptions`(`//` 오픈 리다이렉트 방지 URL 접두사, 쿠키, `Accept-Language`), `Content-Language` 및 `Vary` 병합, `HreflangLink` 태그, `with_request_translator` / `with_static_translator` / `handle_localized`(`RequestLocale` + `i18n.Translator` 전달) 및 `layer LocalizedHeadersApp`(라우트 핸들러 내 직접 `provide { i18n.Localizer.Catalog(...) }` 포함). |
+| **`i18n.ui`** | `pkg/i18n_ui/` (`[]`, C/FFI 없음) | `MessagePart` -> `ui.tokens.RichDoc` 변환(`RichStylePalette`), `ui.View` RTL 레이아웃 미러링(`mirror_insets`, `mirror_justify`, `apply_locale_a11y`), `safe_link_href`, `render_parts_interactive`. |
+| **`i18n.tui`** | `pkg/i18n_tui/` (`[.Env]`) | 강화된 ANSI SGR + OSC 8 렌더링(`parts_to_ansi`), `std.text.escape_term_hazards` 정화(`sanitize_terminal_text`), 엄격한 `sanitize_link_url`, `tui.View` RTL 도우미(`RichTheme`, `rtl_box`, `render_parts`). |
 
 ---
 
@@ -139,6 +158,10 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `Localizer.Catalog`, `Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)`, `Localizer.Keys`를 활용한 `service i18n.Localizer`. |
 | [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`, MF2 `:datetime` / `:unit` / `:list`, `FunctionRegistry` 기반 사용자 지정 `:acme:badge` 및 자동 `<bdi>` 격리. |
 | [`examples/08_units_collation_casing_segments.blood`](../../examples/08_units_collation_casing_segments.blood) | CLDR `MeasureUnit`(`Per` 및 복수형 너비), `DurationFormat`, 통화/날짜 범위, `DateSkeleton`, `Collator`(`sv`, 숫자 정렬, `contains`), `tr`/`el`/`nl`/`de` 대소문자 변환, `WordSegmenter` 및 `SentenceSegmenter`. |
+| [`examples/09_http_middleware.blood`](../../examples/09_http_middleware.blood) | `i18n.http` 요청 협상(URL 접두사 + 쿠키 + `Accept-Language`), `Content-Language` / `Vary`, `hreflang` HTML 태그 및 `http.Router` 내 요청별 `Localizer`. |
+| [`examples/10_zoned_datetime.blood`](../../examples/10_zoned_datetime.blood) | `i18n.time` `MemFs` 기반 `ZonedDateTime` TZif 로딩, DST 갭 현지 시각 해석, 현지화된 시간대 이름, 대표 도시 및 MF2 `:time:zoned`. |
+| [`examples/11_i18n_gen_tms.blood`](../../examples/11_i18n_gen_tms.blood) | `strict_audit_options`를 적용한 종단 간 `i18n.gen` 컴파일 타임 코드 생성 + ARB / XLIFF 2.0 / Gettext `.po` TMS 워크플로우. |
+| [`examples/12_ui_tui_rich_text.blood`](../../examples/12_ui_tui_rich_text.blood) | `i18n.ui`(`RichDoc` + `ui.View` RTL 미러링 + 대화형 링크) 및 `i18n.tui`(강화된 ANSI SGR/OSC 8 + `tui.TestApp` + 터미널 위험 시퀀스 제거). |
 
 ---
 
@@ -147,35 +170,38 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 Apple Silicon에서 측정됨 (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
-| 벤치마크 | 워크로드 | 중앙값 (ns/iter) | p95 (ns/iter) | 최대 RSS |
-|---|---|---:|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 6형태 아랍어 + 슬로베니아어 + 리투아니아어 복수형 (할당 0회) | `9.40` | `9.60` | `2.5 MiB` |
-| `i18n.bench_plural_cardinal` | 폴란드어 + 러시아어 + 프랑스어 기수 복수형 (할당 0회) | `10.32` | `11.89` | `2.5 MiB` |
-| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII 고속 경로 (할당 0회) | `11.95` | `12.79` | `2.5 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 복수형 + 범위 + 통화 + 월 | `24.70` | `25.84` | `2.6 MiB` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (할당 0회) | `25.67` | `27.57` | `2.4 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` 인도식 `3,2` 그룹화 (할당 0회) | `31.28` | `33.00` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE`에서 `"1.234.567,89"` 대상 `parse_decimal` (할당 0회) | `35.96` | `36.92` | `2.5 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (할당 0회) | `39.67` | `40.58` | `2.5 MiB` |
-| `i18n.bench_parse_decimal_arab` | 동아랍 숫자(`ar-SA`) 정규화 + `parse_decimal` | `41.25` | `42.58` | `2.5 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 사전 컴파일 ICU1 복수형 + XSS 안전 HTML `*_into` (할당 0회) | `70.26` | `78.36` | `2.7 MiB` |
-| `i18n.bench_locale_parse` | 3개 BCP 47 로캘 태그 정규화 (`Copy` 하위 태그) | `72.97` | `73.87` | `2.4 MiB` |
-| `i18n.bench_translator_from_compiled` | 제로-클론 `Translator.from_compiled` + `html_into` | `95.01` | `96.44` | `2.8 MiB` |
-| `i18n.bench_format_measure_into` | `format_measure_into` 단순 + 복합 `Per` 단위 (할당 0회) | `140.1` | `140.3` | `2.7 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 사전 컴파일 MF2 `:datetime` + 자동 `<bdi>` `html_into` | `142.7` | `145.8` | `2.8 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 사전 컴파일 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `144.4` | `145.7` | `2.8 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.2` | `164.3` | `2.8 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 폴백 (`es-MX` -> `es`) + `html_into` | `159.4` | `164.1` | `2.8 MiB` |
-| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `185.6` | `186.6` | `2.6 MiB` |
-| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` 스타일 (할당 0회) | `242.1` | `247.6` | `2.7 MiB` |
-| `i18n.bench_case_map_locale_into` | 로캘별 `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `268.8` | `274.6` | `2.5 MiB` |
-| `i18n.bench_negotiate_lookup` | 15개 로캘 대상 5개 항목 `Accept-Language` 협상 | `288.7` | `294.2` | `2.5 MiB` |
-| `i18n.bench_format_ranges_into` | 현지화 통화 + 날짜 + 단위 `*_range_into` (할당 0회) | `298.9` | `300.7` | `2.8 MiB` |
-| `i18n.bench_format_message_plural_html` | 인터프리트 ICU1 복수형 + XSS 안전 `html.Html` | `315.4` | `323.7` | `2.7 MiB` |
-| `i18n.bench_catalog_from_json` | 중첩 JSON 파싱 및 `SecureMap` 평탄화 | `464.8` | `531.5` | `2.6 MiB` |
-| `i18n.bench_mf2_match_markup` | 인터프리트 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,161.0` | `1,164.1` | `2.9 MiB` |
-| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + 테일러링, 할당 0회) | `1,374.2` | `1,904.3` | `2.6 MiB` |
-| `i18n.bench_segmenter_word_sentence` | 제로카피 UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,503.2` | `1,536.2` | `2.5 MiB` |
+| 벤치마크 | 워크로드 | 중앙값 (ns/iter) | p95 (ns/iter) |
+|---|---|---:|---:|
+| `i18n.bench_plural_arabic_slovenian` | 6형태 아랍어 + 슬로베니아어 + 리투아니아어 복수형 (할당 0회) | `10.56` | `11.02` |
+| `i18n.bench_plural_cardinal` | 폴란드어 + 러시아어 + 프랑스어 기수 복수형 (할당 0회) | `11.26` | `11.76` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII 고속 경로 (할당 0회) | `11.85` | `12.80` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (할당 0회) | `25.95` | `27.24` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 복수형 + 범위 + 통화 + 월 | `26.95` | `29.50` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` 인도식 `3,2` 그룹화 (할당 0회) | `36.65` | `37.13` |
+| `i18n.bench_parse_decimal_de` | `de-DE`에서 `"1.234.567,89"` 대상 `parse_decimal` (할당 0회) | `39.39` | `42.71` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (할당 0회) | `41.75` | `45.66` |
+| `i18n.bench_parse_decimal_arab` | 동아랍 숫자(`ar-SA`) 정규화 + `parse_decimal` | `44.62` | `45.74` |
+| `i18n.bench_compiled_message_plural_html` | 사전 컴파일 ICU1 복수형 + XSS 안전 HTML `*_into` (할당 0회) | `76.68` | `78.77` |
+| `i18n.bench_locale_parse` | 3개 BCP 47 로캘 태그 정규화 (`Copy` 하위 태그) | `83.24` | `88.84` |
+| `i18n.bench_translator_from_compiled` | 제로-클론 `Translator.from_compiled` + `html_into` | `99.10` | `102.6` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 사전 컴파일 MF2 `:datetime` + 자동 `<bdi>` `html_into` | `150.2` | `155.9` |
+| `i18n.bench_format_measure_into` | `format_measure_into` 단순 + 복합 `Per` 단위 (할당 0회) | `151.3` | `158.5` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` 폴백 (`es-MX` -> `es`) + `html_into` | `152.0` | `154.8` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.3` | `164.1` |
+| `i18n.bench_compiled_mf2_match_markup` | 사전 컴파일 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `177.2` | `182.4` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `193.2` | `197.3` |
+| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` 스타일 (할당 0회) | `254.9` | `270.9` |
+| `i18n.bench_case_map_locale_into` | 로캘별 `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `285.8` | `310.1` |
+| `i18n.bench_format_ranges_into` | 현지화 통화 + 날짜 + 단위 `*_range_into` (할당 0회) | `324.1` | `373.2` |
+| `i18n.bench_negotiate_lookup` | 15개 로캘 대상 5개 항목 `Accept-Language` 협상 | `335.4` | `366.2` |
+| `i18n.bench_format_message_plural_html` | 인터프리트 ICU1 복수형 + XSS 안전 `html.Html` | `355.6` | `386.3` |
+| `i18n.bench_catalog_from_json` | 중첩 JSON 파싱 및 `SecureMap` 평탄화 | `500.8` | `516.3` |
+| `i18n.bench_catalog_from_arb` | ARB 카탈로그 파싱 및 `@key` 메타데이터 추출 | `942.0` | `1,005.6` |
+| `i18n.bench_mf2_match_markup` | 인터프리트 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,290.1` | `1,332.1` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + 테일러링, 할당 0회) | `1,393.1` | `1,427.2` |
+| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po` 카탈로그 파싱 | `1,478.1` | `1,529.3` |
+| `i18n.bench_segmenter_word_sentence` | 제로카피 UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,523.2` | `1,762.0` |
+| `i18n.bench_i18n_gen_codegen` | 종단 간 `i18n.gen` ARB/XLIFF/PO 카탈로그 분석 및 코드 생성 | `13,459` | `16,235` |
 
 ---
 
@@ -189,14 +215,14 @@ Apple Silicon에서 측정됨 (`blood bench --samples 5`, Blood `0.0.26`, `-O3`)
 <a id="compatibility"></a>
 ## 호환성 및 검증
 
-- **툴체인 및 타겟:** Blood `0.0.26`용으로 빌드되었으며, 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계적으로 검증된 0-임포트 `wasm32-unknown-unknown`(`346,851` B / `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증되었습니다.
+- **툴체인 및 타겟:** Blood `0.0.26`용으로 빌드되었으며, 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계적으로 검증된 0-임포트 `wasm32-unknown-unknown`(`346,887` B / `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증되었습니다.
 - **표준 준수:** 공식 Unicode MF2 WG 스위트(`LDML48.2`, 비-NFC **450/450** 통과; NFC 11건 명시), Unicode CLDR v48(`48.2.3` / `release-48-2`: 기수 **6,153/6,153**, 서수 **1,174/1,174**, 범위 **441/441**, ISO 4217 **166/166**, 코어 숫자 기호 **37/37**, 코어 `likelySubtags` **452/452**), Unicode 18.0.0(`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), 및 CLDR 48.2 / UCA 17.0.0 `CollationTest`(`blood test` 계층 표본 `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, 업스트림 전체 `434,107/434,107`)에 대해 오프라인 기계 검증을 통과했습니다. [docs/CONFORMANCE.md](../CONFORMANCE.md)를 참고하세요.
-- **보안 및 DoS 경계:** 오버플로 안전 연산(`a > limit || b > limit - a`)으로 입력 바이트, 중첩 깊이, 분기, 선언, 카탈로그 키, `MAX_DATA_BLOB_BYTES`, 및 `std.SecureMap` `capacity_bytes`에 엄격한 상한을 적용합니다. 자세한 내용은 [SECURITY.md](../../SECURITY.md)를 참고하세요.
+- **보안 및 DoS 경계:** 오버플로 안전 연산(`a > limit || b > limit - a`)으로 입력 바이트, 중첩 깊이, 분기, 선언, 카탈로그 키, TMS/코드 생성 한도, `MAX_DATA_BLOB_BYTES`, 및 `std.SecureMap` `capacity_bytes`에 엄격한 상한을 적용하며, XXE 면역 XLIFF 2.0 파서와 동반 패키지 보안 제어로 보호됩니다. 자세한 내용은 [SECURITY.md](../../SECURITY.md)를 참고하세요.
 - **검증 스위트:**
 
 ```sh
-./scripts/gate.sh                      # 하네스, 아키텍처, 센서, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 8개 예제, 0-임포트 wasm32
-blood test --fuzz 10s --tag fuzz       # 22개 퍼징 대상에 대한 커버리지 기반 VM 퍼징
+./scripts/gate.sh                      # 하네스, 아키텍처, 센서, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 12개 예제, codegen, 0-임포트 wasm32
+blood test --fuzz 10s --tag fuzz       # 26개 퍼징 대상에 대한 커버리지 기반 VM 퍼징
 blood test --asan --skip-tag fuzz      # 네이티브 AddressSanitizer 스위트
 blood bench --samples 5                # 통계적 마이크로벤치마크 (-O3)
 ```
@@ -206,7 +232,7 @@ blood bench --samples 5                # 통계적 마이크로벤치마크 (-O3
 <a id="roadmap"></a>
 ## 로드맵 및 1.0 이전 상태
 
-`blood-i18n`은 **Blood 공식 일급 표준 패키지 `pkg/i18n` 수준**(`v1.0.0`)을 목표로 활발히 개발되고 있습니다: `v0.5.0`의 오프라인 CLDR v48 파이프라인, 플러그형 `service i18n.DataProvider`, 범용 `MeasureUnit`/범위/`DateSkeleton`, 순수 Blood UCA/CLDR `Collator`, 로캘별 대소문자 변환, UAX #29 세그멘테이션 및 완전한 Unicode MF2 규격 준수를 바탕으로, 이후 릴리스에서는 컴파일 타임 타입 안전 코드 생성(`i18n.gen`), TMS 형식(ARB, XLIFF 2.0, Gettext `.po`) 및 생태계 브리지(`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`)가 추가될 예정입니다.
+`blood-i18n`은 **Blood 공식 일급 표준 패키지 `pkg/i18n` 수준**(`v1.0.0`)을 목표로 활발히 개발되고 있습니다: `v0.6.0`의 `i18n.gen` 컴파일 타임 타입 안전 코드 생성, ARB/XLIFF 2.0/PO TMS 상호 운용, 워크스페이스 구성 및 4개 동반 패키지(`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`)를 기반으로, 다음 마일스톤은 SemVer `v1.0.0` API 동결, 확장 검증 및 Blood 공식 저장소 편입 준비에 집중합니다.
 
 > [!NOTE]
 > Blood(`0.0.x`)와 `blood-i18n`(`0.x`) 모두 1.0 이전 단계이며 빠르게 발전하고 있습니다. `v1.0.0`으로 가는 과정의 마이너 릴리스에는 의도적인 API 호환성 변경이 포함될 수 있습니다. 전체 마일스톤과 설계 목표는 [docs/ROADMAP.md](../ROADMAP.md)에서 확인하세요.

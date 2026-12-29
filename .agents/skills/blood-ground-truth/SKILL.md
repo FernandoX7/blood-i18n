@@ -37,7 +37,7 @@ When upgrading Blood to a newer `X.Y.Z` release: read `UPGRADE.md`, `api-diff.tx
 ## 2. Blood `0.0.26` Idioms, Breaking-Change Guards & `lexicon: true`
 
 - **Official Lexicon (`blood-lint.json` `{"lexicon": true}`):** Keep zero warnings and zero advice findings under `blood lint --json` (no stutter, spell out `options`/`config`/`context`, `as_*` borrows / `to_*` copies / `into_*` consumes / `*_into` writes to destination).
-- **Blood `pkg/` Subfolder Layout:** Group 3+ related modules into internal subfolders (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`) under flat `namespace i18n` with zero child `package.blood` manifests.
+- **Blood `pkg/` Subfolder Layout:** Group 3+ related modules into internal subfolders (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`) under flat `namespace i18n` (and `namespace i18n.gen` in `gen/`) with zero child `package.blood` manifests.
 - **High-Value `0.0.26` Stdlib Primitives:**
   - `std.Option.cloned(Option<view T>) -> Option<T>` for borrowed optional fields.
   - `std.NonEmptyVec<T>` for guaranteed non-empty sequences (e.g. fallback chains, MF2 variants).
@@ -51,7 +51,7 @@ When upgrading Blood to a newer `X.Y.Z` release: read `UPGRADE.md`, `api-diff.tx
 
 ## 3. `caps: []` Zero-FFI, Layering & Verified Safety Idioms
 
-- Root `package.blood` declares `caps: []` with pure-Blood dependencies `decimal`, `html`, and test dependency `verify`.
+- Core `pkg/i18n/package.blood` declares `caps: []` (under root `workspace.blood`) with pure-Blood dependencies `decimal`, `html`, and test dependency `verify`.
 - Never add `ffi:`, `allow_ffi`, `allow_callbacks`, `grants:`, `extern service`, `@export`, `@c_fn`, `c"..."`, `std.Unsafe`, `std.os.*`, `std.ffi.*`, `std.perf.Bencher`, or host services (`std.sys.*` other than pure data `std.sys.EnvMap`) to library modules.
 - Preserve strict downward layering: core modules (`i18n.blood`, `locale/`, `plural*.blood`, `number/`, `units.blood`, `datetime/`, `display_names*.blood`, `list.blood`) must never reference `message*`, `mf2/`, `catalog/`, `html`, or `std.json`.
 - **Overflow-Safe Bounds:** Default `@overflow(trap)` traps with exit `101` even in `--release`. Check `a > limit || b > limit - a` instead of `a + b > limit`.

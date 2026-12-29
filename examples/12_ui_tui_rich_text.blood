@@ -1,0 +1,80 @@
+/// Full-stack `i18n.ui` & `i18n.tui` demo: `RichDoc`, RTL layout mirroring,
+/// XSS-safe link validation, hardened ANSI SGR/OSC 8 rendering, and `tui.TestApp`.
+namespace i18n_examples.ui_tui_rich_text
+
+@derive(Eq, Show)
+priv enum DemoUiMsg {
+    OpenUrl { href: str }
+}
+
+priv struct DemoUiState {
+    locale: i18n.Locale
+    parts: Vec<i18n.MessagePart>
+}
+
+priv fn draw_demo_ui(app: DemoUiState, mut v: ui.View<DemoUiMsg>) {
+    i18n.ui.render_parts_interactive(
+        mut v,
+        "banner",
+        app.locale,
+        app.parts.view_of(),
+        |href| DemoUiMsg.OpenUrl { href: href.clone() },
+    )
+}
+
+pub fn main() fails { i18n.Error, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+
+    let tpl = r#"Saved {#bold}{$count} files{/bold} ({#link href=$docs}Docs{/link}) {#link href=$bad}Blocked{/link}"#
+    let parts = i18n.format_mf2_parts(
+        en,
+        tpl,
+        [
+            i18n.arg_i64("count", 3i64),
+            i18n.arg_str("docs", "https://blood-lang.org/docs"),
+            i18n.arg_str("bad", "javascript:alert(1)"),
+        ],
+    )?
+
+    // 1. i18n.ui: RichDoc conversion + RTL mirroring + ui.Scene rendering
+    let .Ok(rich) = i18n.ui.parts_to_rich_doc(ar, parts.view_of()) else {
+        provide { std.sys.SystemStdio } {
+            std.sys.Stdio.write_out("rich_doc_err\n")?
+        }
+        return ()
+    }
+    let rtl_insets = i18n.ui.mirror_insets(ar, 8.0, 4.0, 24.0, 4.0)
+    let rtl_just = i18n.ui.mirror_justify(ar, .Start)
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<DemoUiMsg>(32, 320.0, 120.0)
+    let _ = scene.step_with(
+        DemoUiState { locale: ar.clone(), parts: parts.clone() },
+        mut shell,
+        ui.OutlineText {},
+        draw_demo_ui,
+    )
+    let ui_dir = scene.slab.shown.style[0].direction
+
+    // 2. i18n.tui: Terminal hazard scrubbing + ANSI SGR/OSC 8 + tui.TestApp
+    let hazard = i18n.tui.sanitize_terminal_text("ok\u{001B}[31mALERT\u{202E}")
+    let ansi = i18n.tui.parts_to_ansi(parts.view_of(), i18n.tui.AnsiRenderOptions.default())
+    let has_osc8 = std.text.contains(ansi, "\u{001B}]8;;https://blood-lang.org/docs\u{001B}\\")
+    let has_js = std.text.contains(ansi, "javascript:")
+
+    let app = tui.TestApp.new<i32>(48u16, 3u16)
+    let _ = app.draw(|mut v| {
+        i18n.tui.render_parts(mut v, en, parts.view_of(), tui.TextOptions { width: .fixed(48u16) })
+    })
+    let row0 = app.row(0u64)
+
+    provide { std.sys.SystemStdio } {
+        let link_cnt = rich.links.len()
+        let dir_label = if ui_dir == .RightToLeft { "rtl" } else { "ltr" }
+        let just_label = if rtl_just == .End { "end" } else { "other" }
+        std.sys.Stdio.write_out("rich_links: $link_cnt | dir=$dir_label | insets_left=${rtl_insets.left} | justify=$just_label\n")?
+        std.sys.Stdio.write_out("tui_hazard: $hazard\n")?
+        std.sys.Stdio.write_out("tui_ansi: osc8=$has_osc8 js=$has_js\n")?
+        std.sys.Stdio.write_out("tui_row0: $row0\n")?
+    }
+}

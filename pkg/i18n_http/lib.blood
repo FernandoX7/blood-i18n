@@ -1,0 +1,11 @@
+/// HTTP locale negotiation, response headers, hreflang tags, and Localizer middleware (`i18n.http`).
+namespace i18n.http
+
+/// Semantic version string of the `i18n.http` companion package.
+pub const VERSION: str = "0.6.0"
+
+/// Maximum accepted byte length of an HTTP request path inspected for URL locale prefixes.
+pub const MAX_URL_PATH_LEN: u64 = 4096u64
+
+/// Maximum accepted byte length of a generated or rendered `hreflang` URL.
+pub const MAX_HREFLANG_URL_LEN: u64 = 2048u64

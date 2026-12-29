@@ -1,0 +1,359 @@
+namespace i18n.ui.tests
+
+test "i18n.ui palettes expose expected semantic styles and version" {
+    assert i18n.ui.VERSION == "0.6.0"
+
+    let light = i18n.ui.RichStylePalette.default()
+    let dark = i18n.ui.RichStylePalette.dark()
+    assert light == i18n.ui.RichStylePalette.default()
+    assert light != dark
+    assert light.bold.weight == 700u16
+    assert light.italic.is_italic()
+    assert light.underline.is_underline()
+    assert light.strike.is_strikethrough()
+    assert light.code.font == .Mono
+    assert light.link.color == ui.tokens.TOK_INK_LINK
+    assert light.link.is_underline()
+    assert dark.code.font == .Mono
+
+    let ui_pal = i18n.ui.StylePalette.default()
+    let ui_pal2 = i18n.ui.StylePalette.default()
+    assert ui_pal == ui_pal2
+    assert ui_pal.bold.font.face == ui.FACE_BOLD
+    assert ui_pal.code.font.face == ui.FACE_MONO
+    assert ui_pal.link.color == .Some(ui.Theme.light().accent)
+}
+
+test "i18n.ui RTL direction, alignment, insets, justify, and style mirroring" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let he = i18n.Locale.parse("he")?
+
+    assert i18n.ui.ui_direction(en) == .LeftToRight
+    assert i18n.ui.ui_direction(ar) == .RightToLeft
+    assert i18n.ui.ui_direction(he) == .RightToLeft
+
+    assert i18n.ui.tokens_direction(en) == .Ltr
+    assert i18n.ui.tokens_direction(ar) == .Rtl
+    assert i18n.ui.tokens_direction(he) == .Rtl
+
+    assert i18n.ui.detect_ui_direction("Hello Blood") == .LeftToRight
+    assert i18n.ui.detect_ui_direction("مرحبا بكم") == .RightToLeft
+    assert i18n.ui.detect_ui_direction("שלום עולם") == .RightToLeft
+    assert i18n.ui.detect_ui_direction("12345 !?") == .Inherit
+    assert i18n.ui.detect_ui_direction("") == .Inherit
+
+    assert i18n.ui.ui_text_align(en) == .Left
+    assert i18n.ui.ui_text_align(en, true) == .Right
+    assert i18n.ui.ui_text_align(ar) == .Right
+    assert i18n.ui.ui_text_align(ar, true) == .Left
+    assert i18n.ui.ui_text_align(he) == .Right
+    assert i18n.ui.ui_text_align(he, true) == .Left
+
+    let en_insets = i18n.ui.mirror_insets(en, 8.0, 4.0, 20.0, 12.0)
+    assert en_insets == ui.Insets { left: 8.0, top: 4.0, right: 20.0, bottom: 12.0, specified: true }
+    let ar_insets = i18n.ui.mirror_insets(ar, 8.0, 4.0, 20.0, 12.0)
+    assert ar_insets == ui.Insets { left: 20.0, top: 4.0, right: 8.0, bottom: 12.0, specified: true }
+    let he_insets = i18n.ui.mirror_insets(he, 6.0, 2.0, 14.0, 2.0)
+    assert he_insets.left == 14.0 && he_insets.right == 6.0
+
+    assert i18n.ui.mirror_justify(en, .Start) == .Start
+    assert i18n.ui.mirror_justify(en, .End) == .End
+    assert i18n.ui.mirror_justify(ar, .Start) == .End
+    assert i18n.ui.mirror_justify(ar, .End) == .Start
+    assert i18n.ui.mirror_justify(he, .Start) == .End
+    assert i18n.ui.mirror_justify(ar, .Center) == .Center
+    assert i18n.ui.mirror_justify(ar, .SpaceBetween) == .SpaceBetween
+    assert i18n.ui.mirror_justify(ar, .SpaceAround) == .SpaceAround
+    assert i18n.ui.mirror_justify(ar, .SpaceEvenly) == .SpaceEvenly
+
+    let base = ui.Style.plain().with_radius(6.0)
+    let en_style = i18n.ui.locale_style(en, base)
+    assert en_style.direction == .LeftToRight
+    assert en_style.text_align == .Some(.Left)
+    assert en_style.radius == 6.0
+
+    let ar_style = i18n.ui.locale_style(ar, base)
+    assert ar_style.direction == .RightToLeft
+    assert ar_style.text_align == .Some(.Right)
+    assert ar_style.radius == 6.0
+}
+
+test "i18n.ui safe_link_href validates schemes and blocks XSS and control bytes" {
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "https://blood-lang.org/docs" }])
+        == .Some("https://blood-lang.org/docs")
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "HREF", value: "http://example.com" }])
+        == .Some("http://example.com")
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "mailto:hello@example.com" }])
+        == .Some("mailto:hello@example.com")
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "tel:+15550100" }])
+        == .Some("tel:+15550100")
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "/guides/i18n" }])
+        == .Some("/guides/i18n")
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "  https://example.com/a  " }])
+        == .Some("https://example.com/a")
+
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "javascript:alert(1)" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "JAVASCRIPT:alert(1)" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "java\tscript:alert(1)" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "data:text/html,<script>alert(1)</script>" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "vbscript:msgbox(1)" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "\x00https://example.com" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "https://example.com/\x1b[31m" }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "   " }]).is_none()
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "title", value: "https://example.com" }]).is_none()
+}
+
+test "i18n.ui parts_to_rich_doc builds style slots, 1-based links, RTL direction, and layout" {
+    let ar = i18n.Locale.parse("ar-SA")?
+    let parts = [
+        i18n.MessagePart.Text("مرحبا "),
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.Text("بالعالم"),
+        i18n.MessagePart.CloseTag { name: "bold" },
+        i18n.MessagePart.Text(" "),
+        i18n.MessagePart.OpenTag { name: "link", attrs: [i18n.TagAttr { name: "href", value: "https://blood-lang.org" }] },
+        i18n.MessagePart.Text("الوثائق"),
+        i18n.MessagePart.CloseTag { name: "link" },
+        i18n.MessagePart.StandaloneTag { name: "br", attrs: [] },
+        i18n.MessagePart.OpenTag { name: "code", attrs: [] },
+        i18n.MessagePart.Text("i18n"),
+        i18n.MessagePart.CloseTag { name: "code" },
+        i18n.MessagePart.StandaloneTag { name: "wbr", attrs: [] },
+        i18n.MessagePart.OpenTag { name: "mark", attrs: [] },
+        i18n.MessagePart.Text("!"),
+        i18n.MessagePart.CloseTag { name: "mark" },
+    ]
+    let .Ok(out) = i18n.ui.parts_to_rich_doc(ar, parts) else { assert false; return }
+    assert out.doc.styles.len() == 8u64
+    assert out.doc.styles[0].direction == .Rtl
+    assert out.links == ["https://blood-lang.org"]
+    assert out.doc.text == "مرحبا بالعالم الوثائق\ni18n!"
+    assert out.doc.items.len() == 7u64
+
+    match out.doc.items[1] {
+        .Text { span } => {
+            assert span.style_ix == 1u16
+            assert span.tag == 0u32
+        }
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[3] {
+        .Text { span } => {
+            assert span.style_ix == 6u16
+            assert span.tag == 1u32
+        }
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[5] {
+        .Text { span } => {
+            assert span.style_ix == 5u16
+            assert span.tag == 0u32
+        }
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[6] {
+        .Text { span } => {
+            assert span.style_ix == 7u16
+            assert span.tag == 0u32
+        }
+        .Atom { .. } => assert false
+    }
+
+    let layout = ui.tokens.RichLayout.new()
+    let measurer = ui.tokens.FixedMeasurer.new(
+        512i64,
+        ui.tokens.RichFontMetrics { ascent: 768i64, descent: 256i64, leading: 128i64 },
+    )
+    let laid = ui.tokens.layout_rich(out.doc, 64000i64, measurer, mut layout)
+    assert laid is .Ok(_)
+    assert layout.lines.len() == 2u64
+    assert layout.lines[0].rtl
+
+    let .Ok(out2) = i18n.ui.parts_to_rich_doc(ar, parts) else { assert false; return }
+    assert out == out2
+    let shown = ""
+    std.Show.show(out, mut shown)
+    assert !shown.is_empty()
+}
+
+test "i18n.ui parts_to_rich_doc blocks javascript links and bounds deep tag stacks" {
+    let en = i18n.Locale.parse("en-US")?
+    let parts: Vec<i18n.MessagePart> = []
+    parts.push(i18n.MessagePart.OpenTag {
+        name: "link",
+        attrs: [i18n.TagAttr { name: "href", value: "javascript:alert(1)" }],
+    })
+    parts.push(i18n.MessagePart.Text("blocked"))
+    parts.push(i18n.MessagePart.CloseTag { name: "link" })
+
+    let depth = i18n.MAX_TEMPLATE_DEPTH + 8u64
+    let d = 0u64
+    while d < depth {
+        let tag_name = if d == 0u64 { "bold" } else { "italic" }
+        parts.push(i18n.MessagePart.OpenTag { name: tag_name, attrs: [] })
+        d = d + 1u64
+    }
+    parts.push(i18n.MessagePart.Text("deep"))
+    while d > 0u64 {
+        d = d - 1u64
+        let tag_name = if d == 0u64 { "bold" } else { "italic" }
+        parts.push(i18n.MessagePart.CloseTag { name: tag_name })
+    }
+    parts.push(i18n.MessagePart.Text("after"))
+
+    let .Ok(out) = i18n.ui.parts_to_rich_doc(en, parts.view_of()) else { assert false; return }
+    assert out.doc.styles[0].direction == .Ltr
+    assert out.links.is_empty()
+    assert out.doc.text == "blockeddeepafter"
+    assert out.doc.items.len() == 3u64
+    match out.doc.items[0] {
+        .Text { span } => {
+            assert span.style_ix == 0u16
+            assert span.tag == 0u32
+        }
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[1] {
+        .Text { span } => assert span.style_ix == 2u16
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[2] {
+        .Text { span } => assert span.style_ix == 0u16
+        .Atom { .. } => assert false
+    }
+}
+
+@derive(Eq, Show)
+priv enum UiTestMsg {
+    OpenLink { href: str }
+}
+
+priv struct UiRenderApp {
+    locale: i18n.Locale
+    parts: Vec<i18n.MessagePart>
+    clicked: Vec<str> = []
+}
+
+priv fn draw_non_interactive(app: UiRenderApp, mut v: ui.View<UiTestMsg>) {
+    i18n.ui.render_parts(mut v, "msg", app.locale, app.parts.view_of())
+}
+
+priv fn draw_interactive(app: UiRenderApp, mut v: ui.View<UiTestMsg>) {
+    i18n.ui.render_parts_interactive(
+        mut v,
+        "msg",
+        app.locale,
+        app.parts.view_of(),
+        |href| UiTestMsg.OpenLink { href: href.clone() },
+    )
+}
+
+priv fn on_test_msg(mut app: UiRenderApp, move msg: UiTestMsg, move cmds: ui.Cmds<UiTestMsg>) -> ui.Cmds<UiTestMsg> {
+    match msg {
+        .OpenLink { href } => app.clicked.push(move href)
+    }
+    cmds
+}
+
+test "i18n.ui render_parts mirrors LTR vs RTL layout and attaches a11y locale" {
+    let parts: Vec<i18n.MessagePart> = [
+        i18n.MessagePart.Text("First "),
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.Text("Second"),
+        i18n.MessagePart.CloseTag { name: "bold" },
+    ]
+
+    let shell_ltr = ui.FakeShell {}
+    let scene_ltr = ui.Scene.open<UiTestMsg>(32, 320.0, 120.0)
+    let app_ltr = UiRenderApp { locale: i18n.Locale.parse("en-US")?, parts: parts.clone() }
+    let _ = scene_ltr.step_with(app_ltr, mut shell_ltr, ui.OutlineText {}, draw_non_interactive)
+    assert scene_ltr.slab.shown.style[0].direction == .LeftToRight
+    assert scene_ltr.slab.shown.presented[1].x < scene_ltr.slab.shown.presented[2].x
+    assert scene_ltr.slab.v.decl.marks.len() == 1u64
+    assert scene_ltr.slab.v.decl.marks[0].extra == ui.engine.MARK_LOCALE
+
+    let shell_rtl = ui.FakeShell {}
+    let scene_rtl = ui.Scene.open<UiTestMsg>(32, 320.0, 120.0)
+    let app_rtl = UiRenderApp { locale: i18n.Locale.parse("ar-SA")?, parts }
+    let _ = scene_rtl.step_with(app_rtl, mut shell_rtl, ui.OutlineText {}, draw_non_interactive)
+    assert scene_rtl.slab.shown.style[0].direction == .RightToLeft
+    assert scene_rtl.slab.shown.presented[1].x > scene_rtl.slab.shown.presented[2].x
+    assert scene_rtl.slab.v.decl.marks.len() == 1u64
+    assert scene_rtl.slab.v.decl.marks[0].extra == ui.engine.MARK_LOCALE
+}
+
+test "i18n.ui render_parts_interactive dispatches safe links and keeps unsafe links inert" {
+    let parts: Vec<i18n.MessagePart> = [
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "https://blood-lang.org/guide" }],
+        },
+        i18n.MessagePart.Text("Guide"),
+        i18n.MessagePart.CloseTag { name: "link" },
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "javascript:alert(1)" }],
+        },
+        i18n.MessagePart.Text("Unsafe"),
+        i18n.MessagePart.CloseTag { name: "link" },
+    ]
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<UiTestMsg>(32, 320.0, 120.0)
+    let app = UiRenderApp { locale: i18n.Locale.parse("en-US")?, parts }
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw_interactive)
+
+    assert scene.slab.shown.kind[1] is .Button
+    assert scene.slab.shown.kind[2] is .Text
+
+    let btn_rect = scene.slab.shown.presented[1]
+    let cx = btn_rect.x + btn_rect.w * 0.5
+    let cy = btn_rect.y + btn_rect.h * 0.5
+    scene.input_with(mut app, ui.Input.Down { x: cx, y: cy }, draw_interactive, on_test_msg)
+    scene.input_with(mut app, ui.Input.Up { x: cx, y: cy }, draw_interactive, on_test_msg)
+    assert app.clicked == ["https://blood-lang.org/guide"]
+
+    let txt_rect = scene.slab.shown.presented[2]
+    let tx = txt_rect.x + txt_rect.w * 0.5
+    let ty = txt_rect.y + txt_rect.h * 0.5
+    scene.input_with(mut app, ui.Input.Down { x: tx, y: ty }, draw_interactive, on_test_msg)
+    scene.input_with(mut app, ui.Input.Up { x: tx, y: ty }, draw_interactive, on_test_msg)
+    assert app.clicked.len() == 1u64
+}
+
+priv struct LocalizerUiApp {
+    msg_key: str
+}
+
+priv fn draw_from_localizer(app: LocalizerUiApp, mut v: ui.View<UiTestMsg>) needs { i18n.Localizer } {
+    i18n.ui.render_message(mut v, "greeting", app.msg_key, [])
+}
+
+test "i18n.ui render_message formats catalog parts and falls back on missing keys" {
+    let en = i18n.Locale.parse("en-US")?
+    let catalog = i18n.Catalog.new(en)
+    catalog.insert(en, "welcome", "Welcome {#bold}friend{/bold}!")
+    let .Ok(compiled) = (try catalog.compile()) else { assert false; return }
+
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<UiTestMsg>(32, 320.0, 120.0)
+    provide { i18n.Localizer.Catalog(en, compiled) } {
+        let _ = scene.step_with(
+            LocalizerUiApp { msg_key: "welcome" },
+            mut shell,
+            ui.OutlineText {},
+            draw_from_localizer,
+        )
+        assert scene.slab.shown.kind.len() == 4u64
+        assert scene.slab.v.decl.marks.len() == 1u64
+
+        let scene_missing = ui.Scene.open<UiTestMsg>(32, 320.0, 120.0)
+        let _ = scene_missing.step_with(
+            LocalizerUiApp { msg_key: "missing.key" },
+            mut shell,
+            ui.OutlineText {},
+            draw_from_localizer,
+        )
+        assert scene_missing.slab.shown.kind.len() == 2u64
+    }
+}
