@@ -277,8 +277,11 @@ test "scoped Translator handle formats messages, parts, HTML, numbers, currency,
     assert tr_ar.date(std.time.date(2026i32, 12u8, 26u8)?, .Full) == "السبت، 26 ديسمبر 2026"
     assert tr_ar.list(["أ", "ب", "ج"], .Conjunction) == "أ وب وج"
     assert tr_ar.relative(-1i64, .Day, .Auto) == "أمس"
-    assert tr_ar.relative(-11i64, .Day, .Always) == "قبل 11 يومًا"
-    assert tr_ar.relative(-100i64, .Day, .Always) == "قبل 100 يوم"
+    assert tr_ar.relative(-11i64, .Day, .Always) == "قبل ١١ يومًا"
+    assert tr_ar.relative(-100i64, .Day, .Always) == "قبل ١٠٠ يوم"
+    let tr_ar_latn = Translator.for_locale(Locale.parse("ar-SA-u-nu-latn")?)
+    assert tr_ar_latn.relative(-11i64, .Day, .Always) == "قبل 11 يومًا"
+    assert tr_ar_latn.relative(-100i64, .Day, .Always) == "قبل 100 يوم"
     assert tr_ar.language_name(Locale.parse("en")?) == "الإنجليزية"
     assert tr_ar.currency_name(.USD) == "دولار أمريكي"
 
@@ -449,11 +452,8 @@ test "MF2 & ICU1 edge cases: missing args, fraction-aware plurals, .local chains
 
 test "MF2 strict lowercase plural keys, compact and percent ratio operands, and numeric audit parity" {
     let en = Locale.parse("en-US")?
-    let fr = Locale.parse("fr-FR")?
-    let es = Locale.parse("es-ES")?
-    let it = Locale.parse("it-IT")?
-    let pt_br = Locale.parse("pt-BR")?
-    let pl = Locale.parse("pl")?
+    let fr = Locale.parse("fr-FR")?; let es = Locale.parse("es-ES")?
+    let it = Locale.parse("it-IT")?; let pt_br = Locale.parse("pt-BR")?; let pl = Locale.parse("pl")?
 
     // LDML Part 9: plural category keys are strictly lowercase; uppercase ONE/Few never match.
     assert format_mf2(en, r#".input {$n :number} .match $n ONE {{upper}} * {{fallback}}"#, [arg_i64("n", 1i64)])? == "fallback"

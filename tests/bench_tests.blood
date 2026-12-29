@@ -282,3 +282,35 @@ one {{Guardado {#bold}{$count} archivo{/bold}}}
     }
     acc
 }
+
+/// Benchmark localized Eastern Arabic (`ar-SA`) digit normalization + decimal parsing.
+pub fn bench_parse_decimal_arab(mut b: std.perf.Bencher) -> u64 {
+    let ar_sa = bench_loc("ar-SA")
+    let acc = 0u64
+    while b.step() {
+        if (try parse_decimal(ar_sa, "١٬٢٣٤٬٥٦٧٫٨٩")).ok() is .Some(d) {
+            acc = acc.wrapping_add(d.mantissa_lo())
+        }
+    }
+    acc
+}
+
+/// Benchmark pure `provide { DataProvider.Baked }` CLDR v48 plural, range, currency, and date queries.
+pub fn bench_data_provider_baked(mut b: std.perf.Bencher) -> u64 {
+    let ar = bench_loc("ar")
+    let pl = bench_loc("pl-PL")
+    let acc = 0u64
+    let n = 0i64
+    provide { DataProvider.Baked } {
+        while b.step() {
+            let c = DataProvider.plural_cardinal(ar, PluralOperands.from_i64(n))
+            let r = DataProvider.plural_range(ar, c, .Other)
+            let m = DataProvider.currency_meta(.KWD)
+            let mon = DataProvider.month_name(pl, 1u8, false, .Format)
+            acc = acc.wrapping_add(if r == .Other { 1u64 } else { 2u64 })
+            acc = acc.wrapping_add(m.minor_units.to_u64() + mon.len())
+            n = (n + 1i64) % 1000i64
+        }
+    }
+    acc
+}
