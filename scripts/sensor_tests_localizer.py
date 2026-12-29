@@ -207,7 +207,7 @@ class PureServicesSensorTests(unittest.TestCase):
             mw_p.write_text("namespace i18n.http\npub layer LocalizedHeadersApp(): http.App needs { http.App, std.sys.Net } {}\n", encoding="utf-8")
             errs = []
             check_pure_services(errs, root)
-            self.assertTrue(any("std.sys.Net" in e for e in errs), errs)
+            self.assertTrue(any("forbidden service `std.sys.Net`" in e for e in errs), errs)
             mw_p.write_text("namespace i18n.http\npub layer OtherApp(): http.App needs { http.App } {}\n", encoding="utf-8")
             errs = []
             check_pure_services(errs, root)
