@@ -182,7 +182,7 @@ pub fn format_currency_minor_with_provider(
     format_currency_with_provider(locale, d, currency, options)
 }
 
-priv fn format_currency_range_with_provider_into(
+priv fn format_currency_dp_range_with_provider_into(
     locale: Locale,
     amount: decimal.Decimal,
     currency: CurrencyCode,

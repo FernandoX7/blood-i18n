@@ -136,7 +136,7 @@ priv fn eval_compiled_extended_into(
             let unit_opt: Option<str> = if str_opt.is_empty() { .None } else { .Some(str_opt) }
             let eff_min: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.min_dp != 255u8 { .Some(spec.min_dp) } else { .None }
             let eff_max: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.max_dp != 255u8 { .Some(spec.max_dp) } else { .None }
-            if format_mf2_unit_into(locale, raw_arg, unit_opt, eff_min, eff_max, spec.use_grouping, mut out).is_err() {
+            if format_mf2_unit_into(locale, raw_arg, unit_opt, .None, eff_min, eff_max, spec.use_grouping, mut out).is_err() {
                 emit_text(fb, escape_html, mut out)
             } else if escape_html && locale_has_apos_group(locale) {
                 escape_apos_in_place_into(mut out, start)
@@ -191,7 +191,7 @@ priv fn format_compiled_numeric_into(
         }
         .Currency => {
             let (cur_code, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
-            format_currency_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
+            format_currency_dp_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
                 style: spec.currency_style, display: spec.currency_display, rounding: .HalfEven, fraction_digits: .None,
             }, min_dp, max_dp, mut out)
         }

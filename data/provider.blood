@@ -47,6 +47,18 @@ pub service DataProvider {
     fn region_name(display_locale: Locale, region_code: str) -> Option<str>;
     /// Returns the localized display name of ISO 4217 currency `code` in `display_locale`.
     fn currency_name(display_locale: Locale, code: CurrencyCode) -> str;
+    /// Returns the localized CLDR unit pattern (`"{0} km"`, `"{0} kilometrów"`) for `unit`, `width`, and `category`.
+    fn unit_pattern(locale: Locale, unit: SimpleUnit, width: UnitWidth, category: PluralCategory) -> str;
+    /// Returns the localized CLDR compound `per` unit pattern (`"{0}/{1}"`, `"{0} per {1}"`, `"每{1}{0}"`).
+    fn unit_per_pattern(locale: Locale, width: UnitWidth) -> str;
+    /// Returns the localized CLDR numeric range pattern (`"{0}–{1}"`, `"{0}～{1}"`).
+    fn range_pattern(locale: Locale) -> str;
+    /// Returns the localized CLDR clock time separator (`":"`, `"."` in `fi`).
+    fn time_separator(locale: Locale) -> str;
+    /// Returns the localized CLDR LDML date/time pattern for `skeleton` (honoring `-u-hc-*`).
+    fn date_skeleton_pattern(locale: Locale, skeleton: DateSkeleton) -> str;
+    /// Returns the localized CLDR LDML interval pattern for `(skeleton, diff)` (honoring `-u-hc-*`).
+    fn date_interval_pattern(locale: Locale, skeleton: DateRangeSkeleton, diff: DateDiffField) -> str;
 }
 
 /// Zero-state baked CLDR v48 `--profile core` data provider handle (`Copy`, zero heap allocs).
@@ -123,6 +135,25 @@ pub layer DataProvider.Baked: DataProvider {
     }
     fn currency_name(display_locale: Locale, code: CurrencyCode) -> str {
         currency_name(display_locale, code)
+    }
+    fn unit_pattern(locale: Locale, unit: SimpleUnit, width: UnitWidth, category: PluralCategory) -> str {
+        cldr_baked_unit_pattern_str(locale, unit, width, category)
+    }
+    fn unit_per_pattern(locale: Locale, width: UnitWidth) -> str {
+        cldr_unit_per_str(locale, unit_width_id(width))
+    }
+    fn range_pattern(locale: Locale) -> str {
+        cldr_range_pattern(locale)
+    }
+    fn time_separator(locale: Locale) -> str {
+        cldr_time_separator(locale)
+    }
+    fn date_skeleton_pattern(locale: Locale, skeleton: DateSkeleton) -> str {
+        cldr_baked_skeleton_pattern(locale, skeleton)
+    }
+    fn date_interval_pattern(locale: Locale, skeleton: DateRangeSkeleton, diff: DateDiffField) -> str {
+        let (kind, sub) = interval_kind_and_sub(locale, skeleton, diff)
+        cldr_interval_str(locale, kind, sub)
     }
 }
 
@@ -338,5 +369,36 @@ pub layer DataProvider.Blob(provider: BlobProvider): DataProvider {
             }
         }
         currency_name(display_locale, code)
+    }
+    fn unit_pattern(locale: Locale, unit: SimpleUnit, width: UnitWidth, category: PluralCategory) -> str {
+        let uid = simple_unit_id(unit)
+        let wid = unit_width_id(width)
+        blob_resolve_unit_pattern(provider, locale, uid, wid, category)
+            ?? cldr_baked_unit_pattern_str(locale, unit, width, category)
+    }
+    fn unit_per_pattern(locale: Locale, width: UnitWidth) -> str {
+        let wid = unit_width_id(width)
+        blob_resolve_unit_per(provider, locale, wid) ?? cldr_unit_per_str(locale, wid)
+    }
+    fn range_pattern(locale: Locale) -> str {
+        blob_resolve_range_or_tsep(provider, locale, false) ?? cldr_range_pattern(locale)
+    }
+    fn time_separator(locale: Locale) -> str {
+        blob_resolve_range_or_tsep(provider, locale, true) ?? cldr_time_separator(locale)
+    }
+    fn date_skeleton_pattern(locale: Locale, skeleton: DateSkeleton) -> str {
+        if skeleton == .YMMMdJm {
+            let dt_j = blob_resolve_skel_iv(provider, locale, 0u8, 11u8) ?? cldr_skeleton_str(locale, 11u8)
+            let d_p = blob_resolve_skel_iv(provider, locale, 0u8, 1u8) ?? cldr_skeleton_str(locale, 1u8)
+            let t_id = skeleton_table_id(locale, .Jm)
+            let t_p = blob_resolve_skel_iv(provider, locale, 0u8, t_id) ?? cldr_skeleton_str(locale, t_id)
+            return combine_dt_pattern_str(dt_j, d_p, t_p)
+        }
+        let sid = skeleton_table_id(locale, skeleton)
+        blob_resolve_skel_iv(provider, locale, 0u8, sid) ?? cldr_skeleton_str(locale, sid)
+    }
+    fn date_interval_pattern(locale: Locale, skeleton: DateRangeSkeleton, diff: DateDiffField) -> str {
+        let (kind, sub) = interval_kind_and_sub(locale, skeleton, diff)
+        blob_resolve_skel_iv(provider, locale, kind, sub) ?? cldr_interval_str(locale, kind, sub)
     }
 }
