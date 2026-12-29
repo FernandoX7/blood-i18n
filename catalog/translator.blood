@@ -256,6 +256,17 @@ pub fn Translator.datetime(
     format_datetime(tr.loc, dt, date_style, time_style)
 }
 
+/// Zero-allocation buffer writer for a civil `std.time.DateTime`.
+pub fn Translator.datetime_into(
+    tr: Translator,
+    dt: std.time.DateTime,
+    date_style: DateStyle,
+    time_style: TimeStyle,
+    mut out: std.bytes.Bytes,
+) {
+    format_datetime_into(tr.loc, dt, date_style, time_style, mut out)
+}
+
 /// Formats a relative offset in `unit` with `style` (`Always` vs `Auto`).
 pub fn Translator.relative(tr: Translator, delta: i64, unit: RelativeUnit, style: RelativeStyle) -> str {
     format_relative_time_with(tr.loc, delta, unit, style)

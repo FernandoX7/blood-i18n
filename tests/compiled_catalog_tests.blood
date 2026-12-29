@@ -208,8 +208,20 @@ test "zero-clone Translator works with borrowed Catalog, CompiledCatalog, and *_
     tr_comp.html_into("cta", args, mut out)?
     assert (try out.to_str()).ok() == .Some("<strong>1.234</strong> Dateien speichern")
     out.clear()
-    tr_empty.time_into(std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }, .Short, .Auto, mut out)
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    let tod = std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: d, time: tod }
+    tr_comp.date_into(d, .Long, mut out)
+    assert (try out.to_str()).ok() == .Some(tr_comp.date(d, .Long))
+    out.clear()
+    tr_empty.time_into(tod, .Short, .Auto, mut out)
     assert (try out.to_str()).ok() == .Some("15:05")
+    out.clear()
+    tr_comp.datetime_into(dt, .Medium, .Short, mut out)
+    assert (try out.to_str()).ok() == .Some(tr_comp.datetime(dt, .Medium, .Short))
+    out.clear()
+    tr_empty.datetime_into(dt, .Medium, .Short, mut out)
+    assert (try out.to_str()).ok() == .Some("Dec 26, 2026, 15:05")
     out.clear()
     tr_comp.bytes_into(2_500_000u64, mut out)
     assert (try out.to_str()).ok() == .Some("2,5\u{00A0}MB")
@@ -329,4 +341,89 @@ test "Catalog.with_budget allows pure overwrites and deduplicates JSON keys near
     let over = try tight.merge_json(en, r#"{"k7":"v7"}"#)
     assert over.is_err()
     assert tight.lookup(en, "k7").is_none()
+}
+
+test "Catalog.merge_json enforces max_map_bytes early during flatten_json_object" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let key = std.crypto.SipKey.from_bytes([
+        1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8,
+        9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8,
+    ])
+    let probe = Catalog.from_json_with_sip_key(
+        en, en, r#"{"k1":"v1","k2":"v2","k3":"v3","k4":"v4","k5":"v5","k6":"v6"}"#, key,
+    )?
+    let exact_bytes = probe.map_capacity_bytes()
+
+    // 1. Fresh bundle rejects on the 7th distinct key BEFORE parsing invalid tail `"bad":123`.
+    let fresh = Catalog.with_budget(en, key, exact_bytes)
+    let r1 = try fresh.merge_json(
+        en, r#"{"k1":"v1","k2":"v2","k3":"v3","k4":"v4","k5":"v5","k6":"v6","k7":"v7","bad":123}"#,
+    )
+    assert match r1 {
+        .Err(.InputTooLong { limit, .. }) => limit == exact_bytes
+        _ => false
+    }
+    assert fresh.lookup(en, "k1").is_none()
+
+    // 2. Nested JSON objects share the same live staged budget and abort before `"bad":123`.
+    let r2 = try fresh.merge_json(
+        en, r#"{"a":{"1":"v","2":"v","3":"v"},"b":{"4":"v","5":"v","6":"v","7":"over"},"bad":123}"#,
+    )
+    assert match r2 {
+        .Err(.InputTooLong { limit, .. }) => limit == exact_bytes
+        _ => false
+    }
+    assert fresh.lookup(en, "a.1").is_none()
+
+    // 3. Oversized valid payload (512 keys) rejects early against a 6-key budget without mutating catalog.
+    let big = std.text.Builder.with_capacity(8192u64)
+    big.push_byte(123u8) // '{'
+    let i = 0u64
+    while i < 512u64 {
+        if i > 0u64 { big.push_byte(44u8) }
+        big.push_str("\"k$i\":\"v\"")
+        i = i + 1u64
+    }
+    big.push_byte(125u8) // '}'
+    let r3 = try fresh.merge_json(en, big.finish())
+    assert match r3 {
+        .Err(.InputTooLong { limit, .. }) => limit == exact_bytes
+        _ => false
+    }
+    assert fresh.lookup(en, "k0").is_none()
+
+    // 4. Populated bundle allows overwrites & deduplicates new keys, then rejects over-budget key before `"bad":123`.
+    let partial = Catalog.with_budget(en, key, exact_bytes)
+    partial.merge_json(en, r#"{"k1":"v1","k2":"v2","k3":"v3"}"#)?
+    partial.merge_json(en, r#"{"k1":"u1","k4":"4a","k4":"4b","k5":"5","k6":"6a","k6":"6b"}"#)?
+    assert partial.format(en, "k1", [])? == "u1"
+    assert partial.format(en, "k4", [])? == "4b"
+    let r4 = try partial.merge_json(en, r#"{"k1":"x1","k2":"x2","k7":"over","bad":123}"#)
+    assert match r4 {
+        .Err(.InputTooLong { limit, .. }) => limit == exact_bytes
+        _ => false
+    }
+    assert partial.format(en, "k1", [])? == "u1"
+    assert partial.lookup(en, "k7").is_none()
+
+    // 5. Outer-only budget allows `{}` and rejects the very 1st new key before `"bad":123`.
+    let outer_only = Catalog.with_budget(en, key, MAX_CATALOG_MAP_BYTES).map_capacity_bytes()
+    let zero_room = Catalog.with_budget(en, key, outer_only)
+    zero_room.merge_json(en, "{}")?
+    let r5 = try zero_room.merge_json(en, r#"{"k1":"v1","bad":123}"#)
+    assert match r5 {
+        .Err(.InputTooLong { limit, .. }) => limit == outer_only
+        _ => false
+    }
+    assert zero_room.lookup(en, "k1").is_none()
+
+    // 6. Sub-outer budget rejects immediately before parsing fields and never adds `de`.
+    let tiny = Catalog.with_budget(en, key, 64u64)
+    let r6 = try tiny.merge_json(de, r#"{"k1":123}"#)
+    assert match r6 {
+        .Err(.InputTooLong { limit, .. }) => limit == 64u64
+        _ => false
+    }
+    assert tiny.locales().len() == 1u64
 }
