@@ -291,4 +291,14 @@ test "BCP 47 -u- Unicode extensions preserve ca, co, hc, ms, nu in canonical alp
     let buf = std.bytes.Bytes.with_capacity(64u64)
     full.to_bcp47_into(mut buf)
     assert (try buf.to_str()).ok() == .Some(full.to_bcp47())
+
+    // UTS #35 §3.2.1: first occurrence of a duplicate -u- key always wins, even if valueless, invalid, or boolean true.
+    let hc_dup = Locale.parse("en-US-u-hc-h99-hc-h23")?
+    assert hc_dup.hour_cycle().is_none()
+    let hc_empty = Locale.parse("en-US-u-hc-hc-h23")?
+    assert hc_empty.hour_cycle().is_none()
+    let ca_dup = Locale.parse("en-US-u-ca-true-ca-gregory")?
+    assert ca_dup.calendar().is_none()
+    let nu_dup = Locale.parse("en-US-u-nu-true-nu-arab")?
+    assert nu_dup.numbering_system().is_none()
 }

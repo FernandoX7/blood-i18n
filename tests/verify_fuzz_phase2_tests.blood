@@ -29,7 +29,7 @@ priv fn budget_datetime_and_relative_into(
 ) -> u64 {
     let total = 0u64
     buf.clear()
-    format_date_into(loc, date, .Long, mut buf)
+    format_date_into(loc, date, .Full, mut buf)
     total = total + buf.len()
 
     buf.clear()
@@ -45,7 +45,7 @@ priv fn budget_datetime_and_relative_into(
     total = total + buf.len()
 
     buf.clear()
-    format_relative_time_with_into(loc, 5i64, .Hour, .Always, mut buf)
+    format_relative_time_with_into(loc, -1i64, .Month, .Auto, mut buf)
     total = total + buf.len()
 
     buf.clear()
@@ -186,15 +186,20 @@ test "Phase 2 inline Locale, *_into writers, CompiledMessage, CompiledCatalog, a
 
     let loc_hc = Locale.parse("en-US-u-hc-h23")?
     let loc_de = Locale.parse("de-DE")?
+    let loc_ru = Locale.parse("ru-RU")?
+    let loc_fa = Locale.parse("fa-IR")?
+    let loc_ch = Locale.parse("de-CH")?
     let date = std.time.Date { year: 2026i32, month: 4u8, day: 18u8 }
     let time = std.time.TimeOfDay { hour: 15u8, minute: 7u8, second: 9u8, nano: 0u32 }
     assert budget_datetime_and_relative_into(loc_hc, date, time, mut buf) > 0u64
     assert budget_datetime_and_relative_into(loc_de, date, time, mut buf) > 0u64
+    assert budget_datetime_and_relative_into(loc_ru, date, time, mut buf) > 0u64
 
     let items = ["Alpha", "Beta", "Gamma"]
     let d1 = decimal.Decimal.parse("1250000")?
     let pct = decimal.Decimal.parse("78.5")?
     assert budget_list_bytes_and_number_into(loc_de, items, d1, pct, mut buf) > 0u64
+    assert budget_list_bytes_and_number_into(loc_fa, items, d1, pct, mut buf) > 0u64
 
     let msg_icu = CompiledMessage.compile(
         "Saved {count, plural, =0 {no items} one {# item} other {# items}} for {name}."
@@ -204,12 +209,19 @@ test "Phase 2 inline Locale, *_into writers, CompiledMessage, CompiledCatalog, a
 0 {{No files}}
 one {{Saved {#bold}{$count} file{/bold}}}
 * {{Saved {#bold}{$count} files{/bold} ({$size :bytes})}}"#)?
+    let msg_pct_sel = CompiledMessage.compile(r#".input {$pct :percent minFractionDigits=1}
+.match $pct
+one {{1% ({$pct})}}
+* {{Many ({$pct})}}"#)?
     let args = [
         arg_str("name", "Ada"),
-        arg_i64("count", 42i64),
+        arg_i64("count", 4200i64),
         arg_u64("size", 12_400_000u64),
+        arg_decimal("pct", pct),
     ]
     assert budget_compiled_message_into(loc_hc, msg_icu, msg_mf2, args, mut buf) > 0u64
+    assert budget_compiled_message_into(loc_ch, msg_icu, msg_mf2, args, mut buf) > 0u64
+    assert budget_compiled_message_into(loc_ch, msg_pct_sel, msg_mf2, args, mut buf) > 0u64
 
     let en = Locale.parse("en-US")?
     let es = Locale.parse("es")?
@@ -290,19 +302,31 @@ test "fuzz BCP 47 -u- Unicode extensions roundtrip and hour cycle never trap" (s
 @tag("fuzz")
 test "fuzz CompiledMessage and CompiledCatalog match interpreted formatters and block XSS" (seed: u64, mut t: std.Tape) {
     let _ = seed
-    let alpha: [u8] = [
-        46u8, 36u8, 58u8, 35u8, 47u8, 123u8, 125u8, 124u8, 61u8, 42u8, 92u8,
-        44u8, 32u8, 10u8, 60u8, 62u8, 34u8, 48u8, 49u8, 97u8, 98u8, 99u8,
-        101u8, 105u8, 108u8, 109u8, 110u8, 111u8, 112u8, 114u8, 115u8, 116u8, 117u8,
+    let structured_tpls = [
+        r#"{$n :number minFractionDigits=1 minimumFractionDigits=3}"#,
+        r#"{$n :currency code=EUR currency=JPY}"#,
+        r#"{$c :bytes minimumFractionDigits=2}"#,
+        r#".local $x = {$n :number} .local $y = {$x} .match $y 2 {{two: {$y}}} one {{one}} * {{{#bold}{$y}{/bold}}}"#,
+        r#".input {$n :number} .match $n 0 {{zero}} one {{{#link href=$u target=_blank}{$a}{/link}}} * {{{$n} {#script}{$a}{/script}}}"#,
+        r#"{n, plural, =0 {none} one {# item for {a}} other {# items for {a}}}"#,
     ]
-    let tpl = draw_fuzz_utf8_str(mut t, 140u64, alpha)
-    let locs = [fuzz_loc("en-US"), fuzz_loc("de-CH"), fuzz_loc("ar")]
+    let tpl = if t.pick(3u64) == 0u64 {
+        structured_tpls[t.pick(structured_tpls.len())].clone()
+    } else {
+        let alpha: [u8] = [
+            46u8, 36u8, 58u8, 35u8, 47u8, 123u8, 125u8, 124u8, 61u8, 42u8, 92u8,
+            44u8, 32u8, 10u8, 60u8, 62u8, 34u8, 48u8, 49u8, 97u8, 98u8, 99u8,
+            101u8, 105u8, 108u8, 109u8, 110u8, 111u8, 112u8, 114u8, 115u8, 116u8, 117u8,
+        ]
+        draw_fuzz_utf8_str(mut t, 140u64, alpha)
+    }
+    let locs = [fuzz_loc("en-US"), fuzz_loc("de-CH"), fuzz_loc("it-CH"), fuzz_loc("ar")]
     let loc = locs[t.pick(locs.len())]
     let args = [
         arg_str("a", "<script>alert(1)</script>"),
         arg_str("u", "javascript:alert(1)"),
-        arg_i64("n", 2i64),
-        arg_i64("c", 0i64),
+        arg_i64("n", t.int_span(-5i64, 15000i64)),
+        arg_u64("c", t.uint_span(0u64, 20000u64)),
     ]
 
     let plain_res = try format_message(loc, tpl, args)
@@ -327,12 +351,20 @@ test "fuzz CompiledMessage and CompiledCatalog match interpreted formatters and 
             cm.format_html_into(loc, args, mut buf)
             assert (try buf.to_str()).ok() == .Some(s.to_owned())
 
-            let cat = Catalog.new(loc)
-            cat.add_locale(loc, [("k", tpl)])
+            // Differential fallback parity across registered + unregistered locales with variants & -u- extensions.
+            let base_loc = fuzz_loc("pt")
+            let cat = Catalog.new(base_loc)
+            cat.add_locale(base_loc, [("k", tpl.clone())])
+            cat.add_locale(fuzz_loc("pt-BR"), [("other", tpl.clone())])
+            cat.add_locale(fuzz_loc("zh-Hant-TW-1996"), [("k", tpl.clone())])
+            cat.add_locale(fuzz_loc("sr-Cyrl"), [("k", tpl)])
             let cc = (try cat.compile()).ok()
             assert cc.is_some()
             if cc is .Some(compiled_cat) {
-                assert (try compiled_cat.format(loc, "k", args)).ok() == .Some(want_plain)
+                let q_tags = ["pt", "de-AT", "zh-Hant-1996", "sr-Cyrl-ME-ekavsk-u-hc-h23", "sr-Latn-RS"]
+                let q = fuzz_loc(q_tags[t.pick(q_tags.len())])
+                assert (try compiled_cat.format(q, "k", args)).ok() == (try cat.format(q, "k", args)).ok()
+                assert (try compiled_cat.format(q, "other", args)).ok() == (try cat.format(q, "other", args)).ok()
             }
         }
         .Err(_) => {

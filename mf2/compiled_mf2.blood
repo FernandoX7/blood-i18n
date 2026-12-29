@@ -34,18 +34,36 @@ priv fn compile_mf2_spec(mut b: IrBuilder, func: Option<str>, options: [Mf2Optio
         .Some("bytes") => .Bytes
         _ => .String
     }
+    let orig_kind = kind
+    let has_min_primary = find_option(options, "minFractionDigits").is_some()
+    let has_max_primary = find_option(options, "maxFractionDigits").is_some()
+    let has_code_primary = find_option(options, "code").is_some()
+    let has_decimals_primary = find_option(options, "decimals").is_some()
+
     let spec = CompiledFormatSpec { kind }
     let dyn_start = b.dyn_opts.len().to_u16()
     let i = 0u64
     while i < options.len() {
         let opt = options[i]
-        if opt.is_var {
-            let target = ir_resolve_var(mut b, opt.value)
-            if classify_dyn_opt_key(opt.name) is .Some(dk) {
-                b.dyn_opts.push(CompiledDynOpt { key: dk, target })
-            }
+        // Always intern variable references even if shadowed so `placeholders()` stays exact.
+        let dyn_target: Option<CompiledOperand> = if opt.is_var {
+            .Some(ir_resolve_var(mut b, opt.value))
         } else {
-            apply_static_mf2_opt(mut spec, opt.name, opt.value)
+            .None
+        }
+        let shadowed = (opt.name == "minimumFractionDigits" && (has_min_primary || orig_kind == .Bytes))
+            || (opt.name == "maximumFractionDigits" && has_max_primary)
+            || (opt.name == "currency" && has_code_primary)
+            || (opt.name == "minFractionDigits" && orig_kind == .Bytes && has_decimals_primary)
+        if !shadowed {
+            match dyn_target {
+                .Some(target) => {
+                    if classify_dyn_opt_key(opt.name) is .Some(dk) {
+                        b.dyn_opts.push(CompiledDynOpt { key: dk, target })
+                    }
+                }
+                .None => apply_static_mf2_opt(mut spec, opt.name, opt.value)
+            }
         }
         i = i + 1u64
     }

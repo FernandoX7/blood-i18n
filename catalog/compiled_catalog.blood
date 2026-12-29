@@ -15,7 +15,7 @@ priv struct CompiledBundle {
 /// chains per registered locale, and evaluates messages with zero per-call tag allocations.
 pub struct CompiledCatalog {
     priv base_locale: Locale
-    priv base_locale_id: u32
+    priv base_fallback_ids: Vec<u32>
     priv sip_key: std.crypto.SipKey
     priv max_map_bytes: u64
     priv locale_index: std.SecureMap<Locale, u32>
@@ -43,14 +43,10 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
     let locale_index = std.SecureMap.with_key_and_capacity<Locale, u32>(key, loc_count)
     let bundles: Vec<CompiledBundle> = Vec.with_capacity<CompiledBundle>(loc_count)
     let messages: Vec<CompiledMessage> = []
-    let base_locale_id = 0u32
 
     let li = 0u64
     while li < loc_count {
         let loc = c.locale_order[li]
-        if loc == c.base_locale {
-            base_locale_id = li.to_u32()
-        }
         locale_index.insert(loc.clone(), li.to_u32())
 
         let entry_count = match c.bundles.get_view(loc) {
@@ -106,9 +102,22 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
         ri = ri + 1u64
     }
 
+    let base_fallback_ids: Vec<u32> = []
+    let base_script = effective_script_subtag(c.base_locale)
+    let base_chain = c.base_locale.fallback_chain()
+    for step in base_chain.as_slice() {
+        if scripts_compatible(base_script, effective_script_subtag(step)) {
+            if locale_index.get_view(step) is .Some(fid) {
+                if !base_fallback_ids.contains(fid) {
+                    base_fallback_ids.push(fid)
+                }
+            }
+        }
+    }
+
     CompiledCatalog {
         base_locale: c.base_locale.clone()
-        base_locale_id
+        base_fallback_ids: move base_fallback_ids
         sip_key: key
         max_map_bytes: c.max_map_bytes
         locale_index: move locale_index
@@ -181,20 +190,8 @@ priv fn lookup_msg_id(c: CompiledCatalog, locale: Locale, key: str) -> Option<u3
 
     // 1. If variants exist, walk `fallback_chain()` steps with variants first.
     if !locale.variants.is_empty() {
-        let chain = locale.fallback_chain()
-        for step in chain.as_slice() {
-            if defer_bare && step.script.is_none() && step.r#region.is_none() && step.variants.is_empty() && step.extensions.is_empty() {
-                continue
-            }
-            if probe_candidate_msg_id(c, step, req_script, key) is .Some(mid) {
-                return .Some(mid)
-            }
-            if step.script.is_some() && step.r#region.is_some() && step.variants.is_empty() && step.extensions.is_empty() {
-                let lr = Locale { language: step.language, r#region: step.r#region }
-                if probe_candidate_msg_id(c, lr, req_script, key) is .Some(mid) {
-                    return .Some(mid)
-                }
-            }
+        if probe_chain_with_variants(c, locale, req_script, defer_bare, key) is .Some(mid) {
+            return .Some(mid)
         }
     } else {
         // Variant-free zero-alloc chain walk (strips extensions -> region -> script).
@@ -203,11 +200,22 @@ priv fn lookup_msg_id(c: CompiledCatalog, locale: Locale, key: str) -> Option<u3
         }
     }
 
-    // 2. Likely-subtag expansion when script or region is omitted.
+    // 2. Likely-subtag expansion when script or region is omitted (preserving variants).
     if locale.script.is_none() || locale.r#region.is_none() {
         let (exp_s, exp_r) = likely_subtags_lookup(locale.language, locale.script, locale.r#region)
         if exp_s != locale.script || exp_r != locale.r#region {
-            if probe_chain_no_variants(c, locale.language, exp_s, exp_r, req_script, defer_bare, key) is .Some(mid) {
+            if !locale.variants.is_empty() {
+                let expanded = Locale {
+                    language: locale.language
+                    script: exp_s
+                    r#region: exp_r
+                    variants: locale.variants.clone()
+                    extensions: UnicodeExtensions.empty()
+                }
+                if probe_chain_with_variants(c, expanded, req_script, defer_bare, key) is .Some(mid) {
+                    return .Some(mid)
+                }
+            } else if probe_chain_no_variants(c, locale.language, exp_s, exp_r, req_script, defer_bare, key) is .Some(mid) {
                 return .Some(mid)
             }
         }
@@ -220,8 +228,41 @@ priv fn lookup_msg_id(c: CompiledCatalog, locale: Locale, key: str) -> Option<u3
         }
     }
 
-    // 4. Authoritative base locale's pre-resolved fallback chain.
-    lookup_msg_id_by_locale_id(c, c.base_locale_id, key)
+    // 4. Authoritative base locale's script-compatible fallback chain (matches `Catalog.lookup`).
+    let bfids = c.base_fallback_ids.view_of()
+    let bi = 0u64
+    while bi < bfids.len() {
+        if c.bundles[bfids[bi].to_u64()].entries.get_view_str(key) is .Some(mid) {
+            return .Some(mid)
+        }
+        bi = bi + 1u64
+    }
+    .None
+}
+
+priv fn probe_chain_with_variants(
+    c: CompiledCatalog,
+    source: Locale,
+    req_script: Option<Script>,
+    defer_bare: bool,
+    key: str,
+) -> Option<u32> {
+    let chain = source.fallback_chain()
+    for step in chain.as_slice() {
+        if defer_bare && step.script.is_none() && step.r#region.is_none() && step.variants.is_empty() && step.extensions.is_empty() {
+            continue
+        }
+        if probe_candidate_msg_id(c, step, req_script, key) is .Some(mid) {
+            return .Some(mid)
+        }
+        if step.script.is_some() && step.r#region.is_some() && step.variants.is_empty() && step.extensions.is_empty() {
+            let lr = Locale { language: step.language, r#region: step.r#region }
+            if probe_candidate_msg_id(c, lr, req_script, key) is .Some(mid) {
+                return .Some(mid)
+            }
+        }
+    }
+    .None
 }
 
 priv fn probe_candidate_msg_id(

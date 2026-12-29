@@ -101,16 +101,32 @@ pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () f
         fail Error.InvalidJson { at: cur.offset(), detail: "expected top-level JSON object" }
     }
 
-    let entries: Vec<(str, str)> = []
-    flatten_json_object(mut cur, "", 0u64, mut entries)?
+    let staged = std.SecureMap.with_key<str, str>(c.sip_key)
+    let parsed_count = 0u64
+    flatten_json_object(mut cur, "", 0u64, mut staged, mut parsed_count)?
 
     if !cur.at_end() {
         fail Error.InvalidJson { at: cur.offset(), detail: "unexpected trailing content after JSON object" }
     }
 
     // Enforce combined key-count and SecureMap.capacity_bytes budget atomically BEFORE mutating `c`.
-    check_merge_budget(c, locale, entries.len())?
-    c.add_locale(locale, entries.view_of())
+    check_merge_budget(c, locale, staged)?
+    ensure_locale_bucket(mut c, locale)
+    let existing = c.bundles.remove(locale) ?? std.SecureMap.with_key<str, str>(c.sip_key)
+    if existing.is_empty() {
+        c.bundles.insert(locale.clone(), move staged)
+    } else {
+        let sk = staged.keys_view()
+        let i = 0u64
+        while i < sk.len() {
+            let k = sk[i]
+            if staged.get_view_str(k) is .Some(v) {
+                existing.insert(k.clone(), v.to_owned())
+            }
+            i = i + 1u64
+        }
+        c.bundles.insert(locale.clone(), move existing)
+    }
     ()
 }
 
@@ -208,11 +224,37 @@ pub fn Catalog.format_or_key(c: Catalog, locale: Locale, key: str, args: [ArgEnt
     (try c.format(locale, key, args)).ok() ?? key.clone()
 }
 
-priv fn check_merge_budget(c: Catalog, locale: Locale, add_count: u64) -> () fails { Error } {
-    let existing_len: u64 = match c.bundles.get_view(locale) {
+priv fn count_new_distinct_keys(
+    existing: Option<view std.SecureMap<str, str>>,
+    staged: std.SecureMap<str, str>,
+) -> u64 {
+    match existing {
+        .None => staged.len()
+        .Some(b) => {
+            if b.is_empty() { return staged.len() }
+            let added = 0u64
+            let sk = staged.keys_view()
+            let i = 0u64
+            while i < sk.len() {
+                if !b.contains_str(sk[i]) { added = added + 1u64 }
+                i = i + 1u64
+            }
+            added
+        }
+    }
+}
+
+priv fn check_merge_budget(
+    c: Catalog,
+    locale: Locale,
+    staged: std.SecureMap<str, str>,
+) -> () fails { Error } {
+    let existing = c.bundles.get_view(locale)
+    let existing_len: u64 = match existing {
         .Some(b) => b.len()
         .None => 0u64
     }
+    let add_count = count_new_distinct_keys(existing, staged)
     if existing_len > MAX_JSON_CATALOG_KEYS || add_count > MAX_JSON_CATALOG_KEYS - existing_len {
         fail Error.InputTooLong { len: existing_len.saturating_add(add_count), limit: MAX_JSON_CATALOG_KEYS }
     }
@@ -251,7 +293,8 @@ priv fn flatten_json_object(
     mut cur: std.json.Cursor,
     prefix: str,
     depth: u64,
-    mut out: Vec<(str, str)>,
+    mut out: std.SecureMap<str, str>,
+    mut parsed_count: u64,
 ) -> () fails { Error } {
     if depth >= MAX_JSON_CATALOG_DEPTH {
         fail Error.InvalidJson { at: cur.offset(), detail: "JSON catalog nesting depth exceeded" }
@@ -286,17 +329,18 @@ priv fn flatten_json_object(
         }
         match vkind {
             .Str => {
-                if out.len() >= MAX_JSON_CATALOG_KEYS {
+                if parsed_count >= MAX_JSON_CATALOG_KEYS {
                     fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog key limit exceeded" }
                 }
                 let val_str = match (try val_cur.as_str()) {
                     .Ok(s) => s
                     .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
                 }
-                out.push((move full_key, move val_str))
+                parsed_count = parsed_count + 1u64
+                out.insert(move full_key, move val_str)
             }
             .Object => {
-                flatten_json_object(mut val_cur, full_key, depth + 1u64, mut out)?
+                flatten_json_object(mut val_cur, full_key, depth + 1u64, mut out, mut parsed_count)?
             }
             _ => {
                 fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog values must be strings or nested objects" }

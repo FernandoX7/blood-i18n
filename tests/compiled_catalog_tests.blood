@@ -220,3 +220,113 @@ test "zero-clone Translator works with borrowed Catalog, CompiledCatalog, and *_
     tr_comp.relative_into(-1i64, .Day, .Auto, mut out)
     assert (try out.to_str()).ok() == .Some("gestern")
 }
+
+test "CompiledMessage matches MF2 option alias precedence, .local chains, and Swiss HTML escaping" {
+    let args = [
+        arg_i64("x", 5i64),
+        arg_i64("n", 10i64),
+        arg_i64("ord", 23i64),
+        arg_u64("sz", 1500u64),
+        arg_i64("dp", 4i64),
+        arg_str("cur", "EUR"),
+        arg_str("mode", "ordinal"),
+        arg_str("bad_dp", "abc"),
+        arg_str("bad_cur", "ZZZ"),
+        arg_decimal("price", decimal.Decimal.parse("12345.67")?),
+        arg_decimal("pct", decimal.Decimal.parse("1234.5")?),
+        arg_decimal("big", decimal.Decimal.parse("1234567")?),
+    ]
+    let cases: [(str, str)] = [
+        ("en-US", r#"{$x :number minFractionDigits=1 minimumFractionDigits=4}"#),
+        ("en-US", r#"{$x :number maxFractionDigits=1 maximumFractionDigits=3}"#),
+        ("en-US", r#"{$n :currency code=EUR currency=JPY}"#),
+        ("en-US", r#"{$x :number minFractionDigits=2 minimumFractionDigits=$dp}"#),
+        ("en-US", r#"{$x :number minFractionDigits=$bad_dp minimumFractionDigits=2}"#),
+        ("en-US", r#"{$n :currency code=$bad_cur currency=EUR}"#),
+        ("en-US", r#"{$sz :bytes minimumFractionDigits=2}"#),
+        ("en-US", r#"{$sz :bytes decimals=1 minFractionDigits=3}"#),
+        ("en-US", r#"{$sz :bytes decimals=$bad_dp minFractionDigits=2}"#),
+        ("en-US", r#".local $a = {$ord :number select=$mode} .local $b = {$a} .match $b one {{{$b}st}} two {{{$b}nd}} few {{{$b}rd}} * {{{$b}th}}"#),
+        ("fr-FR", r#".local $p = {$price :currency code=$cur minFractionDigits=$dp} .local $q = {$p} {{{$q}}}"#),
+        ("de-CH", r#"{$price :currency code=CHF} / {$pct :percent} / {$big :number style=compact} / {$sz :bytes}"#),
+        ("it-CH", r#"{$price :number} / {$n :number}"#),
+    ]
+    let buf = std.bytes.Bytes.with_capacity(128u64)
+    let i = 0u64
+    while i < cases.len() {
+        let loc = Locale.parse(cases[i].0)?
+        let tpl = cases[i].1
+        let cm = CompiledMessage.compile(tpl)?
+        let want_plain = format_message(loc, tpl, args)?
+        assert cm.format(loc, args) == want_plain
+        let want_html = format_message_html(loc, tpl, args)?.as_str().to_owned()
+        assert cm.format_html(loc, args).as_str() == want_html
+        buf.clear()
+        cm.format_html_into(loc, args, mut buf)
+        assert (try buf.to_str()).ok() == .Some(want_html)
+        assert cm.placeholders() == extract_placeholders(tpl)?
+        i = i + 1u64
+    }
+}
+
+test "CompiledCatalog preserves variants on likely-subtag expansion and exact base-locale fallback" {
+    // 1. Unregistered locale with variant + omitted region expands likely subtags with variant intact.
+    let zh_cat = Catalog.new(Locale.parse("en")?)
+    zh_cat.add_locale(Locale.parse("zh-Hant-TW-1996")?, [("k", "variant-tw")])
+    zh_cat.add_locale(Locale.parse("zh-Hant-TW")?, [("k", "plain-tw")])
+    zh_cat.add_locale(Locale.parse("pa-Arab-PK")?, [("k", "punjabi-arab")])
+    zh_cat.add_locale(Locale.parse("pa")?, [("k", "punjabi-guru")])
+    zh_cat.add_locale(Locale.parse("uz-Cyrl-UZ")?, [("k", "uzbek-cyrl")])
+    zh_cat.add_locale(Locale.parse("sr-Cyrl")?, [("k", "serbian-cyrl")])
+    zh_cat.add_locale(Locale.parse("sr-Latn")?, [("k", "serbian-latn")])
+    let zh_comp = zh_cat.compile()?
+    for tag in [
+        "zh-Hant-1996",
+        "zh-Hant-1996-u-hc-h23",
+        "zh-Hant-HK",
+        "sr-Cyrl-ME-ekavsk-u-hc-h23",
+        "sr-Latn-ME-ekavsk-u-hc-h23",
+        "pa-PK",
+        "pa-Arab",
+        "uz-Cyrl",
+    ] {
+        let q = Locale.parse(tag)?
+        let want = try zh_cat.format(q, "k", [])
+        let got = try zh_comp.format(q, "k", [])
+        assert got.ok() == want.ok()
+    }
+    assert zh_comp.format(Locale.parse("zh-Hant-1996")?, "k", [])? == "variant-tw"
+    assert zh_comp.format(Locale.parse("sr-Cyrl-ME-ekavsk-u-hc-h23")?, "k", [])? == "serbian-cyrl"
+
+    // 2. Unregistered locales fall back strictly to base_locale.fallback_chain() (not expanded base).
+    let pt_cat = Catalog.new(Locale.parse("pt")?)
+    pt_cat.add_locale(Locale.parse("pt")?, [("a", "pt-a")])
+    pt_cat.add_locale(Locale.parse("pt-BR")?, [("b", "pt-BR-b")])
+    let pt_comp = pt_cat.compile()?
+    let de_unreg = Locale.parse("de-AT")?
+    assert (try pt_cat.format(de_unreg, "b", [])).is_err()
+    assert (try pt_comp.format(de_unreg, "b", [])).is_err()
+    assert pt_comp.format(de_unreg, "a", [])? == "pt-a"
+}
+
+test "Catalog.with_budget allows pure overwrites and deduplicates JSON keys near ceiling" {
+    let en = Locale.parse("en-US")?
+    let key = std.crypto.SipKey.from_bytes([
+        1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8,
+        9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8,
+    ])
+    let probe = Catalog.from_json_with_sip_key(
+        en, en, r#"{"k1":"v1","k2":"v2","k3":"v3","k4":"v4","k5":"v5","k6":"v6"}"#, key,
+    )?
+    let exact_bytes = probe.map_capacity_bytes()
+    let tight = Catalog.with_budget(en, key, exact_bytes)
+    tight.merge_json(en, r#"{"k1":"v1","k2":"v2","k3":"v3","k4":"v4","k5":"v5","k6":"v6"}"#)?
+    tight.merge_json(en, r#"{"k1":"updated1","k2":"updated2","k3":"updated3"}"#)?
+    assert tight.format(en, "k1", [])? == "updated1"
+    let dup_tight = Catalog.with_budget(en, key, exact_bytes)
+    dup_tight.merge_json(en, r#"{"k1":"a","k1":"b","k1":"c","k2":"2","k3":"3","k4":"4","k5":"5","k6":"6"}"#)?
+    assert dup_tight.format(en, "k1", [])? == "c"
+    let over = try tight.merge_json(en, r#"{"k7":"v7"}"#)
+    assert over.is_err()
+    assert tight.lookup(en, "k7").is_none()
+}

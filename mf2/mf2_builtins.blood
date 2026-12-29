@@ -272,17 +272,30 @@ priv fn resolve_percent_selector(dec: decimal.Decimal, options: [Mf2Option], env
     (pct_val, min_dp, max_dp)
 }
 
-priv fn format_selector_range_operands(dec: decimal.Decimal, min_dp: u8, max_dp: u8) -> Option<(decimal.Decimal, PluralOperands)> {
+priv fn format_selector_range_operands(dec: decimal.Decimal, min_dp_in: u8, max_dp_in: u8) -> Option<(decimal.Decimal, PluralOperands)> {
+    let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
+    let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
     let rounded = if dec.scale() > max_dp { (try dec.round_dp_with(max_dp, .HalfEven)).ok() ?? dec } else { dec }
-    let ascii_syms = NumberSymbols {
-        decimal_sep: ".", group_sep: "", minus_sign: "-", percent_sign: "%",
-        percent_placement: .Suffix, percent_sep: "", grouping: GroupingSpec.western(),
+    let buf = [0u8; 96]
+    let len = (try rounded.format_into(mut buf)).ok() ?? 0u64
+    if len == 0u64 { return .None }
+    let dot = len
+    let i = 0u64
+    while i < len { if buf[i] == 46u8 { dot = i; break }; i = i + 1u64 }
+    let frac_start = if dot < len { dot + 1u64 } else { len }
+    let keep_end = len
+    while keep_end > frac_start && (keep_end - frac_start) > min_dp.to_u64() && buf[keep_end - 1u64] == 48u8 {
+        keep_end = keep_end - 1u64
     }
-    let buf = std.bytes.Bytes.with_capacity(64u64)
-    format_decimal_with_symbols_into(rounded, NumberOptions {
-        min_fraction_digits: min_dp, max_fraction_digits: max_dp, use_grouping: false, rounding: .HalfEven,
-    }, ascii_syms, mut buf)
-    if (try parse_operands_bytes_with_exp(buf.view_of(), 0u32)).ok() is .Some(op) { return .Some((rounded, op)) }
+    let have_frac = keep_end - frac_start
+    let out_len = if have_frac == 0u64 && min_dp == 0u8 { dot } else { keep_end }
+    if have_frac < min_dp.to_u64() {
+        let pad = min_dp.to_u64() - have_frac
+        if have_frac == 0u64 && dot == len && out_len < 96u64 { buf[out_len] = 46u8; out_len = out_len + 1u64 }
+        let z = 0u64
+        while z < pad && out_len < 96u64 { buf[out_len] = 48u8; out_len = out_len + 1u64; z = z + 1u64 }
+    }
+    if (try parse_operands_bytes_with_exp(buf[0u64..out_len], 0u32)).ok() is .Some(op) { return .Some((rounded, op)) }
     .None
 }
 

@@ -255,6 +255,7 @@ priv fn parse_unicode_extensions(
     ext_end: u64,
 ) -> UnicodeExtensions {
     let ext = UnicodeExtensions.empty()
+    let seen_keys = 0u8 // bit 0=ca, 1=co, 2=hc, 3=ms, 4=nu (UTS #35 §3.2.1: first occurrence wins)
     let i = ext_start
     while i < ext_end && lens[i] >= 3u8 { i = i + 1u64 }
     while i < ext_end {
@@ -266,27 +267,61 @@ priv fn parse_unicode_extensions(
         let v_start = i
         while i < ext_end && lens[i] >= 3u8 { i = i + 1u64 }
         let v_count = i - v_start
-        if v_count == 0u64 { continue }
-        let s0 = starts[v_start].to_u64()
-        let e0 = s0 + lens[v_start].to_u64()
-        let is_true = span_eq_lower_4(raw, s0, e0, 116u8, 114u8, 117u8, 101u8)
 
-        if k0 == 99u8 && k1 == 97u8 && ext.calendar_raw.hi == 0u64 {
-            if v_count == 1u64 && !is_true {
-                ext.calendar_raw = pack_tiny16_single(raw, s0, e0)
+        if k0 == 99u8 && k1 == 97u8 {
+            if (seen_keys & 1u8) != 0u8 { continue }
+            seen_keys = seen_keys | 1u8
+            if v_count == 1u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
+                if !span_eq_lower_4(raw, s0, e0, 116u8, 114u8, 117u8, 101u8) {
+                    ext.calendar_raw = pack_tiny16_single(raw, s0, e0)
+                }
             } else if v_count == 2u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
                 let s1 = starts[v_start + 1u64].to_u64()
                 let e1 = s1 + lens[v_start + 1u64].to_u64()
                 if pack_tiny16_pair(raw, s0, e0, s1, e1) is .Some(cal) { ext.calendar_raw = cal }
             }
-        } else if k0 == 99u8 && k1 == 111u8 && ext.collation_raw.raw == 0u64 && v_count == 1u64 && !is_true {
-            ext.collation_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
-        } else if k0 == 104u8 && k1 == 99u8 && ext.hour_cycle.is_none() && v_count == 1u64 {
-            if parse_hour_cycle_span(raw, s0, e0) is .Some(hc) { ext.hour_cycle = .Some(hc) }
-        } else if k0 == 109u8 && k1 == 115u8 && ext.measurement_raw.raw == 0u64 && v_count == 1u64 && !is_true {
-            ext.measurement_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
-        } else if k0 == 110u8 && k1 == 117u8 && ext.numbering_raw.raw == 0u64 && v_count == 1u64 && !is_true {
-            ext.numbering_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
+        } else if k0 == 99u8 && k1 == 111u8 {
+            if (seen_keys & 2u8) != 0u8 { continue }
+            seen_keys = seen_keys | 2u8
+            if v_count == 1u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
+                if !span_eq_lower_4(raw, s0, e0, 116u8, 114u8, 117u8, 101u8) {
+                    ext.collation_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
+                }
+            }
+        } else if k0 == 104u8 && k1 == 99u8 {
+            if (seen_keys & 4u8) != 0u8 { continue }
+            seen_keys = seen_keys | 4u8
+            if v_count == 1u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
+                if parse_hour_cycle_span(raw, s0, e0) is .Some(hc) { ext.hour_cycle = .Some(hc) }
+            }
+        } else if k0 == 109u8 && k1 == 115u8 {
+            if (seen_keys & 8u8) != 0u8 { continue }
+            seen_keys = seen_keys | 8u8
+            if v_count == 1u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
+                if !span_eq_lower_4(raw, s0, e0, 116u8, 114u8, 117u8, 101u8) {
+                    ext.measurement_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
+                }
+            }
+        } else if k0 == 110u8 && k1 == 117u8 {
+            if (seen_keys & 16u8) != 0u8 { continue }
+            seen_keys = seen_keys | 16u8
+            if v_count == 1u64 {
+                let s0 = starts[v_start].to_u64()
+                let e0 = s0 + lens[v_start].to_u64()
+                if !span_eq_lower_4(raw, s0, e0, 116u8, 114u8, 117u8, 101u8) {
+                    ext.numbering_raw = TinyAscii8 { raw: pack_lower_u64_span(raw, s0, e0) }
+                }
+            }
         }
     }
     ext

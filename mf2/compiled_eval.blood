@@ -208,6 +208,39 @@ priv fn locale_has_apos_group(locale: Locale) -> bool {
     locale.r#region == .Some(REG_CH) && (locale.language == LANG_DE || locale.language == LANG_IT)
 }
 
+/// Zero-allocation in-place HTML escaping of ASCII apostrophes (`'` -> `&#39;`)
+/// inside `out[start..]` for Swiss `de-CH` / `it-CH` formatted numbers.
+priv fn escape_apos_in_place_into(mut out: std.bytes.Bytes, start: u64) {
+    let end = out.len()
+    if start >= end { return }
+    let apos_count = 0u64
+    let i = start
+    while i < end {
+        if out.byte(i) == 39u8 { apos_count = apos_count + 1u64 }
+        i = i + 1u64
+    }
+    if apos_count == 0u64 { return }
+    let new_end = end + apos_count * 4u64
+    out.resize(new_end, 0u8)
+    let read_i = end
+    let write_i = new_end
+    while read_i > start {
+        read_i = read_i - 1u64
+        let b = out.byte(read_i)
+        if b == 39u8 {
+            write_i = write_i - 5u64
+            out.set(write_i, 38u8)        // '&'
+            out.set(write_i + 1u64, 35u8) // '#'
+            out.set(write_i + 2u64, 51u8) // '3'
+            out.set(write_i + 3u64, 57u8) // '9'
+            out.set(write_i + 4u64, 59u8) // ';'
+        } else {
+            write_i = write_i - 1u64
+            out.set(write_i, b)
+        }
+    }
+}
+
 priv fn emit_arg_default_into(
     msg: CompiledMessage,
     locale: Locale,
@@ -221,35 +254,18 @@ priv fn emit_arg_default_into(
         emit_text(fallback, escape_html, mut out)
         return
     }
+    let start = out.len()
     match args[ai].value {
-        .Text(s) => emit_text(s, escape_html, mut out)
-        .Int(v) => {
-            if escape_html && locale_has_apos_group(locale) {
-                let tmp = std.bytes.Bytes.with_capacity(32u64)
-                format_i64_into(locale, v, mut tmp)
-                html.escape_text_into((try tmp.to_str()).ok() ?? "", mut out)
-            } else {
-                format_i64_into(locale, v, mut out)
-            }
+        .Text(s) => {
+            emit_text(s, escape_html, mut out)
+            return
         }
-        .UInt(v) => {
-            if escape_html && locale_has_apos_group(locale) {
-                let tmp = std.bytes.Bytes.with_capacity(32u64)
-                format_u64_into(locale, v, mut tmp)
-                html.escape_text_into((try tmp.to_str()).ok() ?? "", mut out)
-            } else {
-                format_u64_into(locale, v, mut out)
-            }
-        }
-        .Decimal(d) => {
-            if escape_html && locale_has_apos_group(locale) {
-                let tmp = std.bytes.Bytes.with_capacity(48u64)
-                format_decimal_into(locale, d, NumberOptions.default(), mut tmp)
-                html.escape_text_into((try tmp.to_str()).ok() ?? "", mut out)
-            } else {
-                format_decimal_into(locale, d, NumberOptions.default(), mut out)
-            }
-        }
+        .Int(v) => format_i64_into(locale, v, mut out)
+        .UInt(v) => format_u64_into(locale, v, mut out)
+        .Decimal(d) => format_decimal_into(locale, d, NumberOptions.default(), mut out)
+    }
+    if escape_html && locale_has_apos_group(locale) {
+        escape_apos_in_place_into(mut out, start)
     }
 }
 
@@ -365,12 +381,10 @@ priv fn eval_compiled_expr_into(
         return
     }
 
+    let start = out.len()
+    format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out)
     if escape_html && locale_has_apos_group(locale) {
-        let tmp = std.bytes.Bytes.with_capacity(48u64)
-        format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut tmp)
-        html.escape_text_into((try tmp.to_str()).ok() ?? "", mut out)
-    } else {
-        format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out)
+        escape_apos_in_place_into(mut out, start)
     }
 }
 
