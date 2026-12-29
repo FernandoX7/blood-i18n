@@ -42,7 +42,11 @@ blood lint --dead \
   --entry i18n.bench_format_measure_into \
   --entry i18n.bench_format_duration_into \
   --entry i18n.bench_format_ranges_into \
-  --entry i18n.bench_format_date_skeleton_into
+  --entry i18n.bench_format_date_skeleton_into \
+  --entry i18n.bench_collator_ascii_simd \
+  --entry i18n.bench_collator_unicode_sort_key_into \
+  --entry i18n.bench_case_map_locale_into \
+  --entry i18n.bench_segmenter_word_sentence
 python3 -B - <<'PY'
 import json, subprocess, sys
 
