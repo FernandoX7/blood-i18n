@@ -1,4 +1,4 @@
-"""Pure-Blood `service i18n.Localizer` and `service i18n.DataProvider` purity and layering validator."""
+"""Pure-Blood `Localizer`, `DataProvider`, and `Mf2Functions` service purity and layering validator."""
 
 from __future__ import annotations
 
@@ -19,18 +19,34 @@ REQUIRED_DATA_PROVIDER_LAYERS = (
     "DataProvider.Baked",
     "DataProvider.Blob",
 )
+REQUIRED_MF2_FUNCTIONS_LAYERS = (
+    "Mf2Functions.Empty",
+    "Mf2Functions.Registry",
+)
 
 # Pure algebraic library services, their canonical files, built-in layers, and allowed `needs` targets.
 PURE_SERVICE_SPECS: dict[str, dict[str, object]] = {
     "Localizer": {
         "file": "catalog/localizer.blood",
         "required_layers": REQUIRED_LOCALIZER_LAYERS,
-        "allowed_needs": frozenset({"Localizer", "i18n.Localizer", "DataProvider", "i18n.DataProvider"}),
+        "allowed_needs": frozenset({
+            "Localizer", "i18n.Localizer",
+            "DataProvider", "i18n.DataProvider",
+            "Mf2Functions", "i18n.Mf2Functions",
+        }),
     },
     "DataProvider": {
         "file": "data/provider.blood",
         "required_layers": REQUIRED_DATA_PROVIDER_LAYERS,
         "allowed_needs": frozenset({"DataProvider", "i18n.DataProvider"}),
+    },
+    "Mf2Functions": {
+        "file": "mf2/mf2_functions.blood",
+        "required_layers": REQUIRED_MF2_FUNCTIONS_LAYERS,
+        "allowed_needs": frozenset({
+            "Mf2Functions", "i18n.Mf2Functions",
+            "DataProvider", "i18n.DataProvider",
+        }),
     },
 }
 
@@ -239,6 +255,11 @@ def check_data_provider_purity(errors: list[str], root: pathlib.Path) -> None:
     _check_services(errors, root, ("DataProvider",), check_unknown=False)
 
 
+def check_mf2_functions_purity(errors: list[str], root: pathlib.Path) -> None:
+    """Enforces `service Mf2Functions` declarations, built-in layers, and pure `needs` clauses."""
+    _check_services(errors, root, ("Mf2Functions",), check_unknown=False)
+
+
 def check_pure_services(errors: list[str], root: pathlib.Path) -> None:
     """Enforces purity, canonical locations, and required layers for all library algebraic services."""
-    _check_services(errors, root, ("Localizer", "DataProvider"), check_unknown=True)
+    _check_services(errors, root, ("Localizer", "DataProvider", "Mf2Functions"), check_unknown=True)

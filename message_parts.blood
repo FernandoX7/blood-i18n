@@ -44,10 +44,12 @@ pub fn parts_to_plain_text(parts: [MessagePart]) -> str {
 
 /// Renders structured `MessagePart` elements into a sealed, XSS-safe `html.Html` value.
 ///
-/// - All `.Text` segments are HTML-escaped via `html.escape_text_into`.
+/// - All `.Text` segments are HTML-escaped via `html.escape_text_into`, and Unicode
+///   BiDi isolate spans (`FSI` `U+2068`, `LRI` `U+2066`, `RLI` `U+2067` .. `PDI` `U+2069`)
+///   are lowered into semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` wrappers.
 /// - Only allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`,
-///   `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a`/`link`,
-///   and standalone `br`/`wbr`) are emitted as HTML elements.
+///   `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`,
+///   `a`/`link`, and standalone `br`/`wbr`) are emitted as HTML elements.
 /// - Non-allowlisted tags (e.g. `script`, `iframe`, `style`) are stripped while their
 ///   inner text remains safely escaped.
 /// - `href` on `a`/`link` is strictly validated with `html.Url.parse` (allowing relative
@@ -60,7 +62,7 @@ pub fn parts_to_html(parts: [MessagePart]) -> html.Html {
     let i = 0u64
     while i < parts.len() {
         match parts[i] {
-            .Text(s) => html.escape_text_into(s, mut out)
+            .Text(s) => emit_html_text_with_bdi(s, mut out)
             .OpenTag { name, attrs } => {
                 let mapped = map_allowlisted_open_tag(name)
                 if !mapped.is_empty() {
@@ -127,8 +129,56 @@ priv fn map_allowlisted_open_tag(name: str) -> str {
         "sub" => "sub"
         "sup" => "sup"
         "span" => "span"
+        "bdi" => "bdi"
         "a" | "link" => "a"
         _ => ""
+    }
+}
+
+/// HTML-escapes `s` while lowering Unicode BiDi isolate spans (`FSI`/`LRI`/`RLI`..`PDI`)
+/// into semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` elements (bounded to
+/// `MAX_TEMPLATE_DEPTH` and auto-closed on unbalanced inputs for XSS/DOM safety).
+priv fn emit_html_text_with_bdi(s: str, mut out: std.bytes.Bytes) {
+    let raw: [u8] = s
+    let n = raw.len()
+    let seg_start = 0u64
+    let bdi_depth = 0u64
+    let i = 0u64
+    while i < n {
+        if raw[i] == 0xE2u8 && i + 2u64 < n && raw[i + 1u64] == 0x81u8 {
+            let b2 = raw[i + 2u64]
+            if b2 >= 0xA6u8 && b2 <= 0xA9u8 {
+                if i > seg_start {
+                    html.escape_text_into(s[seg_start..i], mut out)
+                }
+                if b2 == 0xA9u8 {
+                    if bdi_depth > 0u64 {
+                        out.push_str("</bdi>")
+                        bdi_depth = bdi_depth - 1u64
+                    }
+                } else if bdi_depth < MAX_TEMPLATE_DEPTH {
+                    if b2 == 0xA6u8 {
+                        out.push_str("<bdi dir=\"ltr\">")
+                    } else if b2 == 0xA7u8 {
+                        out.push_str("<bdi dir=\"rtl\">")
+                    } else {
+                        out.push_str("<bdi>")
+                    }
+                    bdi_depth = bdi_depth + 1u64
+                }
+                i = i + 3u64
+                seg_start = i
+                continue
+            }
+        }
+        i = i + 1u64
+    }
+    if n > seg_start {
+        html.escape_text_into(s[seg_start..n], mut out)
+    }
+    while bdi_depth > 0u64 {
+        out.push_str("</bdi>")
+        bdi_depth = bdi_depth - 1u64
     }
 }
 

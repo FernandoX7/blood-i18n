@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from arch_localizer import (  # noqa: E402
     check_data_provider_purity,
     check_localizer_purity,
+    check_mf2_functions_purity,
     check_pure_services,
 )
 
@@ -62,9 +63,22 @@ VALID_DATA_PROVIDER_SRC = (
     "}\n"
 )
 
+VALID_MF2_FUNCTIONS_SRC = (
+    "namespace i18n\n"
+    "pub service Mf2Functions {\n"
+    "    fn has_function(name: str) -> bool;\n"
+    "}\n"
+    "pub layer Mf2Functions.Empty: Mf2Functions {\n"
+    "    fn has_function(_name: str) -> bool { false }\n"
+    "}\n"
+    "pub layer Mf2Functions.Registry(registry: FunctionRegistry): Mf2Functions {\n"
+    "    fn has_function(name: str) -> bool { registry.contains(name) }\n"
+    "}\n"
+)
+
 
 def _make_pure_services_repo(tmp: Path) -> Path:
-    for d in ("tests", "examples", "scripts", ".githooks", "locale", "catalog", "data", "tools"):
+    for d in ("tests", "examples", "scripts", ".githooks", "locale", "catalog", "data", "mf2", "tools"):
         (tmp / d).mkdir()
     consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
     lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n"
@@ -80,6 +94,7 @@ def _make_pure_services_repo(tmp: Path) -> Path:
         "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
         "catalog/localizer.blood": VALID_LOCALIZER_SRC,
         "data/provider.blood": VALID_DATA_PROVIDER_SRC,
+        "mf2/mf2_functions.blood": VALID_MF2_FUNCTIONS_SRC,
         "tests/bench_tests.blood": "namespace i18n\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
         "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n{lint_cmd}",
         ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
@@ -99,7 +114,7 @@ class PureServicesSensorTests(unittest.TestCase):
     def test_positive_control_passes_purity_and_main(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = _make_pure_services_repo(Path(td))
-            for fn in (check_localizer_purity, check_data_provider_purity, check_pure_services):
+            for fn in (check_localizer_purity, check_data_provider_purity, check_mf2_functions_purity, check_pure_services):
                 errs: list[str] = []
                 fn(errs, root)
                 self.assertEqual(errs, [], fn.__name__)
@@ -225,9 +240,13 @@ class PureServicesSensorTests(unittest.TestCase):
             self.assertTrue(any("cldrgen.py --check" in e for e in errs), errs)
 
     def test_requires_data_and_localizer_modules_classified(self) -> None:
-        for mod in ("catalog/localizer.blood", "catalog/pseudo.blood", "catalog/audit_report.blood"):
+        for mod in (
+            "catalog/localizer.blood", "catalog/pseudo.blood", "catalog/audit_report.blood",
+            "mf2/mf2_functions.blood", "mf2/mf2_lex.blood", "mf2/mf2_datetime_unit.blood", "mf2/mf2_diag.blood",
+        ):
             self.assertIn(mod, ARCH.MESSAGE_MODULES)
         for mod in (
+            "locale/bidi.blood",
             "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood",
             "data/cldr_numbers.blood", "data/cldr_dates.blood", "data/cldr_display.blood",
             "data/blob.blood", "data/provider.blood",
@@ -244,3 +263,48 @@ class PureServicesSensorTests(unittest.TestCase):
                 self.assertTrue(any("data/provider.blood: unclassified library module" in e for e in errs), errs)
             finally:
                 ARCH.CORE_MODULES = orig
+
+    def test_mf2_functions_purity_layering_and_required_layers(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = _make_pure_services_repo(Path(td))
+            # Missing required built-in layers must fail.
+            (root / "mf2" / "mf2_functions.blood").write_text(
+                "namespace i18n\npub service Mf2Functions { fn has_function(name: str) -> bool; }\n",
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            check_mf2_functions_purity(errs, root)
+            self.assertTrue(any("Mf2Functions.Empty" in e for e in errs), errs)
+            self.assertTrue(any("Mf2Functions.Registry" in e for e in errs), errs)
+
+            # Host services & Localizer forbidden inside Mf2Functions, while DataProvider is allowed.
+            for leak_svc in ("std.sys.Fs", "std.sys.Net", "Localizer"):
+                bad_mf2 = VALID_MF2_FUNCTIONS_SRC.replace(
+                    "pub layer Mf2Functions.Empty: Mf2Functions {",
+                    f"pub layer Mf2Functions.Empty: Mf2Functions needs {{ {leak_svc} }} {{",
+                    1,
+                )
+                (root / "mf2" / "mf2_functions.blood").write_text(bad_mf2, encoding="utf-8")
+                errs = []
+                check_mf2_functions_purity(errs, root)
+                self.assertTrue(any(leak_svc in e and "Mf2Functions.Empty" in e for e in errs), (leak_svc, errs))
+
+            ok_mf2 = VALID_MF2_FUNCTIONS_SRC.replace(
+                "pub layer Mf2Functions.Empty: Mf2Functions {",
+                "pub layer Mf2Functions.Empty: Mf2Functions needs { DataProvider } {",
+                1,
+            )
+            (root / "mf2" / "mf2_functions.blood").write_text(ok_mf2, encoding="utf-8")
+            ok_errs: list[str] = []
+            check_pure_services(ok_errs, root)
+            self.assertEqual(ok_errs, [])
+
+            # Core modules cannot reference Mf2Functions or FormatResult.
+            for leak in (
+                "pub fn bad() needs { Mf2Functions } {}",
+                "pub fn bad() -> Option<FormatResult> { .None }",
+            ):
+                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                errs = []
+                ARCH.check_library_purity_and_layering(errs, root)
+                self.assertTrue(any("core-layer violation" in e for e in errs), (leak, errs))
