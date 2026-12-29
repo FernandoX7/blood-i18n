@@ -9,7 +9,7 @@ Please report security issues privately rather than opening a public GitHub issu
 
 ## Security & Robustness Invariants
 
-`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, translation templates, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`, and `service i18n.Localizer` with zero host service leaks).
+`blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, translation templates, binary `.bdat` CLDR data packs, and JSON catalog payloads safely (`caps: []`, zero FFI, zero `std.Unsafe`, and pure algebraic effects `service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions` with zero host service leaks).
 
 ### Bounded Resource Limits (DoS Protection)
 
@@ -31,6 +31,7 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 | `MAX_JSON_CATALOG_DEPTH` | `16` levels | Nested JSON object flattening |
 | `MAX_JSON_CATALOG_KEYS` | `65,536` keys | Flattened catalog entry count |
 | `MAX_CATALOG_MAP_BYTES` | `16,777,216` bytes (16 MiB) | Combined `std.SecureMap` backing-table bytes in `Catalog` / `CompiledCatalog` |
+| `MAX_DATA_BLOB_BYTES` | `33,554,432` bytes (32 MiB) | `BlobProvider.from_bytes` binary `.bdat` CLDR data pack loading (with FNV-1a checksum & offset bounds) |
 
 ### HashDoS Hardening & JSON Catalog Memory Budgeting
 
@@ -41,11 +42,11 @@ All public parsers enforce strict upfront bounds in `i18n.blood` using overflow-
 
 ### XSS-Safe HTML & `CatalogAudit` v2 Hazard Detection
 
-- **HTML Rendering (`parts_to_html` / `Localizer.html` / `Translator.html`):** Literal text and interpolated argument strings are HTML-escaped via `html.escape_text_into`. Only the 16 allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`, `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a`/`link`, `br`, `wbr`) are emitted; non-allowlisted tags such as `script`, `iframe`, or `style` are stripped while keeping inner text escaped. Anchor `href` attributes are validated with `html.Url.parse` (allowing relative references plus `http:`, `https:`, `mailto:`, and `tel:` schemes while rejecting `javascript:`, `data:`, `vbscript:`, and ASCII control bytes), and `target="_blank"` anchors automatically enforce `rel="noopener noreferrer"`.
+- **HTML Rendering (`parts_to_html` / `Localizer.html` / `Translator.html` / `FormatResult.to_html`):** Literal text and interpolated argument strings are HTML-escaped via `html.escape_text_into`. Only the 17 allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`, `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`, `a`/`link`, `br`, `wbr`) are emitted; non-allowlisted tags such as `script`, `iframe`, or `style` are stripped while keeping inner text escaped. Runtime BiDi isolate controls (`FSI`/`LRI`/`RLI`..`PDI`) are lowered into balanced semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` elements with automatic closing on unbalanced spans. Anchor `href` attributes are validated with `html.Url.parse` (allowing relative references plus `http:`, `https:`, `mailto:`, and `tel:` schemes while rejecting `javascript:`, `data:`, `vbscript:`, and ASCII control bytes), and `target="_blank"` anchors automatically enforce `rel="noopener noreferrer"`.
 - **`CatalogAudit` v2 Security Checks (`catalog/catalog_audit.blood`):**
   - `AuditIssueKind.TerminalHazard`: Scans raw base and target template strings using Blood `0.0.26`'s `std.text.term_hazard_at` / `std.text.is_term_hazard` (allowing legitimate `\n` and `\t` whitespace) to catch NUL/CR/ESC/C0/C1 control sequences, `U+2028..=U+2029`, and BiDi Trojan-Source spoofing controls (`U+061C`, `U+200E..=U+200F`, `U+202A..=U+202E`, `U+2066..=U+2069`) before templates reach CLI/TUI terminals, formatting details with safe `U+XXXX` hex codes.
   - `AuditIssueKind.DisallowedHtmlTag`: Flags inline MF2 tags outside the HTML allowlist (and malformed void/non-void usage of `br`/`wbr`) in CI before runtime rendering strips them, exportable via `AuditReport.to_json()` and `AuditReport.to_sarif()` (SARIF `2.1.0`).
 
 ## Supported Versions
 
-Security fixes target the latest `0.3.x` release on Blood `0.0.26`.
+Security fixes target the latest `0.4.x` release on Blood `0.0.26`.

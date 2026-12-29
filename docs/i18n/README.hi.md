@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>नेटिव और WebAssembly के लिए शुद्ध Blood अंतर्राष्ट्रीयकरण और Unicode MessageFormat 2.0</b><br>
-  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · 7.51 ns बहुवचन</i>
+  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · MF2 WG 450/450 · BiDi 27.5 ns</i>
 </p>
 
 <p align="center">
@@ -16,9 +16,9 @@
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT लाइसेंस"></a>
   <a href="https://hol.org/registry/blood-lang/awesome-blood-i18n/trust?utm_source=hol_marketplace&amp;utm_medium=blood_badge&amp;utm_campaign=blood&amp;utm_content=awesome-blood-i18n&amp;utm_term=awesome_blood"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-i18n&amp;style=flat" alt="HOL Blood स्कैन"></a>
   <br>
-  <a href="#features"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 और MF2"></a>
+  <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 और MF2"></a>
   <a href="#features"><img src="https://img.shields.io/badge/Decimal-Exact%2096--bit-059669?style=flat" alt="सटीक 96-बिट Decimal"></a>
-  <a href="#examples"><img src="https://img.shields.io/badge/15--Locale-Verified-0284C7?style=flat" alt="15 भाषाओं में सत्यापित"></a>
+  <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Conformance-Verified-0284C7?style=flat" alt="अनुरूपता सत्यापित"></a>
   <a href="https://tinyblood.com/"><img src="https://img.shields.io/badge/Production-tinyblood.com-0D9488?style=flat" alt="प्रोडक्शन · tinyblood.com"></a>
 </p>
 
@@ -27,6 +27,7 @@
   <a href="#features">मुख्य विशेषताएं</a> ·
   <a href="#examples">उदाहरण</a> ·
   <a href="#benchmarks">बेंचमार्क</a> ·
+  <a href="../CONFORMANCE.md">अनुरूपता</a> ·
   <a href="#used-in-production">प्रोडक्शन उपयोग</a> ·
   <a href="#compatibility">संगतता</a> ·
   <a href="#roadmap">रोडमैप</a> ·
@@ -54,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.26 · शून्य <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub>सत्यापित <code>wasm32-unknown-unknown</code></sub></td>
-    <td align="center" width="25%"><b>7.51 ns · 0 आवंटन</b><br><sub>CLDR v48 के 6-रूप बहुवचन</sub></td>
-    <td align="center" width="25%"><b>15 भाषाएं · MF2</b><br><sub>LDML भाग 9 और सटीक Decimal</sub></td>
+    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>333,344</code> B / <code>360,000</code> B बजट</sub></td>
+    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 कार्डिनल · 108 ऑर्डिनल · 166 मुद्राएं</sub></td>
+    <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML भाग 9 · स्वतः BiDi &lt;bdi&gt;</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) Blood <code>0.0.26</code> के लिए एक आत्मनिर्भर अंतर्राष्ट्रीयकरण लाइब्रेरी है। यह एक सीमित और HashDoS-सुरक्षित <code>caps: []</code> पैकेज के भीतर इनलाइन <code>Copy</code> BCP 47 लोकेल, RFC 4647 नेगोशिएशन, 6-श्रेणी के CLDR v48 बहुवचन, Unicode MessageFormat 2.0, पूर्व-संकलित <code>CompiledCatalog</code>, शुद्ध बीजगणितीय प्रभाव <code>service i18n.Localizer</code>, स्यूडोलोकलाइज़ेशन और XSS-सुरक्षित HTML रेंडरिंग को एक साथ लाती है।</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) Blood <code>0.0.26</code> के लिए एक आत्मनिर्भर अंतर्राष्ट्रीयकरण लाइब्रेरी है। यह एक सीमित और HashDoS-सुरक्षित <code>caps: []</code> पैकेज के भीतर इनलाइन <code>Copy</code> BCP 47 लोकेल, Unicode 18.0.0 BiDi पहचान और अलगाव, SHA-256-पिन किए गए ऑफ़लाइन CLDR v48 डेटा के साथ प्लग करने योग्य <code>service i18n.DataProvider</code>, पूर्ण Unicode MessageFormat 2.0 (LDML भाग 9) व कस्टम <code>service i18n.Mf2Functions</code>, पूर्व-संकलित <code>CompiledCatalog</code>, शुद्ध बीजगणितीय प्रभाव <code>service i18n.Localizer</code>, स्यूडोलोकलाइज़ेशन और XSS-सुरक्षित HTML रेंडरिंग को एक साथ लाती है।</sub></p>
 
 ---
 
@@ -76,13 +77,13 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.3.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
         }
     ]
 }
 ```
 
-`Catalog` को एक बार संकलित करें और `Localizer.Catalog` के साथ `service i18n.Localizer` को दायरे में जोड़ें (या `Translator.from_compiled` से उधार लें) ताकि बिना किसी क्लोनिंग के MF2 रिच HTML, सटीक मुद्राएं, बाइट इकाइयां और RTL जांच फ़ॉर्मैट की जा सकें:
+`Catalog` को एक बार संकलित करें और `Localizer.Catalog` के साथ `service i18n.Localizer` को दायरे में जोड़ें (या `Translator.from_compiled` से उधार लें) ताकि बिना किसी क्लोनिंग के स्वतः `<bdi>` अलगाव वाले MF2 रिच HTML, सटीक मुद्राएं, बाइट इकाइयां और RTL जांच फ़ॉर्मैट की जा सकें:
 
 ```blood
 let en = i18n.Locale.parse("en-US")?
@@ -106,12 +107,13 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | क्षेत्र | क्षमताएं | मॉड्यूल |
 |---|---|---|
-| **BCP 47 और RTL** | इनलाइन `Copy` सबटैग (`Language`, `Script`, `Region`), मानक `-u-` एक्सटेंशन (`ca`, `co`, `hc`, `ms`, `nu`), `NonEmptyVec` फ़ॉलबैक श्रृंखला, पुराने उपनाम (`iw` से `he`, `zh-CN` से `zh-Hans-CN`), CLDR संभावित सबटैग, Open Graph और URL स्लग, `TextDirection` (`Ltr` / `Rtl`)। | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/locale_tables.blood` |
+| **CLDR v48 डेटा और `DataProvider`** | ऑफ़लाइन SHA-256-पिन की गई CLDR `48.2.3` तालिकाएं (`BakedProvider` कॉम्पैक्ट कोर + ज़ीरो-कॉपी `.bdat` v1 `BlobProvider.from_bytes`) और शुद्ध `service i18n.DataProvider` (`caps: []`)। | `data/provider.blood`, `data/blob.blood`, `data/cldr_*.blood` |
+| **BCP 47, RTL और BiDi** | इनलाइन `Copy` सबटैग (`Language`, `Script`, `Region`), मानक `-u-` एक्सटेंशन (`ca`, `co`, `hc`, `ms`, `nu`), `NonEmptyVec` फ़ॉलबैक श्रृंखला, CLDR संभावित सबटैग और उपनाम, 37-लिपि RTL, शून्य-आवंटन Unicode 18.0.0 `TextDirection.detect`। | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
 | **HTTP और POSIX नेगोशिएशन** | सीमित RFC 9110 `Accept-Language` पार्सर (सटीक हजारवें भाग में `q`, `;q=0` बहिष्करण), RFC 4647 लुकअप और फ़िल्टरिंग, `LC_ALL` / `LC_MESSAGES` / `LANG` पहचान। | `locale/negotiate.blood`, `i18n.blood` |
-| **6-रूप CLDR बहुवचन** | 28+ भाषाओं के लिए `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) पर `Zero`, `One`, `Two`, `Few`, `Many`, `Other` में सटीक कार्डिनल और ऑर्डिनल नियम। | `plural.blood`, `plural_operands.blood` |
-| **MF2, संकलित IR और HTML** | LDML भाग 9 `.input`, `.local`, बहु-चयनकर्ता `.match`, इनलाइन `:number` / `:percent` / `:currency` / `:bytes`, पूर्व-संकलित `CompiledMessage` IR, ICU1 संगतता, `MessagePart` स्पैन, और `html.Url.parse` के साथ XSS-सुरक्षित `html.Html`। | `mf2/mf2.blood`, `mf2/mf2_eval.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
-| **सटीक संख्याएं और मुद्रा** | 96-बिट `decimal.Decimal` फ़ॉर्मैटिंग (पश्चिमी `3,3` और भारतीय `3,2` समूहन), शून्य-आवंटन `*_into` और `parse_decimal`, अरबी/हिब्रू/फ़ारसी/उर्दू प्रतीक, 39 ISO 4217 मुद्राएं, `Standard` और `Accounting` शैलियां। | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
-| **इकाइयां, तिथियां, सूचियां और नाम** | SI/IEC बाइट्स, `MP`, `px`, `ms`, `dB`, `MonthForm` (`Format` बनाम `Standalone`) के साथ `std.time` सिविल तिथियां, `RelativeStyle.Auto` (`yesterday`), CLDR `Conjunction` / `Disjunction` / `Unit` सूचियां, `Intl.DisplayNames`। | `units.blood`, `datetime/datetime.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **6-रूप CLDR बहुवचन और श्रेणियां** | `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) पर 224 कार्डिनल, 108 ऑर्डिनल और 91 बहुवचन-श्रेणी भाषाओं के लिए `Zero`, `One`, `Two`, `Few`, `Many`, `Other` नियम। | `plural.blood`, `plural_operands.blood` |
+| **पूर्ण MF2, संकलित IR और `<bdi>` HTML** | LDML भाग 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, कस्टम `:ns:func` (`FunctionRegistry` व `service Mf2Functions`), `@attr`, नैदानिक `FormatResult`, स्वतः `FSI`..`PDI` और `<bdi>` अलगाव, पूर्व-संकलित `CompiledMessage`, XSS-सुरक्षित `html.Html` (17 अनुमत टैग)। | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
+| **सटीक संख्याएं और 166 मुद्राएं** | 96-बिट `decimal.Decimal` फ़ॉर्मैटिंग (पश्चिमी `3,3` और भारतीय `3,2` समूहन), 5 अंक प्रणालियां (`latn`, `arab`, `arabext`, `deva`, `beng`), शून्य-आवंटन `*_into` और `parse_decimal`, सभी 166 सक्रिय ISO 4217 मुद्राएं + 255 क्षेत्रीय डिफ़ॉल्ट, `Standard` और `Accounting` शैलियां। | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
+| **इकाइयां, तिथियां, सूचियां और नाम** | SI/IEC बाइट्स, `MP`, `px`, `ms`, `dB`, `CalendarForm` (`Format` बनाम `Standalone`) के साथ `std.time` तिथियां/तिमाही/युग/दिन-अवधि, `RelativeStyle.Auto`, CLDR सूचियां, `Intl.DisplayNames` (`language`, `script`, `region`, `currency`)। | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
 | **`Localizer`, `Catalog` और Audit v2** | शुद्ध `service i18n.Localizer` (`Catalog`, `Static`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` बजट, `CompiledCatalog`, ज़ीरो-क्लोन `Translator`, और `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON और SARIF `2.1.0`)। | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
@@ -133,6 +135,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | [`examples/04_numbers_currency_dates.blood`](../../examples/04_numbers_currency_dates.blood) | भारतीय `3,2` समूहन, `parse_decimal` (`de-DE`), `.Accounting` `USD`, सापेक्ष `yesterday`, सिविल तिथि, `DisplayNames`। |
 | [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | नेस्टेड `Catalog.from_json` + `CatalogAudit` जो पोलिश `MissingPluralBranch` बनाम स्वच्छ 4-रूप कैटलॉग की जांच करता है। |
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `Localizer.Catalog`, `Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)`, और `Localizer.Keys` के साथ `service i18n.Localizer`। |
+| [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`, MF2 `:datetime` / `:unit` / `:list`, `FunctionRegistry` के माध्यम से कस्टम `:acme:badge`, और स्वतः `<bdi>` अलगाव। |
 
 ---
 
@@ -143,21 +146,25 @@ Apple Silicon पर मापा गया (`blood bench --samples 5`, Blood `0
 
 | बेंचमार्क | कार्यभार | माध्यिका (ns/iter) | p95 (ns/iter) | अधिकतम RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `7.50` | `7.58` | `2.3 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `7.51` | `7.78` | `2.3 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `23.02` | `25.39` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `26.40` | `27.19` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `33.24` | `33.80` | `2.3 MiB` |
-| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `58.09` | `62.76` | `2.5 MiB` |
-| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `58.77` | `60.81` | `2.2 MiB` |
-| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `77.37` | `77.77` | `2.6 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `104.2` | `105.2` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `105.1` | `107.2` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `119.9` | `120.1` | `2.5 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `268.1` | `269.0` | `2.3 MiB` |
-| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `299.1` | `307.5` | `2.4 MiB` |
-| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `431.6` | `443.1` | `2.4 MiB` |
-| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `743.1` | `747.2` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 आवंटन) | `27.46` | `29.29` | `2.3 MiB` |
+| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `29.74` | `31.77` | `2.4 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `44.31` | `48.58` | `2.4 MiB` |
+| `i18n.bench_parse_decimal_arab` | पूर्वी अरबी (`ar-SA`) अंक मानकीकरण + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `79.86` | `89.07` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` बहुवचन + श्रेणी + मुद्रा + माह | `83.54` | `84.89` | `2.5 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `91.91` | `101.3` | `2.4 MiB` |
+| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `126.7` | `135.3` | `2.3 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `148.7` | `165.7` | `2.5 MiB` |
+| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
+| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `164.9` | `168.7` | `2.6 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | पूर्व-संकलित MF2 `:datetime` + स्वतः `<bdi>` `html_into` | `210.4` | `242.3` | `2.6 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `249.1` | `279.9` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `401.1` | `454.7` | `2.4 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
+| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `439.6` | `487.7` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `477.7` | `650.8` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
 
 ---
 
@@ -171,13 +178,14 @@ Apple Silicon पर मापा गया (`blood bench --samples 5`, Blood `0
 <a id="compatibility"></a>
 ## संगतता और सत्यापन
 
-- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`339,186` B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
-- **सुरक्षा और DoS सीमाएं:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) का उपयोग करके इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों और `std.SecureMap` `capacity_bytes` पर सख्त सीमाएं लागू करता है; [SECURITY.md](../../SECURITY.md) देखें।
+- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`333,344` B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
+- **मानक अनुरूपता:** आधिकारिक Unicode MF2 WG सुइट (`LDML48.2`, **450/450** गैर-NFC परीक्षण उत्तीर्ण; 11 NFC मामले प्रलेखित) और Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन श्रेणियां, **166/166** ISO 4217 मुद्राएं, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`) के विरुद्ध ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
+- **सुरक्षा और DoS सीमाएं:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) का उपयोग करके इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, `MAX_DATA_BLOB_BYTES`, और `std.SecureMap` `capacity_bytes` पर सख्त सीमाएं लागू करता है; [SECURITY.md](../../SECURITY.md) देखें।
 - **सत्यापन सुइट:**
 
 ```sh
-./scripts/gate.sh                      # हार्नेस, आर्किटेक्चर, सेंसर परीक्षण, check, lint --dead, test, --release --guard, उदाहरण, 0-इम्पोर्ट wasm32
-blood test --fuzz 10s --tag fuzz       # 12 फ़ज़ लक्ष्यों पर कवरेज-निर्देशित VM फ़ज़िंग
+./scripts/gate.sh                      # हार्नेस, आर्किटेक्चर, सेंसर, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 7 उदाहरण, 0-इम्पोर्ट wasm32
+blood test --fuzz 10s --tag fuzz       # 16 फ़ज़ लक्ष्यों पर कवरेज-निर्देशित VM फ़ज़िंग
 blood test --asan --skip-tag fuzz      # नेटिव AddressSanitizer सुइट
 blood bench --samples 5                # सांख्यिकीय माइक्रोबेंचमार्क (-O3)
 ```
@@ -187,7 +195,7 @@ blood bench --samples 5                # सांख्यिकीय मा�
 <a id="roadmap"></a>
 ## रोडमैप और 1.0-पूर्व स्थिति
 
-`blood-i18n` को **आधिकारिक Blood `pkg/i18n` स्तर की प्रथम श्रेणी गुणवत्ता** (`v1.0.0`) के लिए सक्रिय रूप से विकसित किया जा रहा है: `v0.3.0` के संकलित ज़ीरो-क्लोन कैटलॉग और `service i18n.Localizer` की नींव पर आगे डेटा-संचालित CLDR v48 और पूर्ण MF2 अनुरूपता, प्लग करने योग्य `DataProvider`, Unicode कोलेशन, `i18n.gen` कंपाइल-टाइम टाइप-सेफ़ कोडजेन, और इकोसिस्टम ब्रिज (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`) जोड़े जाएंगे।
+`blood-i18n` को **आधिकारिक Blood `pkg/i18n` स्तर की प्रथम श्रेणी गुणवत्ता** (`v1.0.0`) के लिए सक्रिय रूप से विकसित किया जा रहा है: `v0.4.0` की ऑफ़लाइन CLDR v48 पाइपलाइन, प्लग करने योग्य `service i18n.DataProvider`, पूर्ण Unicode MF2 अनुरूपता और स्वतः BiDi अलगाव की नींव पर आगे सार्वभौमिक CLDR `MeasureUnit` और श्रेणी फ़ॉर्मैटिंग, Unicode UCA कोलेशन, `i18n.gen` कंपाइल-टाइम टाइप-सेफ़ कोडजेन, और इकोसिस्टम ब्रिज (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`) जोड़े जाएंगे।
 
 > [!NOTE]
 > Blood (`0.0.x`) और `blood-i18n` (`0.x`) दोनों 1.0 से पहले के चरण में हैं और तेज़ी से विकसित हो रहे हैं। `v1.0.0` की ओर बढ़ते हुए आगामी माइनर रिलीज़ में जानबूझकर किए गए ब्रेकिंग API बदलाव शामिल हो सकते हैं। आगामी मील के पत्थर और डिज़ाइन लक्ष्य [docs/ROADMAP.md](../ROADMAP.md) में देखें।
@@ -197,7 +205,7 @@ blood bench --samples 5                # सांख्यिकीय मा�
 <a id="license"></a>
 ## योगदान और लाइसेंस
 
-योगदान का स्वागत है। पुल अनुरोध खोलने से पहले कृपया [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), और [CHANGELOG.md](../../CHANGELOG.md) पढ़ें।
+योगदान का स्वागत है। पुल अनुरोध खोलने से पहले कृपया [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), [docs/CONFORMANCE.md](../CONFORMANCE.md), और [CHANGELOG.md](../../CHANGELOG.md) पढ़ें।
 
 यदि `blood-i18n` आपके Blood प्रोजेक्ट में मदद करता है, तो रिपॉजिटरी को स्टार करें या [GitHub पर विकास को स्पॉन्सर करें](https://github.com/sponsors/FernandoX7)।
 

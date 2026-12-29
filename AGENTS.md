@@ -1,6 +1,6 @@
 # blood-i18n Agent Map
 
-Pure-Blood (`0.0.26`) i18n/l10n library (`Package { name: "i18n", version: "0.3.0", caps: [] }`) with Blood Lexicon enforcement (`blood-lint.json` `{"lexicon": true}`), Blood `pkg/` internal subfolders (`data/`, `locale/`, `number/`, `datetime/`, `mf2/`, `catalog/` under flat `namespace i18n`), targeting native macOS/Linux, Blood VM, and 0-import `wasm32-unknown-unknown` (`<= 360,000` B).
+Pure-Blood (`0.0.26`) i18n/l10n library (`Package { name: "i18n", version: "0.4.0", caps: [] }`) with Blood Lexicon enforcement (`blood-lint.json` `{"lexicon": true}`), Blood `pkg/` internal subfolders (`data/`, `locale/`, `number/`, `datetime/`, `mf2/`, `catalog/` under flat `namespace i18n`), targeting native macOS/Linux, Blood VM, and 0-import `wasm32-unknown-unknown` (`<= 360,000` B).
 
 **Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. At the start of every session run `blood --version` and `blood update --check` (plus check the latest `anomalyco/blood` release `UPGRADE.md` / `api-diff.txt`), then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the public pre-1.0 roadmap.
 
@@ -15,12 +15,13 @@ Pure-Blood (`0.0.26`) i18n/l10n library (`Package { name: "i18n", version: "0.3.
 ## Exact Verification Commands
 
 ```sh
-./scripts/gate.sh                      # Full 8-stage gate (harness, arch, sensor tests, cldrgen --check, check, lint --dead + lexicon JSON, test, guard, examples, 0-import wasm32 + budget)
+./scripts/gate.sh                      # Full 8-stage gate (harness, arch, sensor tests, cldrgen+conformancegen --check, check, lint --dead + lexicon JSON, test, guard, examples, 0-import wasm32 + budget)
 python3 -B scripts/check-harness.py    # AI harness, vendor ban, AGENTS.md caps, stale claims, links, CI & 15-README parity
 python3 -B scripts/check-arch.py       # Pure-Blood caps: [], lexicon opt-in, subfolder/service purity, WASM budget, bench --entry sync, @tag("fuzz") & examples
 python3 -B scripts/test-sensors.py     # Permanent adversarial regression suite for sensors, YAML/CI fallback & pre-commit hook
 python3 -B tools/cldrgen/cldrgen.py --check # Offline SHA-256 lock + byte-for-byte determinism check for CLDR v48 Blood tables & BDAT packs
-blood test --fuzz 10s --tag fuzz       # Coverage-guided VM fuzzing across all 14 fuzz targets
+python3 -B tools/conformancegen/conformancegen.py --check # Offline SHA-256 lock + byte-for-byte check for MF2 WG & CLDR v48 conformance tables
+blood test --fuzz 10s --tag fuzz       # Coverage-guided VM fuzzing across all 16 fuzz targets
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer suite
 blood bench --samples 5                # Statistical microbenchmarks (-O3; use --compare for diffs)
 ```
