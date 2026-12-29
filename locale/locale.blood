@@ -45,15 +45,12 @@ impl std.SipHash for Locale {
 
 /// Returns the writing direction (`Ltr` or `Rtl`) for `l`, honoring explicit script
 /// overrides (e.g. `ar-Latn` -> `.Ltr`, `az-Arab` / `pa-PK` / `ff-Adlm` -> `.Rtl`)
-/// and CLDR default scripts for RTL languages. Zero heap allocations.
+/// and CLDR v48 likely scripts for multi-script regions and RTL languages. Zero heap allocs.
 pub fn Locale.direction(l: Locale) -> TextDirection {
     if l.script is .Some(s) { return if is_rtl_script(s) { .Rtl } else { .Ltr } }
     if l.r#region is .Some(r) {
-        if (l.language == LANG_AZ && r == REG_IR)
-            || (l.language == LANG_PA && r == REG_PK)
-            || (l.language == LANG_UZ && r == REG_AF)
-        {
-            return .Rtl
+        if cldr_likely_lr(l.language, r) is .Some(s) {
+            return if is_rtl_script(s) { .Rtl } else { .Ltr }
         }
     }
     if is_rtl_language(l.language) { .Rtl } else { .Ltr }
@@ -76,7 +73,7 @@ pub fn Locale.parse(input: str) -> Locale fails { Error } {
     let lens = [0u8; 32]
     let count = split_locale_spans(raw, input, mut starts, mut lens)?
 
-    if n <= 12u64 && count >= 2u64 {
+    if n <= 16u64 && count >= 2u64 {
         let gf_buf = [0u8; 16]
         let gi = 0u64
         while gi < n {
@@ -328,17 +325,17 @@ priv fn parse_subtag_spans(raw: [u8], input: str, starts: [u8; 32], lens: [u8; 3
     let lang_alias = canonical_language_alias(lang)
     lang = lang_alias.0
     let script: Option<Script> = lang_alias.1
+    let reg: Option<Region> = lang_alias.2
 
     if idx < count {
         let cs = starts[idx].to_u64()
         let cl = lens[idx].to_u64()
         if cl == 4u64 && span_all_alpha(raw, cs, cs + cl) {
-            script = .Some(Script { raw: pack_title_u32_span(raw, cs) })
+            script = .Some(canonical_script_alias(Script { raw: pack_title_u32_span(raw, cs) }))
             idx = idx + 1u64
         }
     }
 
-    let reg: Option<Region> = .None
     if idx < count {
         let cs = starts[idx].to_u64()
         let cl = lens[idx].to_u64()

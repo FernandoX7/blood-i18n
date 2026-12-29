@@ -1,30 +1,38 @@
-/// Proleptic Gregorian civil date and time formatting built on `std.time`, honoring
-/// BCP 47 `-u-hc-*` hour cycle extensions and providing zero-alloc `*_into` buffer writers.
-/// Relative-time formatting (`RelativeUnit`, `RelativeStyle`, `format_relative_time*`)
-/// lives in `datetime/relative_time.blood`.
+/// Proleptic Gregorian civil date and time formatting built on `std.time` and generated
+/// CLDR v48 tables (`data/cldr_dates.blood`), supporting format & standalone months,
+/// weekdays, quarters, eras, day periods, BCP 47 `-u-hc-*` hour cycles, and zero-alloc `*_into` writers.
 namespace i18n
 
 /// Verbosity style for localized civil dates.
 @derive(Copy, Eq, Show)
 pub enum DateStyle {
+    /// Numeric short date (e.g. `"12/26/2026"`, `"26.12.2026"`).
     Short
+    /// Abbreviated month date (e.g. `"Dec 26, 2026"`).
     Medium
+    /// Full month date (e.g. `"December 26, 2026"`).
     Long
+    /// Full date including weekday (e.g. `"Saturday, December 26, 2026"`).
     Full
 }
 
 /// Verbosity style for localized clock times.
 @derive(Copy, Eq, Show)
 pub enum TimeStyle {
+    /// Hour and minute (`"3:30\u{00A0}PM"`, `"15:30"`).
     Short
+    /// Hour, minute, and second (`"3:30:45\u{00A0}PM"`, `"15:30:45"`).
     Medium
 }
 
 /// Clock cycle preference (`Auto` honors BCP 47 `-u-hc-*` if set, else the locale's CLDR default).
 @derive(Copy, Eq, Show)
 pub enum ClockCycle {
+    /// Honor BCP 47 `-u-hc-*` extension if present, else the locale's CLDR default.
     Auto
+    /// Force 12-hour clock (`1..12` with AM/PM).
     Hour12
+    /// Force 24-hour clock (`00..23`).
     Hour24
 }
 
@@ -32,8 +40,51 @@ pub enum ClockCycle {
 /// `Standalone` for nominative calendar headers (`"styczeń"`).
 @derive(Copy, Eq, Show)
 pub enum MonthForm {
+    /// Grammatical form used inside full date phrases.
     Format
+    /// Nominative standalone form used for headers and pickers.
     Standalone
+}
+
+/// Grammatical context for localized calendar symbols (`Format` inside dates vs
+/// `Standalone` for headers/labels, e.g. German `"Sa."` vs `"Sa"`, Finnish `"maanantaina"` vs `"maanantai"`).
+@derive(Copy, Eq, Show)
+pub enum CalendarForm {
+    /// Grammatical form used inside full date phrases.
+    Format
+    /// Standalone form used in calendar headers and labels.
+    Standalone
+}
+
+/// Calendar quarter (`Q1`..`Q4`).
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum Quarter {
+    /// First calendar quarter (Jan-Mar).
+    Q1
+    /// Second calendar quarter (Apr-Jun).
+    Q2
+    /// Third calendar quarter (Jul-Sep).
+    Q3
+    /// Fourth calendar quarter (Oct-Dec).
+    Q4
+}
+
+/// Gregorian calendar era (`Bce` / `Ce`).
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum Era {
+    /// Before Common Era (BC / BCE, CLDR era `0`).
+    Bce
+    /// Common Era (AD / CE, CLDR era `1`).
+    Ce
+}
+
+/// Standard 12-hour day period (`Am` / `Pm`).
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum DayPeriod {
+    /// Ante meridiem (morning, `00:00..11:59`).
+    Am
+    /// Post meridiem (afternoon/evening, `12:00..23:59`).
+    Pm
 }
 
 /// Returns the localized standalone month name (`1..=12`, short or long), suitable for
@@ -50,31 +101,89 @@ pub fn month_name_with(
     short: bool,
     form: MonthForm,
 ) -> str {
-    let idx = (month - 1u8).to_u64()
-    let lang = locale.language.to_str()
+    let idx = month - 1u8
     match form {
         .Format => if short {
-            localized_months_short(lang)[idx].clone()
+            cldr_mw_symbol(locale, 1u8, 1u8, idx)
         } else {
-            localized_months_long(lang)[idx].clone()
+            cldr_mw_symbol(locale, 0u8, 0u8, idx)
         }
         .Standalone => if short {
-            localized_months_standalone_short(lang)[idx].clone()
+            cldr_mw_symbol(locale, 3u8, 1u8, idx)
         } else {
-            localized_months_standalone_long(lang)[idx].clone()
+            cldr_mw_symbol(locale, 2u8, 0u8, idx)
         }
     }
 }
 
-/// Returns the localized weekday name (short or long).
+/// Returns the localized weekday name (format context, short or long).
 pub fn weekday_name(locale: Locale, wd: std.time.Weekday, short: bool) -> str {
-    let idx = weekday_index(wd)
-    let lang = locale.language.to_str()
-    if short {
-        localized_weekdays_short(lang)[idx].clone()
-    } else {
-        localized_weekdays_long(lang)[idx].clone()
+    weekday_name_with(locale, wd, short, .Format)
+}
+
+/// Returns the localized weekday name (short or long) for `form` (`Format` vs `Standalone`).
+pub fn weekday_name_with(
+    locale: Locale,
+    weekday: std.time.Weekday,
+    short: bool,
+    form: CalendarForm,
+) -> str {
+    let idx = weekday_index(weekday).to_u8()
+    match form {
+        .Format => if short {
+            cldr_mw_symbol(locale, 5u8, 5u8, idx)
+        } else {
+            cldr_mw_symbol(locale, 4u8, 4u8, idx)
+        }
+        .Standalone => if short {
+            cldr_mw_symbol(locale, 7u8, 5u8, idx)
+        } else {
+            cldr_mw_symbol(locale, 6u8, 4u8, idx)
+        }
     }
+}
+
+/// Returns the localized standalone quarter name (short or long, e.g. `"Q1"` / `"1st quarter"`).
+pub fn quarter_name(locale: Locale, quarter: Quarter, short: bool) -> str {
+    quarter_name_with(locale, quarter, short, .Standalone)
+}
+
+/// Returns the localized quarter name (short or long) for `form` (`Format` vs `Standalone`).
+pub fn quarter_name_with(
+    locale: Locale,
+    quarter: Quarter,
+    short: bool,
+    form: CalendarForm,
+) -> str {
+    let idx: u8 = match quarter { .Q1 => 0u8, .Q2 => 1u8, .Q3 => 2u8, .Q4 => 3u8 }
+    match form {
+        .Format => if short {
+            cldr_qed_symbol(locale, 9u8, 9u8, idx)
+        } else {
+            cldr_qed_symbol(locale, 8u8, 8u8, idx)
+        }
+        .Standalone => if short {
+            cldr_qed_symbol(locale, 11u8, 9u8, idx)
+        } else {
+            cldr_qed_symbol(locale, 10u8, 8u8, idx)
+        }
+    }
+}
+
+/// Returns the localized Gregorian era name (`Bce` or `Ce`, abbreviated when `short == true`).
+pub fn era_name(locale: Locale, era: Era, short: bool) -> str {
+    let idx: u8 = match era { .Bce => 0u8, .Ce => 1u8 }
+    if short {
+        cldr_qed_symbol(locale, 13u8, 13u8, idx)
+    } else {
+        cldr_qed_symbol(locale, 12u8, 12u8, idx)
+    }
+}
+
+/// Returns the localized AM/PM day period label for `locale` (CLDR abbreviated format).
+pub fn day_period_name(locale: Locale, period: DayPeriod) -> str {
+    let idx: u8 = match period { .Am => 0u8, .Pm => 1u8 }
+    cldr_qed_symbol(locale, 14u8, 14u8, idx)
 }
 
 /// Zero-allocation buffer writer for a civil `std.time.Date` when `out` has capacity.
@@ -90,7 +199,7 @@ pub fn format_date_into(locale: Locale, date: std.time.Date, style: DateStyle, m
 
 /// Formats a `std.time.Date` according to `locale` and `style`.
 pub fn format_date(locale: Locale, date: std.time.Date, style: DateStyle) -> str {
-    let out = std.bytes.Bytes.with_capacity(40u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_date_into(locale, date, style, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -126,7 +235,7 @@ pub fn format_time_into(
                 out.push_str(NBSP)
             }
             out.push_u64(display_h.to_u64())
-            out.push_byte(58u8) // ':'
+            out.push_byte(58u8)
             push_2digits_into(mut out, time.minute)
             if style == .Medium {
                 out.push_byte(58u8)
@@ -217,9 +326,7 @@ priv fn format_date_short_into(date: std.time.Date, pat: DatePattern, mut out: s
             push_num_opt_pad_into(mut out, date.month, pat.pad_short)
             out.push_str(pat.short_sep)
             push_num_opt_pad_into(mut out, date.day, pat.pad_short)
-            if pat.day_dot {
-                out.push_byte(46u8)
-            }
+            if pat.day_dot { out.push_byte(46u8) }
         }
     }
 }
@@ -232,6 +339,10 @@ priv fn format_date_named_into(
     with_weekday: bool,
     mut out: std.bytes.Bytes,
 ) {
+    let wd_idx = weekday_index(std.time.weekday(date)).to_u8()
+    let m_kind: u8 = if short_month { 1u8 } else { 0u8 }
+    let m_idx: u8 = date.month - 1u8
+
     if pat.cjk_style == 1u8 {
         push_year_into(mut out, date.year)
         out.push_str("年")
@@ -239,9 +350,7 @@ priv fn format_date_named_into(
         out.push_str("月")
         out.push_u64(date.day.to_u64())
         out.push_str("日")
-        if with_weekday {
-            out.push_str(weekday_name(locale, std.time.weekday(date), false))
-        }
+        if with_weekday { cldr_push_mw_symbol_into(locale, 4u8, 4u8, wd_idx, mut out) }
         return
     }
     if pat.cjk_style == 2u8 {
@@ -253,19 +362,18 @@ priv fn format_date_named_into(
         out.push_str("일")
         if with_weekday {
             out.push_byte(32u8)
-            out.push_str(weekday_name(locale, std.time.weekday(date), false))
+            cldr_push_mw_symbol_into(locale, 4u8, 4u8, wd_idx, mut out)
         }
         return
     }
 
     if with_weekday {
-        out.push_str(weekday_name(locale, std.time.weekday(date), false))
+        cldr_push_mw_symbol_into(locale, 4u8, 4u8, wd_idx, mut out)
         out.push_str(if locale.language == LANG_AR { "، " } else { ", " })
     }
-    let m_str = month_name_with(locale, date.month, short_month, .Format)
     match pat.order {
         .Mdy => {
-            out.push_str(m_str)
+            cldr_push_mw_symbol_into(locale, m_kind, m_kind, m_idx, mut out)
             out.push_byte(32u8)
             out.push_u64(date.day.to_u64())
             out.push_str(", ")
@@ -273,20 +381,18 @@ priv fn format_date_named_into(
         }
         _ => {
             out.push_u64(date.day.to_u64())
-            if pat.day_dot {
-                out.push_byte(46u8)
-            }
+            if pat.day_dot { out.push_byte(46u8) }
             if (locale.language == LANG_ES || locale.language == LANG_PT) && !short_month {
                 out.push_str(" de ")
-                out.push_str(m_str)
+                cldr_push_mw_symbol_into(locale, m_kind, m_kind, m_idx, mut out)
                 out.push_str(" de ")
             } else if locale.language == LANG_HE {
                 out.push_str(" ב")
-                out.push_str(m_str)
+                cldr_push_mw_symbol_into(locale, m_kind, m_kind, m_idx, mut out)
                 out.push_byte(32u8)
             } else {
                 out.push_byte(32u8)
-                out.push_str(m_str)
+                cldr_push_mw_symbol_into(locale, m_kind, m_kind, m_idx, mut out)
                 out.push_byte(32u8)
             }
             push_year_into(mut out, date.year)
@@ -296,35 +402,25 @@ priv fn format_date_named_into(
 
 priv fn weekday_index(wd: std.time.Weekday) -> u64 {
     match wd {
-        .Mon => 0u64
-        .Tue => 1u64
-        .Wed => 2u64
-        .Thu => 3u64
-        .Fri => 4u64
-        .Sat => 5u64
-        .Sun => 6u64
+        .Mon => 0u64, .Tue => 1u64, .Wed => 2u64, .Thu => 3u64,
+        .Fri => 4u64, .Sat => 5u64, .Sun => 6u64,
     }
 }
 
 priv fn push_2digits_into(mut out: std.bytes.Bytes, n: u8) {
-    if n < 10u8 {
-        out.push_byte(48u8)
-    }
+    if n < 10u8 { out.push_byte(48u8) }
     out.push_u64(n.to_u64())
 }
 
 priv fn push_num_opt_pad_into(mut out: std.bytes.Bytes, n: u8, pad: bool) {
-    if pad && n < 10u8 {
-        out.push_byte(48u8)
-    }
+    if pad && n < 10u8 { out.push_byte(48u8) }
     out.push_u64(n.to_u64())
 }
 
 priv fn push_year_into(mut out: std.bytes.Bytes, year: i32) {
     if year < 0i32 {
         out.push_byte(45u8)
-        let mag = year.to_i64().unsigned_abs()
-        push_year_u64_into(mut out, mag)
+        push_year_u64_into(mut out, year.to_i64().unsigned_abs())
     } else {
         push_year_u64_into(mut out, year.to_u64())
     }
