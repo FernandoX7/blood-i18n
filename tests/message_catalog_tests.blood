@@ -373,3 +373,79 @@ test "MF2 :currency, :bytes, negative :compact selectors, quoted uppercase keys,
     ])
     audit_pl.assert_clean(c_str)
 }
+
+test "CatalogAudit v2 detects MarkupMismatch, DisallowedHtmlTag, TerminalHazard, and ExcessiveExpansion" {
+    let en = Locale.parse("en")?
+    let de = Locale.parse("de")?
+    let fr = Locale.parse("fr")?
+
+    // 1. Clean allowlisted tags (including case-normalized {#BOLD}...{/BOLD} and {#BR/}) pass cleanly.
+    let ok_cat = Catalog.new(en)
+    ok_cat.add_locale(en, [
+        ("rich", r#"Click {#bold}here{/bold}{#br/}now {#link href=$u}go{/link}"#),
+        ("multi", "Line 1\n\tLine 2"),
+    ])
+    ok_cat.add_locale(de, [
+        ("rich", r#"Klicken {#BOLD}Sie{/BOLD}{#BR/}jetzt {#link href=$u}los{/link}"#),
+        ("multi", "Zeile 1\n\tZeile 2"),
+    ])
+    CatalogAudit.default().assert_clean(ok_cat)
+
+    // 2. MarkupMismatch & DisallowedHtmlTag (including base_locale + void/paired misuse).
+    let markup_cat = Catalog.new(en)
+    markup_cat.add_locale(en, [
+        ("btn", r#"Save {#bold}now{/bold}"#),
+        ("bad_base", r#"Bad {#script}x{/script} {#bold/} {#br}y{/br}"#),
+    ])
+    markup_cat.add_locale(de, [
+        ("btn", r#"Speichern {#blod}jetzt{/blod}"#),
+        ("bad_base", r#"Schlecht {#script}x{/script} {#bold/} {#br}y{/br}"#),
+    ])
+    markup_cat.add_locale(fr, [
+        ("btn", "Enregistrer maintenant"),
+        ("bad_base", r#"Mauvais {#script}x{/script} {#bold/} {#br}y{/br}"#),
+    ])
+    let m_report = CatalogAudit.default().verify(markup_cat)
+    assert !m_report.is_clean()
+    let m_summary = m_report.summary()
+    assert m_summary.contains("[de] btn: AuditIssueKind.MarkupMismatch")
+    assert m_summary.contains("[de] btn: AuditIssueKind.DisallowedHtmlTag")
+    assert m_summary.contains("[fr] btn: AuditIssueKind.MarkupMismatch")
+    assert m_summary.contains("[en] bad_base: AuditIssueKind.DisallowedHtmlTag")
+
+    // Disabling markup & disallowed tag checks skips those diagnostics.
+    let no_markup_audit = CatalogAudit.new(AuditOptions {
+        check_markup: false
+        check_disallowed_html_tags: false
+        ..AuditOptions.default()
+    })
+    no_markup_audit.assert_clean(markup_cat)
+
+    // 3. TerminalHazard runs unconditionally even on InvalidTemplate; \n and \t are allowed.
+    let haz_cat = Catalog.new(en)
+    haz_cat.add_locale(en, [("ok_ws", "a\nb\tc"), ("bad_esc", "hi \u{001B}[31m {unclosed")])
+    haz_cat.add_locale(de, [("ok_ws", "x\u{202E}y"), ("bad_esc", "ok \r\n \u{007F}")])
+    let h_report = CatalogAudit.default().verify(haz_cat)
+    let h_summary = h_report.summary()
+    assert h_summary.contains("[en] bad_esc: AuditIssueKind.TerminalHazard (terminal hazard U+001B at byte 3)")
+    assert h_summary.contains("[en] bad_esc: AuditIssueKind.InvalidTemplate")
+    assert h_summary.contains("[de] ok_ws: AuditIssueKind.TerminalHazard (terminal hazard U+202E at byte 1)")
+    assert h_summary.contains("[de] bad_esc: AuditIssueKind.TerminalHazard (terminal hazard U+000D at byte 3)")
+    assert !h_summary.contains("ok_ws: AuditIssueKind.TerminalHazard (terminal hazard U+000A")
+
+    // 4. ExcessiveExpansion is opt-in only, uses UTF-8 scalar counts, runs even on InvalidTemplate, and never overflows.
+    let exp_cat = Catalog.new(en)
+    exp_cat.add_locale(en, [("short", "Save"), ("broken", "Save")])
+    exp_cat.add_locale(de, [("short", "Àáâãäåç"), ("broken", "Speichern {unclosed")])
+    let exp_default = CatalogAudit.default().verify(exp_cat)
+    assert exp_default.issues.len() == 1u64 && exp_default.issues[0u64].kind == .InvalidTemplate
+
+    // "Àáâãäåç" is 7 UTF-8 scalars vs 4 in "Save" (1750 permille). Limit 1800 passes; limit 1500 flags!
+    let exp_ok = CatalogAudit.new(AuditOptions { max_expansion_permille: .Some(1800u64), ..AuditOptions.default() }).verify(exp_cat)
+    assert exp_ok.issues.len() == 2u64
+    let exp_strict = CatalogAudit.new(AuditOptions { max_expansion_permille: .Some(1500u64), ..AuditOptions.default() }).verify(exp_cat)
+    assert exp_strict.summary().contains("[de] short: AuditIssueKind.ExcessiveExpansion")
+    assert exp_strict.summary().contains("[de] broken: AuditIssueKind.ExcessiveExpansion")
+    let exp_huge = CatalogAudit.new(AuditOptions { max_expansion_permille: .Some(std.u64.MAX), ..AuditOptions.default() }).verify(exp_cat)
+    assert !exp_huge.summary().contains("ExcessiveExpansion")
+}

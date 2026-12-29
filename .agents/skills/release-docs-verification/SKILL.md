@@ -15,7 +15,7 @@ Every PR and release change must pass `./scripts/gate.sh`:
 4. `blood test` (dev + VM fuzz seeds)
 5. `blood test --release --guard --skip-tag fuzz`
 6. `package.blood` `caps: []` / zero-FFI check
-7. `./scripts/verify-examples.sh` (isolated workspace staging root + library subfolders, compiling & asserting stdout for all `examples/01..05_*.blood`)
+7. `./scripts/verify-examples.sh` (isolated workspace staging root + library subfolders, compiling & asserting stdout for all `examples/01..06_*.blood`)
 8. `./scripts/verify-wasm.sh` (`wasm32-unknown-unknown` `--release --opt z --frozen` cdylib checked in Python + Node.js for `0` host imports, `<= WASM_MAX_BYTES` size budget `360,000` B with baseline delta, and smoke pass `0x18100200`)
 
 ## 2. Deep Verification (Before Tagging or After Parser/Perf Changes)

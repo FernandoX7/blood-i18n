@@ -266,3 +266,5 @@ priv const REG_IR: Region = Region { raw: 0x49520000u32 }
 priv const REG_PK: Region = Region { raw: 0x504B0000u32 }
 priv const REG_AF: Region = Region { raw: 0x41460000u32 }
 priv const REG_PH: Region = Region { raw: 0x50480000u32 }
+priv const REG_XA: Region = Region { raw: 0x58410000u32 }
+priv const REG_XB: Region = Region { raw: 0x58420000u32 }

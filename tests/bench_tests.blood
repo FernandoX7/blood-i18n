@@ -253,3 +253,32 @@ one {{Saved {#bold}{$count} file{/bold}}}
     }
     acc
 }
+
+/// Benchmark `provide { Localizer.Catalog }` zero-allocation `Localizer.html_into` rendering.
+pub fn bench_localizer_catalog_html_into(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en")
+    let es = bench_loc("es")
+    let es_mx = bench_loc("es-MX")
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [("save", r#".input {$count :number}
+.match $count
+one {{Saved {#bold}{$count} file{/bold}}}
+* {{Saved {#bold}{$count} files{/bold}}}"#)])
+    cat.add_locale(es, [("save", r#".input {$count :number}
+.match $count
+one {{Guardado {#bold}{$count} archivo{/bold}}}
+* {{Guardados {#bold}{$count} archivos{/bold}}}"#)])
+    let .Some(compiled) = (try cat.compile()).ok() else { return 0u64 }
+    let args = [arg_i64("count", 42i64)]
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    let acc = 0u64
+    provide { Localizer.Catalog(es_mx, compiled) } {
+        while b.step() {
+            out.clear()
+            if (try Localizer.html_into("save", args, mut out)).is_ok() {
+                acc = acc.wrapping_add(out.len())
+            }
+        }
+    }
+    acc
+}

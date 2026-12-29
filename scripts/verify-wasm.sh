@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=322825
+WASM_BASELINE_BYTES=338229
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -76,7 +76,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "0.2.2"
+    version: "0.3.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -121,6 +121,16 @@ pub fn i18n_wasm_smoke() -> u32 {
     let .Some(dt_date) = (try std.time.date(2026i32, 12u8, 26u8)).ok() else { return 23u32 }
     tr.datetime_into(std.time.DateTime { date: dt_date, time: tod }, .Medium, .Short, mut out)
     if (try out.to_str()).ok() != .Some("Dec 26, 2026, 15:05") { return 24u32 }
+
+    let loc_ok = provide { i18n.Localizer.Catalog(en_hc, compiled) } {
+        out.clear()
+        if (try i18n.Localizer.html_into("msg.cta", [i18n.arg_i64("n", 3i64)], mut out)).is_err() {
+            false
+        } else {
+            (try out.to_str()).ok() == .Some("Save <strong>3 files</strong>") && !i18n.Localizer.is_rtl()
+        }
+    }
+    if !loc_ok { return 25u32 }
 
     let .Some(pt_br) = (try i18n.Locale.parse("pt-BR")).ok() else { return 11u32 }
     if i18n.endonym(pt_br) != "Português (Brasil)" { return 12u32 }

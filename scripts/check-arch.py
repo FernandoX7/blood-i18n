@@ -14,6 +14,7 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from arch_localizer import check_localizer_purity  # noqa: E402
 from blood_lexer import (  # noqa: E402
     extract_balanced_parens,
     iter_preceding_attrs,
@@ -40,12 +41,14 @@ MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",
     "mf2/mf2.blood", "mf2/mf2_builtins.blood", "mf2/mf2_eval.blood",
     "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood", "mf2/compiled_select.blood",
-    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/compiled_catalog.blood", "catalog/translator.blood",
+    "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/audit_report.blood",
+    "catalog/compiled_catalog.blood", "catalog/translator.blood",
+    "catalog/localizer.blood", "catalog/pseudo.blood",
 }
 
 FORBIDDEN_CORE_RE = re.compile(
     r"\b(?:MessagePart|MessageArg|ArgEntry|Catalog|CatalogAudit|AuditOptions|AuditReport|AuditIssue|Translator|"
-    r"CompiledMessage|CompiledCatalog|"
+    r"CompiledMessage|CompiledCatalog|Localizer|PseudoMode|pseudolocalize\w*|"
     r"format_message\w*|format_mf2\w*|validate_template|parse_mf2\w*|parts_to_html)\b|"
     r"\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
 )
@@ -368,6 +371,7 @@ def main(root: pathlib.Path = ROOT) -> int:
     errors: list[str] = []
     check_manifest_contracts(errors, root)
     check_library_purity_and_layering(errors, root)
+    check_localizer_purity(errors, root)
     check_benchmarks_and_lint_sync(errors, root)
     check_fuzz_tags(errors, root)
     check_examples_coverage(errors, root)

@@ -375,3 +375,88 @@ test "fuzz CompiledMessage and CompiledCatalog match interpreted formatters and 
         }
     }
 }
+
+@tag("fuzz")
+test "fuzz pseudolocalize and pseudolocalize_parts preserve markup and emit zero term hazards" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let alpha: [u8] = [
+        32u8, 48u8, 49u8, 60u8, 62u8, 47u8, 92u8, 123u8, 125u8, 36u8, 97u8, 98u8,
+        99u8, 101u8, 105u8, 110u8, 111u8, 115u8, 116u8, 65u8, 69u8, 90u8,
+    ]
+    let sample = draw_fuzz_utf8_str(mut t, 96u64, alpha)
+    let mode = if t.pick(2u64) == 0u64 { PseudoMode.EnXa } else { PseudoMode.ArXb }
+    let out = pseudolocalize(mode, sample)
+    assert out.starts_with("[!! ") && out.ends_with(" !!]")
+    let out_bytes: [u8] = out
+    let bi = 0u64
+    while bi < out_bytes.len() {
+        assert std.text.term_hazard_at(out_bytes, bi).is_none()
+        bi = bi + 1u64
+    }
+
+    let parts = [
+        MessagePart.Text(sample.clone()),
+        MessagePart.OpenTag { name: "bold", attrs: [] },
+        MessagePart.Text("Save {n}"),
+        MessagePart.CloseTag { name: "bold" },
+        MessagePart.OpenTag { name: "script", attrs: [] },
+        MessagePart.Text("<xss>"),
+        MessagePart.CloseTag { name: "script" },
+        MessagePart.OpenTag { name: "link", attrs: [TagAttr { name: "href", value: "javascript:alert(1)" }] },
+        MessagePart.Text("click"),
+        MessagePart.CloseTag { name: "link" },
+    ]
+    let p_out = pseudolocalize_parts(mode, parts)
+    if mode == .EnXa {
+        assert parts_to_plain_text(p_out.view_of()) == pseudolocalize(.EnXa, parts_to_plain_text(parts))
+    }
+    let rendered = parts_to_html(p_out.view_of()).as_str().to_owned()
+    assert !rendered.contains("<script") && !rendered.contains("javascript:")
+}
+
+@tag("fuzz")
+test "fuzz CatalogAudit v2 checks and JSON/SARIF serialization always produce valid JSON" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let tpls = [
+        r#"Save {#bold}{$n :number}{/bold}"#,
+        r#"Save {#italic}{$n :number}{/italic}"#,
+        r#"{#script}alert(1){/script}"#,
+        "Hello \u{202E} {$$n}",
+        "Escape \u{001B}[31mred",
+        r#"{$n, plural, one {# item} other {# items}}"#,
+        "Expanded text with extra length to trigger optional expansion limit check",
+        "{unclosed",
+    ]
+    let base_tpl = tpls[t.pick(tpls.len())].clone()
+    let target_tpl = tpls[t.pick(tpls.len())].clone()
+    let en = fuzz_loc("en")
+    let pl = fuzz_loc("pl")
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [("k", base_tpl)])
+    cat.add_locale(pl, [("k", target_tpl)])
+
+    let lim: Option<u64> = if t.pick(2u64) == 0u64 { .None } else { .Some(1500u64) }
+    let audit = CatalogAudit.new(AuditOptions {
+        check_plural_branches: true
+        max_expansion_permille: lim
+        ..AuditOptions.default()
+    })
+    let report = audit.verify(cat)
+    assert report.checked_locales == 2u64
+
+    let json_s = report.to_json()
+    let jb: [u8] = json_s
+    let jcur = std.json.Cursor.new(jb)
+    assert jcur.kind()? == .Object
+    assert jcur.field("clean")?.as_bool()? == report.is_clean()
+    assert jcur.field("issue_count")?.as_u64()? == report.issues.len()
+
+    let sarif_s = report.to_sarif()
+    let sb: [u8] = sarif_s
+    let scur = std.json.Cursor.new(sb)
+    assert scur.kind()? == .Object
+    assert scur.field("version")?.as_str()? == "2.1.0"
+    let run0 = scur.field("runs")?.index(0u64)?
+    let results = run0.field("results")?
+    assert results.kind()? == .Array
+}
