@@ -1,0 +1,66 @@
+{
+  "bdat_profiles": {
+    "core": {
+      "bytes": 2804459,
+      "sha256": "05fabf473be329031b1d1e29dbcd8ba3d823b4c26c0253180eb11b22abb0bfe4"
+    },
+    "full": {
+      "bytes": 3550435,
+      "sha256": "bc65ef9a654b9225984aab59b7c5b3a507a382776f9e4f791d6a1c6337c9c71a"
+    },
+    "subset_en_es_ja_ar": {
+      "bytes": 435880,
+      "locales": [
+        "en",
+        "es",
+        "ja",
+        "ar"
+      ],
+      "sha256": "cf15348d49869ee070b416f1504a468ffbd5951ec7a38c0529c3ca730669faef"
+    }
+  },
+  "cldr_version": "48.2.3",
+  "generated_blood": {
+    "data/cldr_currencies.blood": {
+      "bytes": 40460,
+      "lines": 451,
+      "sha256": "e690b57c36a489341beeae9ebbb52db07e12c61b4ec5ac917bf1ad86d43a46a7"
+    },
+    "data/cldr_dates.blood": {
+      "bytes": 105497,
+      "lines": 80,
+      "sha256": "21f39f3109e3597c918800346cdb773f9e86c1d52e8dc395c21ff50fb85fc2a3"
+    },
+    "data/cldr_display.blood": {
+      "bytes": 68293,
+      "lines": 92,
+      "sha256": "0767eec16579c082c9234e90fed4a9b2c92fe1a48eca9cb7c14c476590edfc07"
+    },
+    "data/cldr_locale.blood": {
+      "bytes": 39227,
+      "lines": 205,
+      "sha256": "e863df38242593dfee0c3df224fb85957622339e8d753fbdedc53bf00a455c2b"
+    },
+    "data/cldr_numbers.blood": {
+      "bytes": 29097,
+      "lines": 97,
+      "sha256": "9fb0b7ad472ec8a96353f91896e395bf1f804ecf587886428243c01eff70082e"
+    },
+    "data/cldr_plurals.blood": {
+      "bytes": 29984,
+      "lines": 151,
+      "sha256": "78787d0b964f184155cf440fc9ec05420760f2defc4811430609064ab21552d0"
+    }
+  },
+  "ir_snapshot": {
+    "bytes": 620271,
+    "path": "tools/cldrgen/data/cldr-48.2.3-ir.json.gz",
+    "sha256": "8e8633a8b75df00455ca00b0d823be0999f9646d1ceb083017b70a2735c49a9b"
+  },
+  "schema_version": 1,
+  "upstream": {
+    "archive": "cldr-48.2.3-json-full.zip",
+    "sha256": "d580253a99baea84f7fc361b91a73023f2268331a1671244cf8180b4e008e0e4",
+    "url": "https://github.com/unicode-org/cldr-json/releases/download/48.2.3/cldr-48.2.3-json-full.zip"
+  }
+}

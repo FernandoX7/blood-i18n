@@ -1,0 +1,265 @@
+"""Shared constants, packing primitives, and profile definitions for tools/cldrgen."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+
+TOOL_DIR = Path(__file__).resolve().parent
+REPO_ROOT = TOOL_DIR.parent.parent
+DATA_DIR = TOOL_DIR / "data"
+LOCK_PATH = TOOL_DIR / "cldr-lock.json"
+IR_PATH = DATA_DIR / "cldr-48.2.3-ir.json.gz"
+
+CLDR_VERSION = "48.2.3"
+CLDR_ARCHIVE_NAME = "cldr-48.2.3-json-full.zip"
+CLDR_ARCHIVE_URL = (
+    "https://github.com/unicode-org/cldr-json/releases/download/48.2.3/"
+    "cldr-48.2.3-json-full.zip"
+)
+CLDR_ARCHIVE_SHA256 = "d580253a99baea84f7fc361b91a73023f2268331a1671244cf8180b4e008e0e4"
+
+BDAT_MAGIC = b"BDAT"
+BDAT_VERSION = 1
+BDAT_SECTION_COUNT = 12
+BDAT_HEADER_SIZE = 64
+BDAT_DIR_ENTRY_SIZE = 16
+
+SUPPORTED_NUMBERING_SYSTEMS = ("latn", "arab", "arabext", "deva", "beng")
+NS_TO_ID = {name: idx for idx, name in enumerate(SUPPORTED_NUMBERING_SYSTEMS)}
+
+PLURAL_CATS = ("zero", "one", "two", "few", "many", "other")
+PLURAL_CAT_TO_ID = {name: idx for idx, name in enumerate(PLURAL_CATS)}
+
+# Active non-tender ISO 4217 codes included alongside active legal-tender currencies (~166 total).
+EXTRA_ISO_4217 = frozenset({
+    "BOV", "CHE", "CHW", "CLF", "COU", "MXV", "UYI", "UYW",
+    "XAG", "XAU", "XDR", "XPD", "XPT",
+})
+
+# ISO 4217 official minor units where CLDR currencyData.json sets display/cash _digits=0.
+ISO_4217_MINOR_OVERRIDES = {
+    "IDR": 2,
+}
+
+# Disambiguated international symbol / narrow-symbol overrides preserving v0.3.0 parity.
+CURRENCY_SYMBOL_OVERRIDES: dict[str, tuple[str | None, str | None]] = {
+    "USD": ("US$", "$"),
+    "JPY": ("JP\u00a5", "\u00a5"),
+    "SGD": ("S$", "$"),
+    "CLP": ("CLP$", "$"),
+    "DKK": ("kr.", "kr"),
+    "KWD": ("KWD", "KD"),
+    "BHD": ("BHD", "BD"),
+    "JOD": ("JOD", "JD"),
+    "TND": ("TND", "DT"),
+    "SAR": ("SAR", "SR"),
+    "AED": ("AED", "DH"),
+}
+
+# Core locales baked into --profile core (top ~35+ global locales plus regional overrides).
+CORE_BASE_LOCALES = (
+    "ar", "az", "bg", "bn", "bs", "ca", "cs", "cy", "da", "de",
+    "el", "en", "es", "et", "fa", "fi", "fil", "fr", "he", "hi",
+    "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "mr", "ms",
+    "nb", "nl", "nn", "no", "pa", "pl", "pt", "ro", "ru", "sk",
+    "sl", "sr", "sv", "ta", "th", "tr", "uk", "ur", "uz", "vi",
+    "yue", "zh",
+)
+
+CORE_REGIONAL_LOCALES = (
+    "ar-AE", "ar-BH", "ar-DJ", "ar-DZ", "ar-EG", "ar-ER", "ar-IL", "ar-IQ",
+    "ar-JO", "ar-KM", "ar-KW", "ar-LB", "ar-LY", "ar-MA", "ar-MR", "ar-OM",
+    "ar-PS", "ar-QA", "ar-SA", "ar-SD", "ar-SO", "ar-SS", "ar-SY", "ar-TD",
+    "ar-TN", "ar-YE", "az-Arab", "bn-IN", "de-CH", "en-GB", "en-IN", "en-US",
+    "es-419", "es-AR", "es-CL", "es-CO", "es-DO", "es-EC", "es-GT", "es-MX",
+    "es-PA", "es-PE", "es-PR", "es-US", "es-UY", "fa-AF", "it-CH", "pa-Arab",
+    "pt-PT", "sr-Latn", "ur-IN", "uz-Arab", "zh-Hant",
+)
+
+CORE_DATE_LOCALES = (
+    "ar", "bn", "cs", "cy", "da", "de", "el", "en", "es", "fa",
+    "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "lt",
+    "mr", "nb", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv",
+    "th", "tr", "uk", "ur", "vi", "zh",
+)
+
+CORE_DISPLAY_LOCALES = (
+    "en", "de", "fr", "es", "pt", "ja", "zh", "zh-Hant", "ru", "ar",
+    "he", "ko", "hi", "pl", "it", "nl", "tr", "sv", "da", "fi",
+    "nb", "cs", "ro", "uk", "vi", "th", "el", "hu", "sl", "lt",
+    "fa", "ur", "cy", "bn", "id",
+)
+
+CORE_DISPLAY_LANG_TARGETS = (
+    "ar", "az", "bg", "bn", "bs", "ca", "ckb", "cs", "cy", "da",
+    "de", "dv", "el", "en", "es", "et", "fa", "fi", "fil", "fr",
+    "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv",
+    "mr", "ms", "nb", "nl", "nn", "no", "pa", "pl", "ps", "pt",
+    "ro", "ru", "sd", "sk", "sl", "sr", "sv", "ta", "th", "tr",
+    "ug", "uk", "ur", "uz", "vi", "yi", "yue", "zh",
+)
+
+CORE_DISPLAY_SCRIPTS = (
+    "Adlm", "Arab", "Armn", "Beng", "Cyrl", "Deva", "Ethi", "Geor",
+    "Grek", "Gujr", "Guru", "Hang", "Hani", "Hans", "Hant", "Hebr",
+    "Hira", "Jpan", "Kana", "Khmr", "Knda", "Kore", "Laoo", "Latn",
+    "Mlym", "Mong", "Mymr", "Nkoo", "Orya", "Rohg", "Sinh", "Syrc",
+    "Taml", "Telu", "Thaa", "Thai", "Tibt",
+)
+
+CORE_DISPLAY_REGIONS = (
+    "001", "150", "419", "AE", "AF", "AR", "AT", "AU", "BD", "BE",
+    "BG", "BH", "BR", "CA", "CD", "CH", "CL", "CN", "CO", "CW",
+    "CZ", "DE", "DK", "EE", "EG", "ES", "FI", "FR", "GB", "GR",
+    "HK", "HR", "HU", "ID", "IE", "IL", "IN", "IQ", "IR", "IS",
+    "IT", "JO", "JP", "KR", "KW", "LT", "LV", "MA", "MM", "MO",
+    "MV", "MX", "MY", "NL", "NO", "NZ", "OM", "PE", "PH", "PK",
+    "PL", "PT", "RO", "RS", "RU", "SA", "SE", "SG", "SI", "SK",
+    "TH", "TL", "TN", "TR", "TW", "UA", "US", "VN", "YE", "ZA",
+)
+
+# Short territory overrides where CLDR -alt-short is the standard short form (e.g. Hong Kong).
+SHORT_TERRITORY_CODES = frozenset({"HK", "MO"})
+
+# Major core currencies localized across display locales in --profile core.
+CORE_DISPLAY_CURRENCIES = (
+    "AED", "AUD", "BHD", "BRL", "CAD", "CHF", "CLP", "CNY", "CZK", "DKK",
+    "EUR", "GBP", "HKD", "IDR", "ILS", "INR", "ISK", "JOD", "JPY", "KRW",
+    "KWD", "MXN", "NOK", "NZD", "OMR", "PLN", "RON", "RUB", "SAR", "SEK",
+    "SGD", "THB", "TND", "TRY", "TWD", "UAH", "USD", "VND", "ZAR",
+)
+
+FULL_DISPLAY_LOCALES = (
+    "en", "es", "zh", "zh-Hant", "hi", "fr", "de", "ja", "pt", "nl",
+    "ko", "pl", "it", "ru", "tr", "id", "vi", "sv", "da", "fi",
+    "uk", "cs", "ro", "th", "nb", "nn", "ar", "he", "fa", "ur",
+    "bn", "mr", "cy", "sl", "lt", "el", "hu", "sk", "bg", "hr",
+    "sr", "sr-Latn", "et", "lv", "ca", "ms", "fil", "ta", "az", "pa",
+    "uz", "yue",
+)
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fnv1a_64(data: bytes) -> int:
+    h = 0xCBF29CE484222325
+    for b in data:
+        h ^= b
+        h = (h * 0x00000100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def pack_lang_u64(code: str) -> int:
+    """Packs 2..8 lowercase ASCII language bytes big-endian into u64 (matching Language.raw)."""
+    raw = code.lower().encode("ascii")
+    if not raw or len(raw) > 8:
+        raise ValueError(f"invalid language code: {code!r}")
+    val = 0
+    for i, b in enumerate(raw):
+        val |= b << ((7 - i) * 8)
+    return val
+
+
+def pack_script_u32(code: str) -> int:
+    """Packs 4 Title Case ASCII script bytes big-endian into u32 (matching Script.raw)."""
+    if len(code) != 4:
+        raise ValueError(f"invalid script code: {code!r}")
+    norm = code[0].upper() + code[1:].lower()
+    raw = norm.encode("ascii")
+    return (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8) | raw[3]
+
+
+def pack_region_u32(code: str) -> int:
+    """Packs 2-alpha or 3-digit ASCII region big-endian into u32 (matching Region.raw)."""
+    norm = code.upper()
+    raw = norm.encode("ascii")
+    if len(raw) == 2:
+        return (raw[0] << 24) | (raw[1] << 16)
+    if len(raw) == 3 and norm.isdigit():
+        return (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8)
+    raise ValueError(f"invalid region code: {code!r}")
+
+
+def pack_iso3_u32(code: str) -> int:
+    """Packs 3 uppercase ASCII ISO 4217 bytes big-endian with trailing zero."""
+    raw = code.upper().encode("ascii")
+    if len(raw) != 3:
+        raise ValueError(f"invalid ISO 4217 code: {code!r}")
+    return (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8)
+
+
+def pack_qual_u32(tag_tail: str | None) -> int:
+    """Packs optional script (4-char) or region (2-char/3-digit) qualifier into u32 (0 = none)."""
+    if not tag_tail:
+        return 0
+    if len(tag_tail) == 4 and tag_tail.isalpha():
+        return pack_script_u32(tag_tail)
+    return pack_region_u32(tag_tail)
+
+
+def try_split_locale_key(tag: str) -> tuple[int, int] | None:
+    """Splits a CLDR locale key like 'en', 'zh-Hant', 'ar-SA' into (lang_raw, qual_raw), or None for variants."""
+    parts = tag.replace("_", "-").split("-")
+    if not parts or not parts[0].isalpha() or len(parts[0]) > 8:
+        return None
+    lang_raw = pack_lang_u64(parts[0])
+    if len(parts) == 1:
+        return lang_raw, 0
+    if len(parts) == 2:
+        tail = parts[1]
+        if (len(tail) == 4 and tail.isalpha()) or (len(tail) == 2 and tail.isalpha()) or (len(tail) == 3 and tail.isdigit()):
+            return lang_raw, pack_qual_u32(tail)
+        return None
+    return None
+
+
+def split_locale_key(tag: str) -> tuple[int, int]:
+    """Splits a CLDR locale key like 'en', 'zh-Hant', 'ar-SA' into (lang_raw, qual_raw)."""
+    res = try_split_locale_key(tag)
+    if res is None:
+        raise ValueError(f"unsupported locale key: {tag!r}")
+    return res
+
+
+def escape_blood_str(s: str) -> str:
+    """Escapes a Python str as a Blood string literal with zero U+2014 em dashes or interpolation."""
+    out = ['"']
+    for ch in s:
+        cp = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "$":
+            out.append("\\$")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif cp < 0x20 or cp in (0x00A0, 0x200E, 0x200F, 0x2014, 0x202F, 0x061C):
+            out.append(f"\\u{{{cp:04X}}}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def format_blood_bytes_literal(data: bytes) -> str:
+    """Encodes raw bytes as a Blood b\"...\" byte array literal."""
+    return 'b"' + "".join(f"\\x{b:02x}" for b in data) + '"'
