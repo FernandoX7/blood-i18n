@@ -5,9 +5,9 @@ Path-scoped rules for unit, property (`pkg/verify`), `@budget`, `@tag("fuzz")`, 
 ## Non-Discoverable Invariants
 
 1. **Role Ownership Split:**
-   - `core-standards-engineer`: `locale_tests.blood`, `negotiate_tests.blood`, `plural_tests.blood`, `number_tests.blood`, `currency_tests.blood`, `units_datetime_list_tests.blood`, `display_parse_tests.blood`.
+   - `core-standards-engineer`: `locale_tests.blood`, `negotiate_tests.blood`, `plural_tests.blood`, `number_tests.blood`, `currency_tests.blood`, `units_datetime_list_tests.blood`, `display_parse_tests.blood`, `cldr_provider_tests.blood`.
    - `message-catalog-engineer`: `message_catalog_tests.blood`, `mf2_translator_tests.blood`, `compiled_catalog_tests.blood`, `localizer_tests.blood`.
-   - `docs-qa-release-auditor`: `bench_tests.blood`, `verify_fuzz_tests.blood`, `verify_fuzz_v2_tests.blood`, `verify_fuzz_phase2_tests.blood`, `AGENTS.md`.
+   - `docs-qa-release-auditor`: `bench_tests.blood`, `verify_fuzz_tests.blood`, `verify_fuzz_v2_tests.blood`, `verify_fuzz_phase2_tests.blood`, `verify_fuzz_phase4_tests.blood`, `AGENTS.md`.
 2. **Benchmark Lockstep (`bench_tests.blood`):**
    - `std.perf.Bencher` and `fn bench_*` may exist ONLY in `tests/bench_tests.blood` (never in library `*.blood`).
    - Every non-`priv` benchmark (`fn bench_*` or `std.perf.Bencher` param) MUST be listed as `--entry i18n.<fn>` in BOTH `scripts/gate.sh` and `.githooks/pre-commit` (enforced by `scripts/check-arch.py`).

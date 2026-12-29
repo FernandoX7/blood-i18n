@@ -1,4 +1,4 @@
-"""Pure-Blood `service i18n.Localizer` purity and layering validator."""
+"""Pure-Blood `service i18n.Localizer` and `service i18n.DataProvider` purity and layering validator."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 
 from blood_lexer import extract_balanced_parens_span, strip_blood_comments_and_strings
 
-SKIP_LIB_DIRS = {"tests", "examples", ".git", ".blood", "dist"}
+SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 
 REQUIRED_LOCALIZER_LAYERS = (
     "Localizer.Catalog",
@@ -15,13 +15,38 @@ REQUIRED_LOCALIZER_LAYERS = (
     "Localizer.Keys",
     "Localizer.Pseudo",
 )
+REQUIRED_DATA_PROVIDER_LAYERS = (
+    "DataProvider.Baked",
+    "DataProvider.Blob",
+)
 
-SERVICE_LOCALIZER_RE = re.compile(r"\b(?:(pub|priv)\s+)?service\s+(?:i18n\s*\.\s*)?Localizer\b")
+# Pure algebraic library services, their canonical files, built-in layers, and allowed `needs` targets.
+PURE_SERVICE_SPECS: dict[str, dict[str, object]] = {
+    "Localizer": {
+        "file": "catalog/localizer.blood",
+        "required_layers": REQUIRED_LOCALIZER_LAYERS,
+        "allowed_needs": frozenset({"Localizer", "i18n.Localizer", "DataProvider", "i18n.DataProvider"}),
+    },
+    "DataProvider": {
+        "file": "data/provider.blood",
+        "required_layers": REQUIRED_DATA_PROVIDER_LAYERS,
+        "allowed_needs": frozenset({"DataProvider", "i18n.DataProvider"}),
+    },
+}
+
+SERVICE_DECL_RE = re.compile(
+    r"\b(?:(pub|priv)\s+)?service\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*)\b"
+)
 LAYER_DECL_RE = re.compile(
     r"\blayer\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*)"
 )
-LOCALIZER_TARGET_RE = re.compile(r"(?:i18n\s*\.\s*)?Localizer\b")
+TARGET_SVC_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*)\b")
 NEEDS_CLAUSE_RE = re.compile(r"\bneeds\s*\{")
+
+
+def _norm_svc(raw: str) -> str:
+    compact = re.sub(r"\s+", "", raw)
+    return compact[5:] if compact.startswith("i18n.") else compact
 
 
 def _extract_balanced_braces_span(text: str, open_idx: int) -> tuple[int, int]:
@@ -49,9 +74,11 @@ def _validate_needs_clauses(
     end: int,
     rel: str,
     context_label: str,
+    allowed_needs: frozenset[str],
     errors: list[str],
 ) -> None:
-    """Rejects any `needs { ... }` clause in `code[start:end]` naming a service other than `Localizer`."""
+    """Rejects any `needs { ... }` clause in `code[start:end]` naming a service outside `allowed_needs`."""
+    allowed_display = ", ".join(sorted(s for s in allowed_needs if not s.startswith("i18n.")))
     for nm in NEEDS_CLAUSE_RE.finditer(code, start, end):
         open_brace = nm.end() - 1
         c_start, c_end = _extract_balanced_braces_span(code, open_brace)
@@ -62,10 +89,10 @@ def _validate_needs_clauses(
         raw_clause = code[c_start:c_end]
         for raw_item in raw_clause.split(","):
             svc = re.sub(r"\s+", "", raw_item)
-            if svc and svc not in ("Localizer", "i18n.Localizer"):
+            if svc and svc not in allowed_needs:
                 errors.append(
                     f"{rel}:{lineno}: {context_label} must remain pure `caps: []` "
-                    f"(forbidden service `{svc}` in `needs {{ ... }}`; only `Localizer` is allowed)"
+                    f"(forbidden service `{svc}` in `needs {{ ... }}`; allowed: `{allowed_display}`)"
                 )
 
 
@@ -76,9 +103,15 @@ def _skip_ws(text: str, idx: int) -> int:
     return idx
 
 
-def _parse_localizer_layers(code: str, rel: str, errors: list[str]) -> set[str]:
-    """Finds all `layer ... : Localizer` declarations in `code` and checks their `needs` clauses."""
-    found_layers: set[str] = set()
+def _parse_service_layers(
+    code: str,
+    rel: str,
+    target_services: set[str],
+    check_unknown: bool,
+    errors: list[str],
+) -> dict[str, set[str]]:
+    """Finds all `layer ... : <Service>` declarations in `code` and validates their `needs` clauses."""
+    found: dict[str, set[str]] = {name: set() for name in target_services}
     for lm in LAYER_DECL_RE.finditer(code):
         layer_name = re.sub(r"\s+", "", lm.group(1))
         pos = _skip_ws(code, lm.end())
@@ -90,13 +123,25 @@ def _parse_localizer_layers(code: str, rel: str, errors: list[str]) -> set[str]:
         if pos >= len(code) or code[pos] != ":":
             continue
         pos = _skip_ws(code, pos + 1)
-        tm = LOCALIZER_TARGET_RE.match(code, pos)
+        tm = TARGET_SVC_RE.match(code, pos)
         if not tm:
             continue
-        found_layers.add(layer_name)
+        raw_target = re.sub(r"\s+", "", tm.group(1))
+        norm_target = _norm_svc(raw_target)
+        if norm_target not in PURE_SERVICE_SPECS:
+            if check_unknown:
+                lineno = code.count("\n", 0, lm.start()) + 1
+                errors.append(
+                    f"{rel}:{lineno}: layer `{layer_name}` targets forbidden non-library service `{raw_target}`"
+                )
+            continue
+        if norm_target not in target_services:
+            continue
+
+        found[norm_target].add(layer_name)
+        allowed_needs: frozenset[str] = PURE_SERVICE_SPECS[norm_target]["allowed_needs"]  # type: ignore[assignment]
         header_pos = _skip_ws(code, tm.end())
 
-        # Check optional `needs { ... }` in layer header before the layer body `{ ... }`.
         while header_pos < len(code):
             nm = NEEDS_CLAUSE_RE.match(code, header_pos)
             if nm:
@@ -104,10 +149,9 @@ def _parse_localizer_layers(code: str, rel: str, errors: list[str]) -> set[str]:
                 if c_start == -1:
                     lineno = code.count("\n", 0, nm.start()) + 1
                     errors.append(f"{rel}:{lineno}: unclosed `needs {{ ... }}` on `layer {layer_name}`")
-                    header_pos = len(code)
                     break
                 _validate_needs_clauses(
-                    code, nm.start(), c_end + 1, rel, f"layer `{layer_name}`", errors
+                    code, nm.start(), c_end + 1, rel, f"layer `{layer_name}`", allowed_needs, errors
                 )
                 header_pos = _skip_ws(code, c_end + 1)
                 continue
@@ -115,22 +159,29 @@ def _parse_localizer_layers(code: str, rel: str, errors: list[str]) -> set[str]:
                 b_start, b_end = _extract_balanced_braces_span(code, header_pos)
                 if b_start != -1:
                     _validate_needs_clauses(
-                        code, b_start, b_end, rel, f"layer `{layer_name}`", errors
+                        code, b_start, b_end, rel, f"layer `{layer_name}`", allowed_needs, errors
                     )
                 break
             header_pos += 1
-    return found_layers
+    return found
 
 
-def check_localizer_purity(errors: list[str], root: pathlib.Path) -> None:
-    """Enforces `service Localizer` declarations, built-in layers, and pure `needs` clauses."""
-    localizer_path = root / "catalog" / "localizer.blood"
-    if not localizer_path.is_file():
-        errors.append("catalog/localizer.blood is missing")
-        return
+def _check_services(
+    errors: list[str],
+    root: pathlib.Path,
+    service_names: tuple[str, ...],
+    check_unknown: bool,
+) -> None:
+    target_set = set(service_names)
+    missing_files: set[str] = set()
+    for name in service_names:
+        canon_file = str(PURE_SERVICE_SPECS[name]["file"])
+        if not (root / canon_file).is_file():
+            errors.append(f"{canon_file} is missing")
+            missing_files.add(name)
 
-    saw_pub_service = False
-    found_builtin_layers: set[str] = set()
+    saw_pub: dict[str, bool] = {name: False for name in service_names}
+    found_builtin: dict[str, set[str]] = {name: set() for name in service_names}
 
     for path in sorted(root.rglob("*.blood")):
         rel_path = path.relative_to(root)
@@ -139,25 +190,55 @@ def check_localizer_purity(errors: list[str], root: pathlib.Path) -> None:
             continue
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
 
-        for sm in SERVICE_LOCALIZER_RE.finditer(code):
-            if rel == "catalog/localizer.blood" and sm.group(1) == "pub":
-                saw_pub_service = True
+        for sm in SERVICE_DECL_RE.finditer(code):
+            vis = sm.group(1)
+            raw_name = re.sub(r"\s+", "", sm.group(2))
+            norm_name = _norm_svc(raw_name)
+            if norm_name not in PURE_SERVICE_SPECS:
+                if check_unknown:
+                    lineno = code.count("\n", 0, sm.start()) + 1
+                    errors.append(f"{rel}:{lineno}: unexpected library service `{raw_name}`")
+                continue
+            if norm_name not in target_set:
+                continue
+            spec = PURE_SERVICE_SPECS[norm_name]
+            if rel == spec["file"] and vis == "pub":
+                saw_pub[norm_name] = True
             brace_idx = code.find("{", sm.end())
             if brace_idx != -1:
                 b_start, b_end = _extract_balanced_braces_span(code, brace_idx)
                 if b_start != -1:
+                    allowed_needs: frozenset[str] = spec["allowed_needs"]  # type: ignore[assignment]
                     _validate_needs_clauses(
-                        code, sm.end(), b_end, rel, "service `Localizer`", errors
+                        code, sm.end(), b_end, rel, f"service `{norm_name}`", allowed_needs, errors
                     )
 
-        layers_here = _parse_localizer_layers(code, rel, errors)
-        if rel == "catalog/localizer.blood":
-            found_builtin_layers.update(layers_here)
+        layers_here = _parse_service_layers(code, rel, target_set, check_unknown, errors)
+        for name in service_names:
+            if rel == PURE_SERVICE_SPECS[name]["file"]:
+                found_builtin[name].update(layers_here[name])
 
-    if not saw_pub_service:
-        errors.append("catalog/localizer.blood: missing `pub service Localizer` declaration")
-    for req_layer in REQUIRED_LOCALIZER_LAYERS:
-        if req_layer not in found_builtin_layers:
-            errors.append(
-                f"catalog/localizer.blood: missing required built-in layer `{req_layer}: Localizer`"
-            )
+    for name in service_names:
+        if name in missing_files:
+            continue
+        canon_file = str(PURE_SERVICE_SPECS[name]["file"])
+        if not saw_pub[name]:
+            errors.append(f"{canon_file}: missing `pub service {name}` declaration")
+        for req_layer in PURE_SERVICE_SPECS[name]["required_layers"]:  # type: ignore[attr-defined]
+            if req_layer not in found_builtin[name]:
+                errors.append(f"{canon_file}: missing required built-in layer `{req_layer}: {name}`")
+
+
+def check_localizer_purity(errors: list[str], root: pathlib.Path) -> None:
+    """Enforces `service Localizer` declarations, built-in layers, and pure `needs` clauses."""
+    _check_services(errors, root, ("Localizer",), check_unknown=False)
+
+
+def check_data_provider_purity(errors: list[str], root: pathlib.Path) -> None:
+    """Enforces `service DataProvider` declarations, built-in layers, and core-pure `needs` clauses."""
+    _check_services(errors, root, ("DataProvider",), check_unknown=False)
+
+
+def check_pure_services(errors: list[str], root: pathlib.Path) -> None:
+    """Enforces purity, canonical locations, and required layers for all library algebraic services."""
+    _check_services(errors, root, ("Localizer", "DataProvider"), check_unknown=True)

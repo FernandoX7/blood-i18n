@@ -5,10 +5,11 @@ export PYTHONDONTWRITEBYTECODE=1
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "==> [1/8] Harness drift, arch boundaries, sensor tests, ownership, hygiene & shell syntax"
+echo "==> [1/8] Harness drift, arch boundaries, sensor tests, CLDR determinism, hygiene & shell syntax"
 python3 -B scripts/check-harness.py
 python3 -B scripts/check-arch.py
 python3 -B scripts/test-sensors.py
+python3 -B tools/cldrgen/cldrgen.py --check
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f"
 done
@@ -32,7 +33,9 @@ blood lint --dead \
   --entry i18n.bench_compiled_mf2_match_markup \
   --entry i18n.bench_compiled_catalog_format_into \
   --entry i18n.bench_translator_from_compiled \
-  --entry i18n.bench_localizer_catalog_html_into
+  --entry i18n.bench_localizer_catalog_html_into \
+  --entry i18n.bench_parse_decimal_arab \
+  --entry i18n.bench_data_provider_baked
 python3 -B - <<'PY'
 import json, subprocess, sys
 

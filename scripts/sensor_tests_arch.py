@@ -51,7 +51,7 @@ def _make_minimal_arch_repo(tmp: Path) -> Path:
         "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.3.0"\n{consts}\npub fn ok_env(e: std.sys.EnvMap) -> u64 {{ 0u64 }}\n',
         "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
         "tests/bench_tests.blood": "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\n{lint_cmd}",
+        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n{lint_cmd}",
         ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
         "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
