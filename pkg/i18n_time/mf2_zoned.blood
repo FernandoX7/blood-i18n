@@ -1,0 +1,177 @@
+/// Unicode MessageFormat 2.0 `:time:zoned` algebraic effect layer (`ZonedFunctions`)
+/// and convenience template formatter (`format_mf2_zoned`).
+namespace i18n.time
+
+priv fn parse_date_style_opt(val: str) -> Option<i18n.DateStyle> {
+    match val {
+        "short" => .Some(.Short)
+        "medium" => .Some(.Medium)
+        "long" => .Some(.Long)
+        "full" => .Some(.Full)
+        _ => .None
+    }
+}
+
+priv fn parse_time_style_opt(val: str) -> Option<i18n.TimeStyle> {
+    match val {
+        "short" | "hour" | "minute" => .Some(.Short)
+        "medium" | "second" | "long" | "full" => .Some(.Medium)
+        _ => .None
+    }
+}
+
+priv fn parse_zone_style_opt(val: str) -> Option<ZoneNameStyle> {
+    match val {
+        "short" => .Some(.Short)
+        "long" => .Some(.Long)
+        "shortGeneric" => .Some(.ShortGeneric)
+        "longGeneric" => .Some(.LongGeneric)
+        "shortOffset" => .Some(.ShortOffset)
+        "longOffset" => .Some(.LongOffset)
+        "exemplarCity" => .Some(.ExemplarCity)
+        _ => .None
+    }
+}
+
+priv fn parse_disambiguation_opt(val: str) -> Option<Disambiguation> {
+    match val {
+        "compatible" => .Some(.Compatible)
+        "earlier" => .Some(.Earlier)
+        "later" => .Some(.Later)
+        "reject" => .Some(.Reject)
+        _ => .None
+    }
+}
+
+priv fn parse_hour_cycle_opt(val: str) -> Option<i18n.HourCycle> {
+    match val {
+        "h11" => .Some(.H11)
+        "h12" => .Some(.H12)
+        "h23" => .Some(.H23)
+        "h24" => .Some(.H24)
+        _ => .None
+    }
+}
+
+priv fn apply_hour_cycle(locale: i18n.Locale, hc: i18n.HourCycle) -> i18n.Locale {
+    let base = locale.without_extensions().to_bcp47()
+    let tag = std.text.Builder.with_capacity(base.len() + 24u64)
+    tag.push_str(base)
+    tag.push_str("-u-")
+    let has_u = false
+    if locale.calendar() is .Some(ca) {
+        tag.push_str("ca-")
+        tag.push_str(ca)
+        has_u = true
+    }
+    if has_u { tag.push_byte(45u8) }
+    tag.push_str("hc-")
+    tag.push_str(hc.as_str())
+    if locale.numbering_system() is .Some(nu) {
+        tag.push_str("-nu-")
+        tag.push_str(nu)
+    }
+    (try i18n.Locale.parse(tag.finish())).ok() ?? locale
+}
+
+/// Pure `i18n.Mf2Functions` effect layer registering `:time:zoned` for `(tz, zone_id)`.
+/// Supports `.Text(rfc3339)`, `.Int(unix_secs)`, `.DateTime(civil)`, and `.Date(civil)`
+/// operands with `dateStyle`, `timeStyle`, `hourCycle`, `timeZoneName`, and `disambiguation`.
+pub layer ZonedFunctions(tz: time.TimeZone, zone_id: str): i18n.Mf2Functions {
+    fn has_function(name: str) -> bool {
+        name == "time:zoned"
+    }
+
+    fn format_value(context: i18n.Mf2FunctionContext) -> Result<str, i18n.FormatErrorKind> {
+        if context.name != "time:zoned" {
+            return .Err(.UnknownFunction)
+        }
+        let date_style: i18n.DateStyle = .Medium
+        let time_style: i18n.TimeStyle = .Short
+        let zone_style: ZoneNameStyle = .Short
+        let disambig: Disambiguation = .Compatible
+        let cycle: i18n.ClockCycle = .Auto
+        let eff_locale = context.locale.clone()
+
+        for opt in context.options {
+            if opt.name == "dateStyle" {
+                let .Some(ds) = parse_date_style_opt(opt.value) else { return .Err(.BadOption) }
+                date_style = ds
+            } else if opt.name == "timeStyle" {
+                let .Some(ts) = parse_time_style_opt(opt.value) else { return .Err(.BadOption) }
+                time_style = ts
+            } else if opt.name == "timeZoneName" {
+                let .Some(zs) = parse_zone_style_opt(opt.value) else { return .Err(.BadOption) }
+                zone_style = zs
+            } else if opt.name == "hourCycle" {
+                let .Some(hc) = parse_hour_cycle_opt(opt.value) else { return .Err(.BadOption) }
+                match hc {
+                    .H12 => cycle = .Hour12
+                    .H23 => cycle = .Hour24
+                    .H11 | .H24 => {
+                        cycle = .Auto
+                        eff_locale = apply_hour_cycle(eff_locale, hc)
+                    }
+                }
+            } else if opt.name == "disambiguation" {
+                let .Some(d) = parse_disambiguation_opt(opt.value) else { return .Err(.BadOption) }
+                disambig = d
+            } else if opt.name == "u:dir" || opt.name == "u:locale" || opt.name == "u:id" {
+                ()
+            } else {
+                return .Err(.BadOption)
+            }
+        }
+
+        let zdt_res: Result<ZonedDateTime, Error> = match context.operand {
+            .Some(.Text(rfc3339)) => {
+                let ts = match (try std.time.parse_rfc3339(rfc3339)) {
+                    .Ok(v) => v
+                    .Err(_) => return .Err(.BadOperand)
+                }
+                try ZonedDateTime.from_timestamp(tz, zone_id, ts)
+            }
+            .Some(.Int(unix_secs)) => {
+                try {
+                    let ts = unix_secs_to_timestamp(unix_secs)?
+                    ZonedDateTime.from_timestamp(tz, zone_id, ts)?
+                }
+            }
+            .Some(.DateTime(dt)) => try ZonedDateTime.from_civil(tz, zone_id, dt, disambig)
+            .Some(.Date(d)) => {
+                let midnight = std.time.TimeOfDay { hour: 0u8, minute: 0u8, second: 0u8, nano: 0u32 }
+                let dt = std.time.DateTime { date: d, time: midnight }
+                try ZonedDateTime.from_civil(tz, zone_id, dt, disambig)
+            }
+            _ => return .Err(.BadOperand)
+        }
+
+        let .Ok(zdt) = zdt_res else {
+            return .Err(.BadOperand)
+        }
+        let options = ZonedDateTimeOptions {
+            date_style
+            time_style
+            cycle
+            zone_style
+        }
+        .Ok(format_zoned(eff_locale, zdt, options))
+    }
+
+    fn match_selector(_context: i18n.Mf2FunctionContext, _key: str) -> Result<u8, i18n.FormatErrorKind> {
+        .Err(.BadSelector)
+    }
+}
+
+/// Formats an MF2 `template` with `:time:zoned` enabled for `(tz, zone_id)`.
+pub fn format_mf2_zoned(
+    locale: i18n.Locale,
+    tz: time.TimeZone,
+    zone_id: str,
+    template: str,
+    args: [i18n.ArgEntry],
+) -> str fails { i18n.Error } {
+    provide { ZonedFunctions(tz, zone_id) } {
+        i18n.format_mf2_with_service(locale, template, args)?
+    }
+}

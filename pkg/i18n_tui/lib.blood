@@ -1,0 +1,85 @@
+/// Hardened ANSI and `tui` rich-text rendering for `MessagePart` spans (`i18n.tui`).
+namespace i18n.tui
+
+/// Semantic version string of the `i18n.tui` companion package.
+pub const VERSION: str = "0.6.0"
+
+/// Neutralizes terminal escape sequences (`ESC`), C0/C1 controls, `DEL`, line/paragraph
+/// separators, and BiDi Trojan-Source overrides in `text` via `std.text.escape_term_hazards`.
+pub fn sanitize_terminal_text(text: str) -> str {
+    std.text.escape_term_hazards(text)
+}
+
+/// Validates an inline link URL for terminal OSC 8 hyperlinks and `tui.View.link_span`.
+///
+/// Rejects `.None` immediately if `raw_url` is empty, contains any ASCII control byte
+/// (`<= 0x1F` or `0x7F`), or triggers `std.text.term_hazard_at` (C1 controls, line/paragraph
+/// separators, or BiDi override/isolate controls), without stripping or mutating unsafe inputs.
+/// Then validates via `html.Url.parse`, allowing relative references plus `http:`, `https:`,
+/// `mailto:`, and `tel:` schemes while rejecting `javascript:`, `data:`, and `vbscript:`.
+pub fn sanitize_link_url(raw_url: str) -> Option<str> {
+    let bytes: [u8] = raw_url
+    let len = bytes.len()
+    if len == 0u64 {
+        return .None
+    }
+    let idx = 0u64
+    while idx < len {
+        let byte = bytes[idx]
+        if byte <= 0x1Fu8 || byte == 0x7Fu8 {
+            return .None
+        }
+        if std.text.term_hazard_at(bytes, idx).is_some() {
+            return .None
+        }
+        idx = idx + 1u64
+    }
+    let parsed = (try html.Url.parse(raw_url)).ok()
+    match parsed {
+        .Some(url) => {
+            if url.is_empty() {
+                .None
+            } else {
+                .Some(url.into_str())
+            }
+        }
+        .None => .None
+    }
+}
+
+@derive(Copy, Eq)
+priv enum InlineTagKind {
+    Bold
+    Italic
+    Underline
+    Strike
+    Code
+    Mark
+    Link
+    Other
+}
+
+priv fn classify_inline_tag(name: str) -> InlineTagKind {
+    match std.text.ascii_lower_str(name) {
+        "b" | "bold" | "strong" => .Bold
+        "i" | "italic" | "em" => .Italic
+        "u" | "underline" => .Underline
+        "s" | "del" | "strike" => .Strike
+        "code" | "kbd" => .Code
+        "mark" => .Mark
+        "a" | "link" => .Link
+        _ => .Other
+    }
+}
+
+priv fn extract_link_href(attrs: [i18n.TagAttr]) -> Option<str> {
+    let idx = 0u64
+    while idx < attrs.len() {
+        let attr = attrs[idx]
+        if std.text.ascii_lower_str(attr.name) == "href" {
+            return sanitize_link_url(attr.value)
+        }
+        idx = idx + 1u64
+    }
+    .None
+}

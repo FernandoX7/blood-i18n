@@ -1,0 +1,84 @@
+/// RTL layout mirroring, direction detection, and accessibility locale helpers for `ui`.
+namespace i18n.ui
+
+/// Maps `locale` writing direction to `ui.Direction` (`RightToLeft` or `LeftToRight`).
+pub fn ui_direction(locale: i18n.Locale) -> ui.Direction {
+    if locale.is_rtl() { .RightToLeft } else { .LeftToRight }
+}
+
+/// Maps `locale` writing direction to `ui.tokens.TextDirection` (`Rtl` or `Ltr`).
+pub fn tokens_direction(locale: i18n.Locale) -> ui.tokens.TextDirection {
+    if locale.is_rtl() { .Rtl } else { .Ltr }
+}
+
+/// Detects the base `ui.Direction` of `text` using Unicode UAX #9 first-strong rules,
+/// returning `Inherit` when `text` contains only neutral or weak characters.
+pub fn detect_ui_direction(text: str) -> ui.Direction {
+    match i18n.TextDirection.detect(text) {
+        .Some(.Rtl) => .RightToLeft
+        .Some(.Ltr) => .LeftToRight
+        .None => .Inherit
+    }
+}
+
+/// Resolves horizontal `ui.TextAlign` for `locale` (`Right` for RTL start / LTR end,
+/// `Left` for LTR start / RTL end).
+pub fn ui_text_align(locale: i18n.Locale, logical_end: bool = false) -> ui.TextAlign {
+    if locale.is_rtl() != logical_end { .Right } else { .Left }
+}
+
+/// Converts logical `(start_pt, top_pt, end_pt, bottom_pt)` padding into physical
+/// `ui.Insets`, swapping `left` and `right` when `locale` is right-to-left.
+pub fn mirror_insets(
+    locale: i18n.Locale,
+    start_pt: f32,
+    top_pt: f32,
+    end_pt: f32,
+    bottom_pt: f32,
+) -> ui.Insets {
+    if locale.is_rtl() {
+        ui.Insets {
+            left: end_pt,
+            top: top_pt,
+            right: start_pt,
+            bottom: bottom_pt,
+            specified: true,
+        }
+    } else {
+        ui.Insets {
+            left: start_pt,
+            top: top_pt,
+            right: end_pt,
+            bottom: bottom_pt,
+            specified: true,
+        }
+    }
+}
+
+/// Mirrors `ui.Justify.Start` and `ui.Justify.End` when `locale` is right-to-left,
+/// leaving centered and space-distributed variants unchanged.
+pub fn mirror_justify(locale: i18n.Locale, justify: ui.Justify) -> ui.Justify {
+    if !locale.is_rtl() {
+        return justify
+    }
+    match justify {
+        .Start => .End
+        .End => .Start
+        _ => justify
+    }
+}
+
+/// Applies `locale`'s reading direction and logical-start text alignment onto `base`.
+pub fn locale_style(locale: i18n.Locale, base: ui.Style = ui.Style.plain()) -> ui.Style {
+    ui.Style {
+        direction: ui_direction(locale),
+        text_align: .Some(ui_text_align(locale, false)),
+        ..base
+    }
+}
+
+/// Attaches `locale`'s canonical BCP 47 tag as an accessibility locale mark on the
+/// current target node of `view`.
+pub fn apply_locale_a11y<Msg>(mut view: ui.View<Msg>, locale: i18n.Locale) {
+    view.describe_locale(locale.to_bcp47())
+}

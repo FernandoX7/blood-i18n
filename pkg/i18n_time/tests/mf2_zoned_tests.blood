@@ -1,0 +1,171 @@
+/// Unit tests for `i18n.time` MF2 `:time:zoned` formatting, zero-allocation
+/// `@budget(max_heap_allocs: 0)` writers, and `@tag("fuzz")` VM tape fuzzers.
+namespace i18n.time
+
+test "MF2 :time:zoned handles RFC 3339, unix secs, civil DateTime/Date, options, and errors" {
+    let en = i18n.Locale.parse("en-US")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    let ny = make_ny_tz()
+    let paris = make_paris_tz()
+
+    let tpl_default = r#"Meeting: {$when :time:zoned}"#
+    let rfc_args = [i18n.arg_str("when", "2026-07-15T16:30:00Z")]
+    assert format_mf2_zoned(en, ny, "America/New_York", tpl_default, rfc_args)? == "Meeting: Jul 15, 2026, 12:30\u{00A0}PM EDT"
+    assert format_mf2_zoned(fr, paris, "Europe/Paris", tpl_default, rfc_args)? == "Meeting: 15 juil. 2026, 18:30 UTC+2"
+
+    // Integer Unix seconds operand + options
+    let ts_jan = std.time.parse_rfc3339("2026-01-15T17:05:00Z")?
+    let unix_jan = std.i64.div_floor(ts_jan.ns, 1_000_000_000i64)
+    let tpl_opts = r#"{$when :time:zoned dateStyle=long timeStyle=medium hourCycle=h23 timeZoneName=long}"#
+    assert format_mf2_zoned(en, ny, "America/New_York", tpl_opts, [i18n.arg_i64("when", unix_jan)])? == "January 15, 2026, 12:05:00 Eastern Standard Time"
+
+    // Civil DateTime and Date operands
+    let civil_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 3u8, 8u8)?
+        time: std.time.TimeOfDay { hour: 2u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    }
+    assert format_mf2_zoned(
+        en,
+        ny,
+        "America/New_York",
+        r#"{$when :time:zoned disambiguation=earlier timeZoneName=shortOffset}"#,
+        [i18n.arg_datetime("when", civil_dt)],
+    )? == "Mar 8, 2026, 1:30\u{00A0}AM GMT-5"
+
+    let midnight_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 1u8, 15u8)?
+        time: std.time.TimeOfDay { hour: 0u8, minute: 15u8, second: 0u8, nano: 0u32 }
+    }
+    assert format_mf2_zoned(
+        en,
+        ny,
+        "America/New_York",
+        r#"{$when :time:zoned hourCycle=h11 timeZoneName=shortGeneric}"#,
+        [i18n.arg_datetime("when", midnight_dt)],
+    )? == "Jan 15, 2026, 0:15\u{00A0}AM ET"
+    assert format_mf2_zoned(
+        en,
+        ny,
+        "America/New_York",
+        r#"{$when :time:zoned hourCycle=h24 timeZoneName=longGeneric}"#,
+        [i18n.arg_datetime("when", midnight_dt)],
+    )? == "Jan 15, 2026, 24:15 Eastern Time"
+
+    let civil_d = std.time.date(2026i32, 12u8, 25u8)?
+    assert format_mf2_zoned(
+        en,
+        ny,
+        "America/New_York",
+        r#"{$when :time:zoned dateStyle=short timeZoneName=exemplarCity}"#,
+        [i18n.arg_date("when", civil_d)],
+    )? == "12/25/2026, 12:00\u{00A0}AM New York"
+
+    // Diagnostic BadOperand / BadOption / BadSelector reporting
+    provide { ZonedFunctions(ny, "America/New_York") } {
+        let mf2_opts = i18n.Mf2Options.default()
+        let r_oob = i18n.format_mf2_result_with_service(
+            en,
+            r#"{$t :time:zoned}"#,
+            [i18n.arg_i64("t", MAX_TIMESTAMP_SECS + 1i64)],
+            mf2_opts,
+        )
+        assert !r_oob.is_ok()
+        assert r_oob.errors[0u64].kind == .BadOperand
+
+        let r_bad_opt = i18n.format_mf2_result_with_service(
+            en,
+            r#"{$t :time:zoned timeZoneName=bogus}"#,
+            [i18n.arg_i64("t", unix_jan)],
+            mf2_opts,
+        )
+        assert !r_bad_opt.is_ok()
+        assert r_bad_opt.errors[0u64].kind == .BadOption
+
+        let r_gap_rej = i18n.format_mf2_result_with_service(
+            en,
+            r#"{$t :time:zoned disambiguation=reject}"#,
+            [i18n.arg_datetime("t", civil_dt)],
+            mf2_opts,
+        )
+        assert !r_gap_rej.is_ok()
+        assert r_gap_rej.errors[0u64].kind == .BadOperand
+
+        let r_sel = i18n.format_mf2_result_with_service(
+            en,
+            r#".input {$t :time:zoned}
+.match $t
+foo {{F}}
+* {{Other}}"#,
+            [i18n.arg_i64("t", unix_jan)],
+            mf2_opts,
+        )
+        assert !r_sel.is_ok()
+        assert r_sel.errors[0u64].kind == .BadSelector
+    }
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn budget_time_into_writers(
+    locale: i18n.Locale,
+    zdt: ZonedDateTime,
+    mut buf: std.bytes.Bytes,
+) -> u64 {
+    let total = 0u64
+    buf.clear()
+    format_gmt_offset_into(locale, zdt.zone.offset_secs, true, mut buf)
+    total = total + buf.len()
+
+    buf.clear()
+    format_zone_name_into(locale, zdt.zone_id, zdt.zone, .Short, mut buf)
+    total = total + buf.len()
+
+    buf.clear()
+    format_zoned_into(locale, zdt, ZonedDateTimeOptions.default(), mut buf)
+    total = total + buf.len()
+    total
+}
+
+test "format_gmt_offset_into, format_zone_name_into, and format_zoned_into allocate zero heap memory" {
+    let en = i18n.Locale.parse("en-US")?
+    let ts = std.time.parse_rfc3339("2026-12-28T22:02:00Z")?
+    let zdt = ZonedDateTime.fixed(-21600i32, "CST", "America/Chicago", ts)?
+    let buf = std.bytes.Bytes.with_capacity(128u64)
+    let total = budget_time_into_writers(en, zdt, mut buf)
+    assert total > 0u64
+    assert (try buf.to_str()).ok() == .Some("Dec 28, 2026, 4:02\u{00A0}PM CST")
+}
+
+@tag("fuzz")
+test "fuzz: GMT offset formatting and civil resolution never trap across extreme inputs" (_seed: u64, mut t: std.Tape) {
+    let en = i18n.Locale.parse("en-US")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let off = t.draw<i32>()
+    let short = (t.pick(2u64) == 0u64)
+    let loc = match t.pick(3u64) {
+        0u64 => en
+        1u64 => fr
+        _ => ar
+    }
+    let s = format_gmt_offset(loc, off, short)
+    assert !s.is_empty()
+
+    let ny = make_ny_tz()
+    let yr = 1600i32 + t.pick(900u64).to_i32()
+    let .Some(mo) = std.time.Month.check((1u64 + t.pick(12u64)).to_u8()) else { return }
+    let .Some(da) = std.time.Day.check((1u64 + t.pick(28u64)).to_u8()) else { return }
+    let .Some(hr) = std.time.Hour.check(t.pick(24u64).to_u8()) else { return }
+    let .Some(mi) = std.time.Minute.check(t.pick(60u64).to_u8()) else { return }
+    let d = std.time.date(yr, mo, da)?
+    let dt = std.time.DateTime {
+        date: d
+        time: std.time.TimeOfDay { hour: hr, minute: mi, second: 0u8, nano: 0u32 }
+    }
+    let dis = match t.pick(4u64) {
+        0u64 => Disambiguation.Compatible
+        1u64 => Disambiguation.Earlier
+        2u64 => Disambiguation.Later
+        _ => Disambiguation.Reject
+    }
+    let _ = try ZonedDateTime.from_civil(ny, "America/New_York", dt, dis)
+}

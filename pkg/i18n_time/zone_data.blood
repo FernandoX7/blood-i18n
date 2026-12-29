@@ -1,0 +1,390 @@
+/// CLDR v48 metazone mappings, localized exemplar city tables, and
+/// localized timezone display name tables (`i18n.time`).
+namespace i18n.time
+
+@derive(Copy, Eq)
+priv enum Metazone {
+    Utc
+    AmericaEastern
+    AmericaCentral
+    AmericaMountain
+    AmericaPacific
+    Alaska
+    HawaiiAleutian
+    Brasilia
+    GmtBst
+    EuropeWestern
+    EuropeCentral
+    EuropeEastern
+    Moscow
+    Turkey
+    Gulf
+    Arabian
+    Iran
+    India
+    Indochina
+    Singapore
+    China
+    HongKong
+    Taipei
+    Japan
+    Korea
+    AustraliaEastern
+    NewZealand
+}
+
+priv fn is_hant_locale(locale: i18n.Locale) -> bool {
+    locale.effective_script() == .Some("Hant")
+}
+
+priv fn lookup_localized_city(locale: i18n.Locale, zone_id: str) -> Option<str> {
+    let lang = locale.language_code()
+    let hant = is_hant_locale(locale)
+    match zone_id {
+        "America/New_York" => match lang {
+            "es" => .Some("Nueva York"), "pl" => .Some("Nowy Jork"), "ru" => .Some("Нью-Йорк"),
+            "uk" => .Some("Нью-Йорк"), "ja" => .Some("ニューヨーク"),
+            "zh" => .Some(if hant { "紐約" } else { "纽约" }),
+            "ko" => .Some("뉴욕"), "ar" => .Some("نيويورك"),
+            _ => .Some("New York"),
+        }
+        "America/Sao_Paulo" => match lang {
+            "ru" => .Some("Сан-Паулу"), "uk" => .Some("Сан-Паулу"), "ja" => .Some("サンパウロ"),
+            "zh" => .Some(if hant { "聖保羅" } else { "圣保罗" }),
+            "ko" => .Some("상파울루"), "ar" => .Some("ساو باولو"),
+            _ => .Some("São Paulo"),
+        }
+        "America/Los_Angeles" => match lang {
+            "es" => .Some("Los Ángeles"), "ru" => .Some("Лос-Анджелес"), "ja" => .Some("ロサンゼルス"),
+            "zh" => .Some(if hant { "洛杉磯" } else { "洛杉矶" }),
+            "ko" => .Some("로스앤젤레스"), "ar" => .Some("لوس أنجلوس"),
+            _ => .Some("Los Angeles"),
+        }
+        "America/Mexico_City" => match lang {
+            "es" => .Some("Ciudad de México"), "fr" => .Some("Mexico"), "de" => .Some("Mexiko-Stadt"),
+            "pt" => .Some("Cidade do México"), "pl" => .Some("Meksyk"), "ru" => .Some("Мехико"),
+            "ja" => .Some("メキシコシティー"), "zh" => .Some("墨西哥城"),
+            "ko" => .Some("멕시코시티"), "ar" => .Some("مكسيكو سيتي"),
+            _ => .Some("Mexico City"),
+        }
+        "Europe/London" => match lang {
+            "fr" | "es" | "pt" => .Some("Londres"), "it" => .Some("Londra"), "nl" => .Some("Londen"),
+            "pl" => .Some("Londyn"), "ru" | "uk" => .Some("Лондон"), "ja" => .Some("ロンドン"),
+            "zh" => .Some(if hant { "倫敦" } else { "伦敦" }),
+            "ko" => .Some("런던"), "ar" => .Some("لندن"), "tr" => .Some("Londra"),
+            _ => .Some("London"),
+        }
+        "Europe/Paris" => match lang {
+            "es" => .Some("París"), "it" => .Some("Parigi"), "pl" => .Some("Paryż"),
+            "ru" | "uk" => .Some("Париж"), "ja" => .Some("パリ"), "zh" => .Some("巴黎"),
+            "ko" => .Some("파리"), "ar" => .Some("باريس"),
+            _ => .Some("Paris"),
+        }
+        "Europe/Berlin" => match lang {
+            "es" => .Some("Berlín"), "it" => .Some("Berlino"), "ru" | "uk" => .Some("Берлин"),
+            "ja" => .Some("ベルリン"), "zh" => .Some("柏林"), "ko" => .Some("베를린"), "ar" => .Some("برلين"),
+            _ => .Some("Berlin"),
+        }
+        "Europe/Warsaw" => match lang {
+            "fr" => .Some("Varsovie"), "de" | "nl" => .Some("Warschau"),
+            "es" => .Some("Varsovia"), "it" => .Some("Varsavia"),
+            "pt" => .Some("Varsóvia"), "pl" => .Some("Warszawa"), "ru" | "uk" => .Some("Варшава"),
+            "ja" => .Some("ワルシャワ"), "zh" => .Some(if hant { "華沙" } else { "华沙" }),
+            "ko" => .Some("바르샤바"), "ar" => .Some("وارسو"), "tr" => .Some("Varşova"),
+            _ => .Some("Warsaw"),
+        }
+        "Europe/Moscow" => match lang {
+            "fr" | "pt" => .Some("Moscou"), "de" => .Some("Moskau"), "es" => .Some("Moscú"),
+            "it" => .Some("Mosca"), "nl" => .Some("Moskou"), "pl" => .Some("Moskwa"),
+            "ru" | "uk" => .Some("Москва"), "ja" => .Some("モスクワ"), "zh" => .Some("莫斯科"),
+            "ko" => .Some("모스크바"), "ar" => .Some("موسكو"), "tr" => .Some("Moskova"),
+            _ => .Some("Moscow"),
+        }
+        "Asia/Tokyo" => match lang {
+            "de" | "es" | "nl" | "pl" => .Some("Tokio"), "ru" | "uk" => .Some("Токио"),
+            "ja" => .Some("東京"), "zh" => .Some(if hant { "東京" } else { "东京" }),
+            "ko" => .Some("도쿄"), "ar" => .Some("طوكيو"),
+            _ => .Some("Tokyo"),
+        }
+        "Asia/Shanghai" => match lang {
+            "de" => .Some("Schanghai"), "es" => .Some("Shanghái"), "pl" => .Some("Szanghaj"),
+            "ru" | "uk" => .Some("Шанхай"), "ja" | "zh" => .Some("上海"),
+            "ko" => .Some("상하이"), "ar" => .Some("شنغهاي"),
+            _ => .Some("Shanghai"),
+        }
+        "Asia/Seoul" => match lang {
+            "fr" => .Some("Séoul"), "es" => .Some("Seúl"), "pl" | "tr" => .Some("Seul"),
+            "ru" | "uk" => .Some("Сеул"), "ja" => .Some("ソウル"),
+            "zh" => .Some(if hant { "首爾" } else { "首尔" }),
+            "ko" => .Some("서울"), "ar" => .Some("سيول"),
+            _ => .Some("Seoul"),
+        }
+        "Asia/Kolkata" | "Asia/Calcutta" => match lang {
+            "ru" | "uk" => .Some("Калькутта"), "ja" => .Some("コルカタ"),
+            "zh" => .Some(if hant { "加爾各答" } else { "加尔各答" }),
+            "ko" => .Some("콜카타"), "hi" => .Some("कोलकाता"), "ar" => .Some("كولكاتا"),
+            _ => .Some("Kolkata"),
+        }
+        "Asia/Dubai" => match lang {
+            "fr" => .Some("Dubaï"), "es" => .Some("Dubái"), "ru" | "uk" => .Some("Дубай"),
+            "ja" => .Some("ドバイ"), "zh" => .Some(if hant { "杜拜" } else { "迪拜" }),
+            "ko" => .Some("두바이"), "ar" => .Some("دبي"),
+            _ => .Some("Dubai"),
+        }
+        "Australia/Sydney" => match lang {
+            "ru" | "uk" => .Some("Сидней"), "ja" => .Some("シドニー"),
+            "zh" => .Some(if hant { "雪梨" } else { "悉尼" }),
+            "ko" => .Some("시드니"), "ar" => .Some("سيدني"),
+            _ => .Some("Sydney"),
+        }
+        "Asia/Riyadh" => match lang {
+            "fr" => .Some("Riyad"), "de" | "es" => .Some("Riad"), "pl" => .Some("Rijad"),
+            "ru" => .Some("Эр-Рияд"), "ja" => .Some("リヤド"), "zh" => .Some("利雅得"),
+            "ko" => .Some("리야드"), "ar" => .Some("الرياض"),
+            _ => .Some("Riyadh"),
+        }
+        _ => .None
+    }
+}
+
+priv fn metazone_for_zone(zone_id: str) -> Option<Metazone> {
+    match zone_id {
+        "UTC" | "Etc/UTC" | "Etc/GMT" | "GMT" => .Some(.Utc)
+        "America/New_York" | "America/Detroit" | "America/Toronto" | "America/Montreal"
+        | "America/Indiana/Indianapolis" | "America/Nassau" => .Some(.AmericaEastern)
+        "America/Chicago" | "America/Winnipeg" | "America/Mexico_City"
+        | "America/Monterrey" | "America/Regina" => .Some(.AmericaCentral)
+        "America/Denver" | "America/Edmonton" | "America/Phoenix" | "America/Boise" => .Some(.AmericaMountain)
+        "America/Los_Angeles" | "America/Vancouver" | "America/Tijuana" => .Some(.AmericaPacific)
+        "America/Anchorage" | "America/Juneau" => .Some(.Alaska)
+        "Pacific/Honolulu" => .Some(.HawaiiAleutian)
+        "America/Sao_Paulo" | "America/Fortaleza" | "America/Recife" | "America/Bahia" => .Some(.Brasilia)
+        "Europe/London" | "Europe/Guernsey" | "Europe/Jersey" | "Europe/Isle_of_Man" => .Some(.GmtBst)
+        "Europe/Lisbon" | "Atlantic/Canary" | "Atlantic/Madeira" => .Some(.EuropeWestern)
+        "Europe/Paris" | "Europe/Berlin" | "Europe/Warsaw" | "Europe/Rome" | "Europe/Madrid"
+        | "Europe/Amsterdam" | "Europe/Brussels" | "Europe/Zurich" | "Europe/Vienna"
+        | "Europe/Prague" | "Europe/Stockholm" | "Europe/Oslo" | "Europe/Copenhagen"
+        | "Europe/Budapest" | "Europe/Belgrade" | "Europe/Zagreb" | "Europe/Ljubljana"
+        | "Europe/Bratislava" | "Europe/Luxembourg" => .Some(.EuropeCentral)
+        "Europe/Athens" | "Europe/Bucharest" | "Europe/Helsinki" | "Europe/Kyiv" | "Europe/Kiev"
+        | "Europe/Sofia" | "Europe/Riga" | "Europe/Tallinn" | "Europe/Vilnius"
+        | "Asia/Beirut" | "Asia/Nicosia" => .Some(.EuropeEastern)
+        "Europe/Moscow" => .Some(.Moscow)
+        "Europe/Istanbul" | "Asia/Istanbul" => .Some(.Turkey)
+        "Asia/Dubai" | "Asia/Muscat" => .Some(.Gulf)
+        "Asia/Riyadh" | "Asia/Kuwait" | "Asia/Qatar" | "Asia/Bahrain" | "Asia/Baghdad" => .Some(.Arabian)
+        "Asia/Tehran" => .Some(.Iran)
+        "Asia/Kolkata" | "Asia/Calcutta" | "Asia/Colombo" => .Some(.India)
+        "Asia/Bangkok" | "Asia/Ho_Chi_Minh" | "Asia/Saigon" | "Asia/Jakarta" => .Some(.Indochina)
+        "Asia/Singapore" | "Asia/Kuala_Lumpur" => .Some(.Singapore)
+        "Asia/Shanghai" | "Asia/Chongqing" | "Asia/Harbin" | "Asia/Urumqi" => .Some(.China)
+        "Asia/Hong_Kong" => .Some(.HongKong)
+        "Asia/Taipei" => .Some(.Taipei)
+        "Asia/Tokyo" => .Some(.Japan)
+        "Asia/Seoul" => .Some(.Korea)
+        "Australia/Sydney" | "Australia/Melbourne" | "Australia/Brisbane" | "Australia/Hobart" => .Some(.AustraliaEastern)
+        "Pacific/Auckland" => .Some(.NewZealand)
+        _ => .None
+    }
+}
+
+priv fn lookup_short_name(locale: i18n.Locale, mz: Metazone, is_dst: bool, generic: bool) -> Option<str> {
+    let lang = locale.language_code()
+    let reg = locale.region_code()
+    if mz == .Utc { return .Some("UTC") }
+    if lang == "en" {
+        let is_us = reg == .Some("US")
+        return match mz {
+            .AmericaEastern => if generic { .Some("ET") } else if is_dst { .Some("EDT") } else { .Some("EST") }
+            .AmericaCentral => if generic { .Some("CT") } else if is_dst { .Some("CDT") } else { .Some("CST") }
+            .AmericaMountain => if generic { .Some("MT") } else if is_dst { .Some("MDT") } else { .Some("MST") }
+            .AmericaPacific => if generic { .Some("PT") } else if is_dst { .Some("PDT") } else { .Some("PST") }
+            .Alaska => if generic { .Some("AKT") } else if is_dst { .Some("AKDT") } else { .Some("AKST") }
+            .HawaiiAleutian => if generic { .Some("HT") } else if is_dst { .Some("HDT") } else { .Some("HST") }
+            .GmtBst => if !is_dst && !generic { .Some("GMT") } else if is_dst && !is_us && !generic { .Some("BST") } else { .None }
+            .EuropeCentral => if !is_us { if generic { .Some("CET") } else if is_dst { .Some("CEST") } else { .Some("CET") } } else { .None }
+            .EuropeEastern => if !is_us { if generic { .Some("EET") } else if is_dst { .Some("EEST") } else { .Some("EET") } } else { .None }
+            .EuropeWestern => if !is_us { if generic { .Some("WET") } else if is_dst { .Some("WEST") } else { .Some("WET") } } else { .None }
+            .India => if reg == .Some("IN") { .Some("IST") } else { .None }
+            .AustraliaEastern => if reg == .Some("AU") { if generic { .Some("AET") } else if is_dst { .Some("AEDT") } else { .Some("AEST") } } else { .None }
+            .NewZealand => if reg == .Some("NZ") { if generic { .Some("NZT") } else if is_dst { .Some("NZDT") } else { .Some("NZST") } } else { .None }
+            _ => .None
+        }
+    }
+    if lang == "de" {
+        return match mz {
+            .EuropeCentral => if generic || !is_dst { .Some("MEZ") } else { .Some("MESZ") }
+            .EuropeEastern => if generic || !is_dst { .Some("OEZ") } else { .Some("OESZ") }
+            .EuropeWestern => if generic || !is_dst { .Some("WEZ") } else { .Some("WESZ") }
+            .GmtBst => if !is_dst && !generic { .Some("GMT") } else { .None }
+            _ => .None
+        }
+    }
+    if lang == "fr" && reg == .Some("CA") {
+        return match mz {
+            .AmericaEastern => if generic { .Some("HE") } else if is_dst { .Some("HAE") } else { .Some("HNE") }
+            .AmericaCentral => if generic { .Some("HC") } else if is_dst { .Some("HAC") } else { .Some("HNC") }
+            .AmericaMountain => if generic { .Some("HR") } else if is_dst { .Some("HAR") } else { .Some("HNR") }
+            .AmericaPacific => if generic { .Some("HP") } else if is_dst { .Some("HAP") } else { .Some("HNP") }
+            _ => .None
+        }
+    }
+    if lang == "es" || lang == "it" || lang == "nl" || lang == "pl" {
+        return match mz {
+            .EuropeCentral => if generic || !is_dst { .Some("CET") } else { .Some("CEST") }
+            .EuropeEastern => if generic || !is_dst { .Some("EET") } else { .Some("EEST") }
+            .EuropeWestern => if generic || !is_dst { .Some("WET") } else { .Some("WEST") }
+            _ => .None
+        }
+    }
+    if lang == "ja" && mz == .Japan { return .Some("JST") }
+    if lang == "ko" && mz == .Korea { return .Some("KST") }
+    if lang == "hi" && mz == .India { return .Some("IST") }
+    .None
+}
+
+priv fn lookup_long_en(mz: Metazone, is_dst: bool, generic: bool) -> Option<str> {
+    match mz {
+        .Utc => .Some("Coordinated Universal Time")
+        .AmericaEastern => .Some(if generic { "Eastern Time" } else if is_dst { "Eastern Daylight Time" } else { "Eastern Standard Time" })
+        .AmericaCentral => .Some(if generic { "Central Time" } else if is_dst { "Central Daylight Time" } else { "Central Standard Time" })
+        .AmericaMountain => .Some(if generic { "Mountain Time" } else if is_dst { "Mountain Daylight Time" } else { "Mountain Standard Time" })
+        .AmericaPacific => .Some(if generic { "Pacific Time" } else if is_dst { "Pacific Daylight Time" } else { "Pacific Standard Time" })
+        .Alaska => .Some(if generic { "Alaska Time" } else if is_dst { "Alaska Daylight Time" } else { "Alaska Standard Time" })
+        .HawaiiAleutian => .Some(if generic { "Hawaii-Aleutian Time" } else if is_dst { "Hawaii-Aleutian Daylight Time" } else { "Hawaii-Aleutian Standard Time" })
+        .Brasilia => .Some(if generic { "Brasilia Time" } else if is_dst { "Brasilia Summer Time" } else { "Brasilia Standard Time" })
+        .GmtBst => .Some(if generic { "Greenwich Mean Time" } else if is_dst { "British Summer Time" } else { "Greenwich Mean Time" })
+        .EuropeWestern => .Some(if generic { "Western European Time" } else if is_dst { "Western European Summer Time" } else { "Western European Standard Time" })
+        .EuropeCentral => .Some(if generic { "Central European Time" } else if is_dst { "Central European Summer Time" } else { "Central European Standard Time" })
+        .EuropeEastern => .Some(if generic { "Eastern European Time" } else if is_dst { "Eastern European Summer Time" } else { "Eastern European Standard Time" })
+        .Moscow => .Some(if generic { "Moscow Time" } else if is_dst { "Moscow Summer Time" } else { "Moscow Standard Time" })
+        .Turkey => .Some("Turkey Time")
+        .Gulf => .Some("Gulf Standard Time")
+        .Arabian => .Some(if generic { "Arabian Time" } else if is_dst { "Arabian Daylight Time" } else { "Arabian Standard Time" })
+        .Iran => .Some(if generic { "Iran Time" } else if is_dst { "Iran Daylight Time" } else { "Iran Standard Time" })
+        .India => .Some("India Standard Time")
+        .Indochina => .Some("Indochina Time")
+        .Singapore => .Some("Singapore Standard Time")
+        .China => .Some(if generic { "China Time" } else if is_dst { "China Daylight Time" } else { "China Standard Time" })
+        .HongKong => .Some(if generic { "Hong Kong Time" } else if is_dst { "Hong Kong Summer Time" } else { "Hong Kong Standard Time" })
+        .Taipei => .Some(if generic { "Taipei Time" } else if is_dst { "Taipei Daylight Time" } else { "Taipei Standard Time" })
+        .Japan => .Some(if generic { "Japan Time" } else if is_dst { "Japan Daylight Time" } else { "Japan Standard Time" })
+        .Korea => .Some(if generic { "Korean Time" } else if is_dst { "Korean Daylight Time" } else { "Korean Standard Time" })
+        .AustraliaEastern => .Some(if generic { "Australian Eastern Time" } else if is_dst { "Australian Eastern Daylight Time" } else { "Australian Eastern Standard Time" })
+        .NewZealand => .Some(if generic { "New Zealand Time" } else if is_dst { "New Zealand Daylight Time" } else { "New Zealand Standard Time" })
+    }
+}
+
+priv fn lookup_long_name(locale: i18n.Locale, mz: Metazone, is_dst: bool, generic: bool) -> Option<str> {
+    let lang = locale.language_code()
+    let hant = is_hant_locale(locale)
+    if lang == "en" { return lookup_long_en(mz, is_dst, generic) }
+    if lang == "fr" {
+        return match mz {
+            .Utc => .Some("temps universel coordonné")
+            .AmericaEastern => .Some(if generic { "heure de l’Est" } else if is_dst { "heure d’été de l’Est" } else { "heure normale de l’Est" })
+            .AmericaCentral => .Some(if generic { "heure du Centre" } else if is_dst { "heure d’été du Centre" } else { "heure normale du Centre" })
+            .AmericaMountain => .Some(if generic { "heure des Rocheuses" } else if is_dst { "heure d’été des Rocheuses" } else { "heure normale des Rocheuses" })
+            .AmericaPacific => .Some(if generic { "heure du Pacifique" } else if is_dst { "heure d’été du Pacifique" } else { "heure normale du Pacifique" })
+            .EuropeCentral => .Some(if generic { "heure d’Europe centrale" } else if is_dst { "heure d’été d’Europe centrale" } else { "heure normale d’Europe centrale" })
+            .EuropeEastern => .Some(if generic { "heure d’Europe de l’Est" } else if is_dst { "heure d’été d’Europe de l’Est" } else { "heure normale d’Europe de l’Est" })
+            .GmtBst => .Some(if is_dst && !generic { "heure d’été britannique" } else { "heure moyenne de Greenwich" })
+            .Japan => .Some(if generic { "heure du Japon" } else { "heure normale du Japon" })
+            .India => .Some("heure de l’Inde")
+            .China => .Some(if generic { "heure de la Chine" } else { "heure normale de la Chine" })
+            .Korea => .Some(if generic { "heure de la Corée" } else { "heure normale de la Corée" })
+            _ => .None
+        }
+    }
+    if lang == "de" {
+        return match mz {
+            .Utc => .Some("Koordinierte Weltzeit")
+            .AmericaEastern => .Some(if generic { "Nordamerikanische Ostküstenzeit" } else if is_dst { "Nordamerikanische Ostküsten-Sommerzeit" } else { "Nordamerikanische Ostküsten-Normalzeit" })
+            .AmericaCentral => .Some(if generic { "Nordamerikanische Inlandzeit" } else if is_dst { "Nordamerikanische Inland-Sommerzeit" } else { "Nordamerikanische Inland-Normalzeit" })
+            .AmericaPacific => .Some(if generic { "Nordamerikanische Westküstenzeit" } else if is_dst { "Nordamerikanische Westküsten-Sommerzeit" } else { "Nordamerikanische Westküsten-Normalzeit" })
+            .EuropeCentral => .Some(if generic { "Mitteleuropäische Zeit" } else if is_dst { "Mitteleuropäische Sommerzeit" } else { "Mitteleuropäische Normalzeit" })
+            .EuropeEastern => .Some(if generic { "Osteuropäische Zeit" } else if is_dst { "Osteuropäische Sommerzeit" } else { "Osteuropäische Normalzeit" })
+            .GmtBst => .Some(if is_dst && !generic { "Britische Sommerzeit" } else { "Mittlere Greenwich-Zeit" })
+            .Japan => .Some(if generic { "Japanische Zeit" } else { "Japanische Normalzeit" })
+            .India => .Some("Indische Zeit")
+            .China => .Some(if generic { "Chinesische Zeit" } else { "Chinesische Normalzeit" })
+            _ => .None
+        }
+    }
+    if lang == "es" {
+        return match mz {
+            .Utc => .Some("tiempo universal coordinado")
+            .AmericaEastern => .Some(if generic { "hora oriental" } else if is_dst { "hora de verano oriental" } else { "hora estándar oriental" })
+            .AmericaCentral => .Some(if generic { "hora central" } else if is_dst { "hora de verano central" } else { "hora estándar central" })
+            .AmericaPacific => .Some(if generic { "hora del Pacífico" } else if is_dst { "hora de verano del Pacífico" } else { "hora estándar del Pacífico" })
+            .EuropeCentral => .Some(if generic { "hora de Europa central" } else if is_dst { "hora de verano de Europa central" } else { "hora estándar de Europa central" })
+            .GmtBst => .Some(if is_dst && !generic { "hora de verano británica" } else { "hora del meridiano de Greenwich" })
+            .Japan => .Some(if generic { "hora de Japón" } else { "hora estándar de Japón" })
+            _ => .None
+        }
+    }
+    if lang == "ja" {
+        return match mz {
+            .Utc => .Some("協定世界時")
+            .AmericaEastern => .Some(if generic { "アメリカ東部時間" } else if is_dst { "アメリカ東部夏時間" } else { "アメリカ東部標準時" })
+            .AmericaCentral => .Some(if generic { "アメリカ中部時間" } else if is_dst { "アメリカ中部夏時間" } else { "アメリカ中部標準時" })
+            .AmericaPacific => .Some(if generic { "アメリカ太平洋時間" } else if is_dst { "アメリカ太平洋夏時間" } else { "アメリカ太平洋標準時" })
+            .EuropeCentral => .Some(if generic { "中央ヨーロッパ時間" } else if is_dst { "中央ヨーロッパ夏時間" } else { "中央ヨーロッパ標準時" })
+            .GmtBst => .Some(if is_dst && !generic { "英国夏時間" } else { "グリニッジ標準時" })
+            .Japan => .Some(if generic { "日本時間" } else { "日本標準時" })
+            .Korea => .Some(if generic { "韓国時間" } else { "韓国標準時" })
+            .China => .Some(if generic { "中国時間" } else { "中国標準時" })
+            .India => .Some("インド標準時")
+            _ => .None
+        }
+    }
+    if lang == "zh" {
+        return match mz {
+            .Utc => .Some(if hant { "協調世界時間" } else { "协调世界时间" })
+            .AmericaEastern => .Some(if hant { if generic { "北美東部時間" } else if is_dst { "北美東部夏令時間" } else { "北美東部標準時間" } } else { if generic { "北美东部时间" } else if is_dst { "北美东部夏令时间" } else { "北美东部标准时间" } })
+            .EuropeCentral => .Some(if hant { if generic { "中歐時間" } else if is_dst { "中歐夏令時間" } else { "中歐標準時間" } } else { if generic { "中欧时间" } else if is_dst { "中欧夏令时间" } else { "中欧标准时间" } })
+            .Japan => .Some(if hant { "日本標準時間" } else { "日本标准时间" })
+            .China => .Some(if hant { "中國標準時間" } else { "中国标准时间" })
+            _ => .None
+        }
+    }
+    if lang == "ko" {
+        return match mz {
+            .Utc => .Some("협정 세계시")
+            .AmericaEastern => .Some(if generic { "미 동부 시간" } else if is_dst { "미 동부 하계 표준시" } else { "미 동부 표준시" })
+            .EuropeCentral => .Some(if generic { "중부유럽 시간" } else if is_dst { "중부유럽 하계 표준시" } else { "중부유럽 표준시" })
+            .Japan => .Some(if generic { "일본 시간" } else { "일본 표준시" })
+            .Korea => .Some(if generic { "대한민국 시간" } else { "대한민국 표준시" })
+            _ => .None
+        }
+    }
+    if lang == "ar" {
+        return match mz {
+            .Utc => .Some("التوقيت العالمي المنسق")
+            .AmericaEastern => .Some(if generic { "التوقيت الشرقي لأمريكا الشمالية" } else if is_dst { "التوقيت الصيفي الشرقي لأمريكا الشمالية" } else { "التوقيت الرسمي الشرقي لأمريكا الشمالية" })
+            .EuropeCentral => .Some(if generic { "توقيت وسط أوروبا" } else if is_dst { "توقيت وسط أوروبا الصيفي" } else { "توقيت وسط أوروبا الرسمي" })
+            .Arabian => .Some(if generic { "التوقيت العربي" } else { "التوقيت العربي الرسمي" })
+            .Gulf => .Some("توقيت الخليج الرسمي")
+            .Japan => .Some("توقيت اليابان الرسمي")
+            _ => .None
+        }
+    }
+    if lang == "pl" {
+        return match mz {
+            .Utc => .Some("uniwersalny czas koordynowany")
+            .EuropeCentral => .Some(if generic { "czas środkowoeuropejski" } else if is_dst { "czas środkowoeuropejski letni" } else { "czas środkowoeuropejski standardowy" })
+            .AmericaEastern => .Some(if generic { "czas wschodnioamerykański" } else if is_dst { "czas wschodnioamerykański letni" } else { "czas wschodnioamerykański standardowy" })
+            _ => .None
+        }
+    }
+    if lang == "ru" {
+        return match mz {
+            .Utc => .Some("Всемирное координированное время")
+            .EuropeCentral => .Some(if generic { "Центральноевропейское время" } else if is_dst { "Центральноевропейское летнее время" } else { "Центральноевропейское стандартное время" })
+            .Moscow => .Some(if generic { "Московское время" } else { "Московское стандартное время" })
+            .Japan => .Some("Японское стандартное время")
+            _ => .None
+        }
+    }
+    .None
+}

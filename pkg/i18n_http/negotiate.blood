@@ -1,0 +1,343 @@
+/// HTTP request locale negotiation across URL prefixes, cookies, and `Accept-Language`.
+namespace i18n.http
+
+/// Source that determined the resolved locale for an HTTP request.
+@derive(Copy, Eq, Hash, Show)
+pub enum LocaleSource {
+    UrlPrefix
+    Cookie
+    AcceptLanguage
+    Default
+}
+
+/// Configuration controlling HTTP request locale detection and `Vary` response behavior.
+pub struct NegotiateOptions {
+    pub supported: Vec<i18n.Locale>
+    pub default_locale: i18n.Locale
+    pub cookie_name: str = "locale"
+    pub enable_url_prefix: bool = true
+    pub enable_cookie: bool = true
+    pub enable_accept_language: bool = true
+    pub vary_accept_language: bool = true
+}
+
+/// Creates a `NegotiateOptions` value with default precedence and header settings enabled.
+pub fn NegotiateOptions.new(supported: Vec<i18n.Locale>, default_locale: i18n.Locale) -> NegotiateOptions {
+    NegotiateOptions { supported: supported.clone(), default_locale: default_locale.clone() }
+}
+
+/// Resolved request locale, its detection source, and URL prefix stripping metadata.
+@derive(Eq, Show)
+pub struct RequestLocale {
+    /// Resolved `i18n.Locale` for the request.
+    pub locale: i18n.Locale
+    /// Detection step that selected `locale`.
+    pub source: LocaleSource
+    /// Request path with any matched locale URL prefix removed (`"/"` if empty, preserving `?query`).
+    pub stripped_path: str
+    /// Matched URL locale prefix including its leading slash (e.g. `"/de"`), when `source == .UrlPrefix`.
+    pub matched_prefix: Option<str>
+}
+
+priv struct UrlPrefixMatch {
+    locale: i18n.Locale
+    stripped_path: str
+    matched_prefix: str
+}
+
+priv fn match_url_prefix(path: str, supported: [i18n.Locale]) -> Option<UrlPrefixMatch> {
+    let len = path.len()
+    if len == 0u64 || len > MAX_URL_PATH_LEN || supported.is_empty() {
+        return .None
+    }
+    // Require a single leading '/' and reject protocol-relative "//...".
+    if path.byte(0u64) != 47u8 {
+        return .None
+    }
+    if len >= 2u64 && path.byte(1u64) == 47u8 {
+        return .None
+    }
+
+    let seg_end = 1u64
+    while seg_end < len {
+        let b = path.byte(seg_end)
+        if b == 47u8 || b == 63u8 {
+            break
+        }
+        seg_end += 1u64
+    }
+    if seg_end <= 1u64 {
+        return .None
+    }
+    // Prevent "/de//evil.com" from stripping into protocol-relative "//evil.com".
+    if seg_end + 1u64 < len && path.byte(seg_end) == 47u8 && path.byte(seg_end + 1u64) == 47u8 {
+        return .None
+    }
+
+    let seg: view str = path[1u64..seg_end]
+    for cand in supported {
+        if seg.eq_ignore_ascii_case(cand.to_bcp47()) || seg.eq_ignore_ascii_case(cand.to_url_slug()) {
+            let stripped = if seg_end == len {
+                "/"
+            } else if path.byte(seg_end) == 63u8 {
+                let out = std.text.with_capacity(1u64 + (len - seg_end))
+                out.push("/")
+                out.push(path[seg_end..len])
+                out
+            } else {
+                path[seg_end..len].clone()
+            }
+            return .Some(UrlPrefixMatch {
+                locale: cand.clone(),
+                stripped_path: move stripped,
+                matched_prefix: path[0u64..seg_end].clone(),
+            })
+        }
+    }
+    .None
+}
+
+priv fn scripts_compatible(a: Option<str>, b: Option<str>) -> bool {
+    match (a, b) {
+        (.Some(sa), .Some(sb)) => sa == sb
+        _ => true
+    }
+}
+
+priv fn match_cookie_locale(parsed: i18n.Locale, supported: [i18n.Locale]) -> Option<i18n.Locale> {
+    if supported.is_empty() {
+        return .None
+    }
+    for cand in supported {
+        if cand == parsed {
+            return .Some(cand.clone())
+        }
+    }
+    let parsed_script = parsed.effective_script()
+    let chain = parsed.fallback_chain()
+    let steps = chain.as_slice()
+    let i = 1u64
+    while i < steps.len() {
+        let step = steps[i]
+        if scripts_compatible(parsed_script, step.effective_script()) {
+            for cand in supported {
+                if cand == step {
+                    return .Some(cand.clone())
+                }
+            }
+        }
+        i += 1u64
+    }
+    let single_range = [i18n.LanguageRange {
+        tag: parsed.to_bcp47(),
+        locale: .Some(parsed.clone()),
+        quality: 1000u16,
+    }]
+    let filtered = i18n.negotiate_filter_ranges(single_range, supported)
+    if !filtered.is_empty() {
+        return .Some(filtered[0u64].clone())
+    }
+    for cand in supported {
+        if cand.language == parsed.language && scripts_compatible(parsed_script, cand.effective_script()) {
+            return .Some(cand.clone())
+        }
+    }
+    .None
+}
+
+priv fn match_cookie_header(cookie_header: str, cookie_name: str, supported: [i18n.Locale]) -> Option<i18n.Locale> {
+    if cookie_name.len() == 0u64 || supported.is_empty() {
+        return .None
+    }
+    let .Some(raw_tag) = http.Cookie.get(cookie_header, cookie_name) else { return .None }
+    if raw_tag.len() == 0u64 || raw_tag.len() > i18n.MAX_LOCALE_TAG_LEN {
+        return .None
+    }
+    let .Ok(parsed) = (try i18n.Locale.parse(raw_tag)) else { return .None }
+    match_cookie_locale(parsed, supported)
+}
+
+priv fn locale_specificity(loc: i18n.Locale) -> u8 {
+    let score = 1u8
+    if loc.script.is_some() { score += 1u8 }
+    if loc.r#region.is_some() { score += 1u8 }
+    let v = std.num.min<u64>(loc.variants.len(), i18n.MAX_VARIANT_COUNT).to_u8()
+    score + v
+}
+
+priv fn locale_matches_filter(range: i18n.Locale, candidate: i18n.Locale) -> bool {
+    if range.language != candidate.language {
+        return false
+    }
+    if range.script is .Some(rs) {
+        if candidate.effective_script() != .Some(rs.to_str()) {
+            return false
+        }
+    } else if range.r#region.is_some() && !scripts_compatible(range.effective_script(), candidate.effective_script()) {
+        return false
+    }
+    if range.r#region is .Some(rr) {
+        if candidate.r#region != .Some(rr) {
+            return false
+        }
+    }
+    for rv in range.variants {
+        if !candidate.variants.contains(rv) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn is_excluded_for_range(match_spec: u8, cand: i18n.Locale, ranges: [i18n.LanguageRange]) -> bool {
+    for r in ranges {
+        if r.quality == 0u16 {
+            if r.locale is .Some(zloc) {
+                if zloc == cand {
+                    return true
+                }
+                if locale_matches_filter(zloc, cand) && locale_specificity(zloc) >= match_spec {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn lookup_matches_single_range(
+    req: i18n.Locale,
+    supported: [i18n.Locale],
+    all_ranges: [i18n.LanguageRange],
+) -> bool {
+    let req_spec = locale_specificity(req)
+    for cand in supported {
+        if cand == req && !is_excluded_for_range(req_spec, cand, all_ranges) {
+            return true
+        }
+    }
+
+    let req_script = req.effective_script()
+    let chain = req.fallback_chain()
+    let steps = chain.as_slice()
+    let ci = 1u64
+    while ci < steps.len() {
+        let step = steps[ci]
+        if scripts_compatible(req_script, step.effective_script()) {
+            let step_spec = locale_specificity(step)
+            for cand in supported {
+                if cand == step && !is_excluded_for_range(step_spec, cand, all_ranges) {
+                    return true
+                }
+            }
+        }
+        ci += 1u64
+    }
+
+    let affinity_spec: u8 = if req.script.is_some() { 2u8 } else { 1u8 }
+    for cand in supported {
+        if cand.language == req.language && !is_excluded_for_range(affinity_spec, cand, all_ranges) {
+            if scripts_compatible(req_script, cand.effective_script()) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn ranges_match_any_lookup(ranges: [i18n.LanguageRange], supported: [i18n.Locale]) -> bool {
+    for r in ranges {
+        if r.quality == 0u16 {
+            continue
+        }
+        if r.locale is .Some(req) {
+            if lookup_matches_single_range(req, supported, ranges) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn match_accept_language_header(
+    accept_language: str,
+    supported: [i18n.Locale],
+    default_locale: i18n.Locale,
+) -> Option<i18n.Locale> {
+    if accept_language.len() == 0u64 || supported.is_empty() {
+        return .None
+    }
+    let ranges = i18n.parse_accept_language(accept_language)
+    if !ranges_match_any_lookup(ranges.view_of(), supported) {
+        return .None
+    }
+    .Some(i18n.negotiate_lookup_ranges(ranges.view_of(), supported, default_locale))
+}
+
+/// Resolves the request locale from raw request path, `Cookie` header, and `Accept-Language`
+/// header according to `options` (`UrlPrefix` -> `Cookie` -> `AcceptLanguage` -> `Default`).
+pub fn detect_locale_from_parts(
+    path: str,
+    cookie_header: Option<str>,
+    accept_language: Option<str>,
+    options: NegotiateOptions,
+) -> RequestLocale {
+    let supported = options.supported.view_of()
+    if options.enable_url_prefix {
+        if match_url_prefix(path, supported) is .Some(prefix_hit) {
+            return RequestLocale {
+                locale: prefix_hit.locale,
+                source: .UrlPrefix,
+                stripped_path: prefix_hit.stripped_path,
+                matched_prefix: .Some(prefix_hit.matched_prefix),
+            }
+        }
+    }
+    if options.enable_cookie {
+        if cookie_header is .Some(hdr) {
+            if match_cookie_header(hdr, options.cookie_name, supported) is .Some(loc) {
+                return RequestLocale {
+                    locale: loc,
+                    source: .Cookie,
+                    stripped_path: path.clone(),
+                    matched_prefix: .None,
+                }
+            }
+        }
+    }
+    if options.enable_accept_language {
+        if accept_language is .Some(hdr) {
+            if match_accept_language_header(hdr, supported, options.default_locale) is .Some(loc) {
+                return RequestLocale {
+                    locale: loc,
+                    source: .AcceptLanguage,
+                    stripped_path: path.clone(),
+                    matched_prefix: .None,
+                }
+            }
+        }
+    }
+    RequestLocale {
+        locale: options.default_locale.clone(),
+        source: .Default,
+        stripped_path: path.clone(),
+        matched_prefix: .None,
+    }
+}
+
+/// Resolves the request locale from an owned `http.Request` using `req.path()`, `Cookie`,
+/// and `Accept-Language`.
+pub fn detect_request_locale(req: http.Request, options: NegotiateOptions) -> RequestLocale {
+    let path_str = (try std.bytes.to_str(req.path())).ok() ?? "/"
+    let cookie_hdr = req.header("Cookie")
+    let accept_hdr = req.header("Accept-Language")
+    detect_locale_from_parts(path_str, cookie_hdr, accept_hdr, options)
+}
+
+/// Resolves the request locale from a `http.WireRequest` and its backing receive slice `rx`.
+pub fn detect_wire_locale(wire: http.WireRequest, rx: [u8], options: NegotiateOptions) -> RequestLocale {
+    let path_str = http.path(rx, wire.head)
+    let cookie_hdr = http.request_header(wire, rx, "Cookie")
+    let accept_hdr = http.request_header(wire, rx, "Accept-Language")
+    detect_locale_from_parts(path_str, cookie_hdr, accept_hdr, options)
+}

@@ -1,0 +1,120 @@
+/// Rich-text `MessagePart` rendering, `ui.tokens.RichDoc` conversion, and RTL layout
+/// helpers for `ui` (`i18n.ui`, `caps: []`).
+namespace i18n.ui
+
+/// Semantic version string of the `i18n.ui` companion package.
+pub const VERSION: str = "0.6.0"
+
+/// Semantic `ui.tokens.TextStyle` palette used by `parts_to_rich_doc` when lowering
+/// structured `i18n.MessagePart` spans into a `ui.tokens.RichDoc`.
+@derive(Eq, Show)
+pub struct RichStylePalette {
+    /// Base style applied to plain text runs (slot `0`).
+    pub normal: ui.tokens.TextStyle
+    /// Style applied to `{#bold}` / `{#strong}` / `{#b}` spans (slot `1`).
+    pub bold: ui.tokens.TextStyle
+    /// Style applied to `{#italic}` / `{#em}` / `{#i}` spans (slot `2`).
+    pub italic: ui.tokens.TextStyle
+    /// Style applied to `{#underline}` / `{#u}` spans (slot `3`).
+    pub underline: ui.tokens.TextStyle
+    /// Style applied to `{#strike}` / `{#del}` / `{#s}` spans (slot `4`).
+    pub strike: ui.tokens.TextStyle
+    /// Style applied to `{#code}` / `{#kbd}` spans (slot `5`).
+    pub code: ui.tokens.TextStyle
+    /// Style applied to validated `{#link}` / `{#a}` spans (slot `6`).
+    pub link: ui.tokens.TextStyle
+    /// Style applied to `{#mark}` spans (slot `7`).
+    pub mark: ui.tokens.TextStyle
+}
+
+/// Returns the default light-theme-ready `RichStylePalette`.
+pub fn RichStylePalette.default() -> RichStylePalette {
+    RichStylePalette {
+        normal: ui.tokens.TextStyle {},
+        bold: ui.tokens.TextStyle { weight: 700u16 },
+        italic: ui.tokens.TextStyle { flags: ui.tokens.TEXT_FLAG_ITALIC },
+        underline: ui.tokens.TextStyle { flags: ui.tokens.TEXT_FLAG_UNDERLINE },
+        strike: ui.tokens.TextStyle { flags: ui.tokens.TEXT_FLAG_STRIKETHROUGH },
+        code: ui.tokens.TextStyle { font: ui.tokens.FontSlot.Mono, color: ui.tokens.TOK_INK_ACCENT },
+        link: ui.tokens.TextStyle {
+            color: ui.tokens.TOK_INK_LINK,
+            flags: ui.tokens.TEXT_FLAG_UNDERLINE,
+        },
+        mark: ui.tokens.TextStyle { color: ui.tokens.TOK_INK_WARN, weight: 600u16 },
+    }
+}
+
+/// Returns a dark-surface `RichStylePalette` tuned for dark `ui.tokens.Theme` surfaces.
+pub fn RichStylePalette.dark() -> RichStylePalette {
+    RichStylePalette {
+        normal: ui.tokens.TextStyle {},
+        bold: ui.tokens.TextStyle { weight: 700u16 },
+        italic: ui.tokens.TextStyle { flags: ui.tokens.TEXT_FLAG_ITALIC, color: ui.tokens.TOK_INK_QUIET },
+        underline: ui.tokens.TextStyle { flags: ui.tokens.TEXT_FLAG_UNDERLINE },
+        strike: ui.tokens.TextStyle {
+            flags: ui.tokens.TEXT_FLAG_STRIKETHROUGH,
+            color: ui.tokens.TOK_INK_FAINT,
+        },
+        code: ui.tokens.TextStyle { font: ui.tokens.FontSlot.Mono, color: ui.tokens.TOK_INK_OK },
+        link: ui.tokens.TextStyle {
+            color: ui.tokens.TOK_INK_LINK,
+            flags: ui.tokens.TEXT_FLAG_UNDERLINE,
+        },
+        mark: ui.tokens.TextStyle { color: ui.tokens.TOK_INK_WARN, weight: 600u16 },
+    }
+}
+
+/// `ui.Style` palette used by `render_parts`, `render_parts_interactive`, and
+/// `render_message` when declaring rich inline spans onto a `ui.View<Msg>`.
+@derive(Eq, Hash)
+pub struct StylePalette {
+    /// Style for plain text runs.
+    pub normal: ui.Style
+    /// Style for `{#bold}` / `{#strong}` / `{#b}` spans.
+    pub bold: ui.Style
+    /// Style for `{#italic}` / `{#em}` / `{#i}` spans.
+    pub italic: ui.Style
+    /// Style for `{#code}` / `{#kbd}` spans.
+    pub code: ui.Style
+    /// Style for validated `{#link}` / `{#a}` spans.
+    pub link: ui.Style
+    /// Style for `{#mark}` spans.
+    pub mark: ui.Style
+}
+
+/// Returns the default `StylePalette` built from `ui.Theme.light()`.
+pub fn StylePalette.default() -> StylePalette {
+    let theme = ui.Theme.light()
+    StylePalette {
+        normal: ui.Style {
+            font: ui.Font.body(),
+            color: .Some(theme.text),
+        },
+        bold: ui.Style {
+            font: ui.Font { face: ui.FACE_BOLD, explicit_face: true },
+            color: .Some(theme.text),
+        },
+        italic: ui.Style {
+            font: ui.Font { face: ui.FACE_LIGHT, explicit_face: true },
+            color: .Some(theme.muted),
+        },
+        code: ui.Style {
+            font: ui.Font { face: ui.FACE_MONO, explicit_face: true },
+            bg: .Some(theme.surface),
+            color: .Some(theme.text),
+            radius: 3.0,
+            pad: ui.Insets.xy(4.0, 1.0),
+        },
+        link: ui.Style {
+            font: ui.Font { face: ui.FACE_MEDIUM, explicit_face: true },
+            color: .Some(theme.accent),
+        },
+        mark: ui.Style {
+            font: ui.Font { face: ui.FACE_SEMIBOLD, explicit_face: true },
+            bg: .Some(ui.Color.from_rgb(0xfef08au32, 1.0)),
+            color: .Some(theme.text),
+            radius: 2.0,
+            pad: ui.Insets.xy(2.0, 0.0),
+        },
+    }
+}

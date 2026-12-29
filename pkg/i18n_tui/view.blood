@@ -1,0 +1,211 @@
+/// RTL layout helpers and hardened `tui.View` rich-text rendering for `i18n.MessagePart` spans.
+namespace i18n.tui
+
+/// Theme styles applied by [[render_parts]] and [[render_localizer]] for inline `MessagePart` tags.
+@derive(Eq, Show)
+pub struct RichTheme {
+    /// Base style applied to plain text spans.
+    pub base: tui.Style = tui.Style.plain(),
+    /// Style merged for `{#bold}` / `{#strong}` / `{#b}` spans.
+    pub bold: tui.Style = tui.Style { bold: true },
+    /// Style merged for `{#italic}` / `{#em}` / `{#i}` spans.
+    pub italic: tui.Style = tui.Style { italic: true },
+    /// Style merged for `{#underline}` / `{#u}` spans.
+    pub underline: tui.Style = tui.Style { underline: true },
+    /// Style merged for `{#strike}` / `{#del}` / `{#s}` spans.
+    pub strike: tui.Style = tui.Style { strike: true },
+    /// Style merged for `{#code}` / `{#kbd}` spans.
+    pub code: tui.Style = tui.Style { foreground: ui.tokens.PackedColor.ansi(6u8) },
+    /// Style merged for `{#link}` / `{#a}` spans.
+    pub link: tui.Style = tui.Style { foreground: ui.tokens.PackedColor.ansi(4u8), underline: true },
+    /// Style merged for `{#mark}` spans.
+    pub mark: tui.Style = tui.Style { foreground: ui.tokens.PackedColor.ansi(3u8) },
+}
+
+/// Returns the default [[RichTheme]] mapping inline markup tags to ANSI-friendly `tui.Style` values.
+pub fn RichTheme.default() -> RichTheme {
+    RichTheme {}
+}
+
+/// Adjusts `options.align` to `.End` when `locale.is_rtl()` and `options.align == .Start`.
+pub fn rtl_text_options(
+    locale: i18n.Locale,
+    options: tui.TextOptions = tui.TextOptions {},
+) -> tui.TextOptions {
+    if locale.is_rtl() && options.align == .Start {
+        tui.TextOptions { align: .End, ..options }
+    } else {
+        options
+    }
+}
+
+/// Mirrors `.Start` and `.End` alignment and justification on `layout` when `locale.is_rtl()`.
+pub fn rtl_box(locale: i18n.Locale, layout: tui.Box = tui.Box {}) -> tui.Box {
+    if !locale.is_rtl() {
+        return layout
+    }
+    let next_align = match layout.align {
+        .Start => tui.Align.End
+        .End => tui.Align.Start
+        other => other
+    }
+    let next_justify = match layout.justify {
+        .Start => tui.Justify.End
+        .End => tui.Justify.Start
+        other => other
+    }
+    tui.Box { align: next_align, justify: next_justify, ..layout }
+}
+
+priv struct ViewTagFrame {
+    orig: str
+    kind: InlineTagKind
+    link_url: Option<str>
+}
+
+priv fn merge_tui_style(base: tui.Style, overlay: tui.Style) -> tui.Style {
+    let fg = if ui.tokens.PackedColor.is_default(overlay.foreground) {
+        base.foreground
+    } else {
+        overlay.foreground
+    }
+    let bg = if ui.tokens.PackedColor.is_default(overlay.background) {
+        base.background
+    } else {
+        overlay.background
+    }
+    tui.Style {
+        foreground: fg,
+        background: bg,
+        attributes: base.attributes | overlay.attributes,
+        bold: base.bold || overlay.bold,
+        dim: base.dim || overlay.dim,
+        italic: base.italic || overlay.italic,
+        underline: base.underline || overlay.underline,
+        reverse: base.reverse || overlay.reverse,
+        strike: base.strike || overlay.strike,
+    }
+}
+
+priv fn compute_span_style(theme: RichTheme, stack: [ViewTagFrame]) -> tui.Style {
+    let style = theme.base
+    let idx = 0u64
+    while idx < stack.len() {
+        let overlay = match stack[idx].kind {
+            .Bold => theme.bold
+            .Italic => theme.italic
+            .Underline => theme.underline
+            .Strike => theme.strike
+            .Code => theme.code
+            .Mark => theme.mark
+            .Link => theme.link
+            .Other => tui.Style.plain()
+        }
+        style = merge_tui_style(style, overlay)
+        idx = idx + 1u64
+    }
+    style
+}
+
+priv fn find_active_view_url(stack: [ViewTagFrame]) -> Option<str> {
+    let idx = stack.len()
+    while idx > 0u64 {
+        idx = idx - 1u64
+        if stack[idx].link_url is .Some(url) {
+            return .Some(url.clone())
+        }
+    }
+    .None
+}
+
+/// Renders structured `parts` into a `tui.View` rich-text node using RTL alignment from `locale`.
+///
+/// Tracks nested markup tags up to `i18n.MAX_TEMPLATE_DEPTH`, merges active `theme` styles,
+/// neutralizes every text chunk via [[sanitize_terminal_text]], and emits `link_span` only for
+/// URLs validated by [[sanitize_link_url]] (falling back to plain `span` otherwise).
+pub fn render_parts<Msg>(
+    mut view: tui.View<Msg>,
+    locale: i18n.Locale,
+    parts: [i18n.MessagePart],
+    options: tui.TextOptions = tui.TextOptions {},
+    theme: RichTheme = RichTheme.default(),
+) {
+    let group = view.open_rich(rtl_text_options(locale, options))
+    defer view.end_rich(move group)
+
+    let stack: Vec<ViewTagFrame> = []
+    let overflow_depth = 0u64
+    let idx = 0u64
+    while idx < parts.len() {
+        match parts[idx] {
+            .Text(text) => {
+                let safe_text = sanitize_terminal_text(text)
+                if !safe_text.is_empty() {
+                    let span_style = compute_span_style(theme, stack.view_of())
+                    match find_active_view_url(stack.view_of()) {
+                        .Some(safe_url) => view.link_span(safe_text, safe_url, span_style)
+                        .None => view.span(safe_text, span_style)
+                    }
+                }
+            }
+            .OpenTag { name, attrs } => {
+                if stack.len() >= i18n.MAX_TEMPLATE_DEPTH {
+                    overflow_depth = overflow_depth + 1u64
+                } else {
+                    let kind = classify_inline_tag(name)
+                    let safe_url: Option<str> = if kind is .Link {
+                        extract_link_href(attrs.view_of())
+                    } else {
+                        .None
+                    }
+                    stack.push(ViewTagFrame {
+                        orig: name.clone(),
+                        kind,
+                        link_url: safe_url,
+                    })
+                }
+            }
+            .CloseTag { name } => {
+                if overflow_depth > 0u64 {
+                    overflow_depth = overflow_depth - 1u64
+                } else if !stack.is_empty() {
+                    let top_idx = stack.len() - 1u64
+                    if std.text.eq_ignore_ascii_case(stack[top_idx].orig, name) {
+                        let _ = (try stack.pop()).ok()
+                    }
+                }
+            }
+            .StandaloneTag { name, attrs: _ } => {
+                if std.text.ascii_lower_str(name) == "br" {
+                    view.span("\n", compute_span_style(theme, stack.view_of()))
+                }
+            }
+        }
+        idx = idx + 1u64
+    }
+}
+
+/// Looks up `key` in the active `i18n.Localizer` service and renders its structured parts into `view`.
+///
+/// Falls back fail-soft to `i18n.Localizer.t_or_key` (sanitized via [[sanitize_terminal_text]])
+/// when `key` is missing or fails to format.
+pub fn render_localizer<Msg>(
+    mut view: tui.View<Msg>,
+    key: str,
+    args: [i18n.ArgEntry],
+    options: tui.TextOptions = tui.TextOptions {},
+    theme: RichTheme = RichTheme.default(),
+) needs { i18n.Localizer } {
+    let locale = i18n.Localizer.locale()
+    match (try i18n.Localizer.parts(key, args)) {
+        .Ok(parts) => render_parts(mut view, locale, parts.view_of(), options, theme)
+        .Err(_) => {
+            let fallback = sanitize_terminal_text(i18n.Localizer.t_or_key(key, args))
+            let group = view.open_rich(rtl_text_options(locale, options))
+            defer view.end_rich(move group)
+            if !fallback.is_empty() {
+                view.span(fallback, theme.base)
+            }
+        }
+    }
+}

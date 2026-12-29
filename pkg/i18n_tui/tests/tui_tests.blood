@@ -1,0 +1,362 @@
+/// Comprehensive tests for `i18n.tui`: terminal-hazard neutralization, strict URL validation,
+/// SGR nesting & `enable_color: false` invariants, OSC 8 hyperlink safety, `MAX_TEMPLATE_DEPTH`
+/// bounds, and RTL `tui.View` / `tui.TestApp` rendering.
+namespace i18n.tui
+
+priv fn make_link_parts(url: str, label: str) -> Vec<i18n.MessagePart> {
+    [
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: url.clone() }],
+        },
+        i18n.MessagePart.Text(label.clone()),
+        i18n.MessagePart.CloseTag { name: "link" },
+    ]
+}
+
+priv fn count_occurrences(haystack: str, needle: str) -> u64 {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return 0u64
+    }
+    let count = 0u64
+    let pos = 0u64
+    while pos + needle.len() <= haystack.len() {
+        if std.text.find_sub_in(haystack, pos, haystack.len(), needle) is .Some(found) {
+            count = count + 1u64
+            pos = found + needle.len()
+        } else {
+            break
+        }
+    }
+    count
+}
+
+test "sanitize_terminal_text neutralizes ESC, C0/C1 controls, DEL, and BiDi overrides" {
+    assert VERSION == "0.6.0"
+    let clean = "Grüße, 日本語, العربية"
+    assert sanitize_terminal_text(clean) == clean
+
+    let ansi_payload = "\u{001B}[31mALERT\u{001B}[0m"
+    let safe_ansi = sanitize_terminal_text(ansi_payload)
+    assert !std.text.contains(safe_ansi, "\u{001B}")
+    assert safe_ansi == "\\x1b[31mALERT\\x1b[0m"
+
+    let ctrl_payload = "a\0b\rc\nd\te\u{007F}f"
+    let safe_ctrl = sanitize_terminal_text(ctrl_payload)
+    assert !std.text.contains(safe_ctrl, "\r")
+    assert !std.text.contains(safe_ctrl, "\n")
+    assert !std.text.contains(safe_ctrl, "\u{007F}")
+    assert safe_ctrl == "a\\0b\\rc\\nd\\te\\x7ff"
+
+    let c1_and_bidi = "safe\u{0085}nel\u{009B}csi\u{202E}txe\u{2066}iso\u{2069}end\u{061C}alm"
+    let safe_bidi = sanitize_terminal_text(c1_and_bidi)
+    assert !std.text.contains(safe_bidi, "\u{0085}")
+    assert !std.text.contains(safe_bidi, "\u{009B}")
+    assert !std.text.contains(safe_bidi, "\u{202E}")
+    assert !std.text.contains(safe_bidi, "\u{2066}")
+    assert !std.text.contains(safe_bidi, "\u{2069}")
+    assert !std.text.contains(safe_bidi, "\u{061C}")
+    assert std.text.contains(safe_bidi, "\\u{202e}")
+}
+
+test "sanitize_link_url allows safe schemes and rejects unsafe schemes, controls, and BiDi hazards" {
+    assert sanitize_link_url("https://example.com/docs?q=1&b=2#top") == .Some("https://example.com/docs?q=1&b=2#top")
+    assert sanitize_link_url("http://localhost:8080/status") == .Some("http://localhost:8080/status")
+    assert sanitize_link_url("/docs/getting-started") == .Some("/docs/getting-started")
+    assert sanitize_link_url("mailto:support@example.com") == .Some("mailto:support@example.com")
+    assert sanitize_link_url("tel:+1-555-0199") == .Some("tel:+1-555-0199")
+
+    // Reject empty, whitespace, and dangerous schemes.
+    assert sanitize_link_url("").is_none()
+    assert sanitize_link_url("   ").is_none()
+    assert sanitize_link_url("javascript:alert(1)").is_none()
+    assert sanitize_link_url("JavaScript:void(0)").is_none()
+    assert sanitize_link_url("data:text/html,<script>alert(1)</script>").is_none()
+    assert sanitize_link_url("vbscript:msgbox(1)").is_none()
+
+    // Reject control bytes without stripping/mutating into partial URLs.
+    assert sanitize_link_url("https://example.com/\r\ninjected").is_none()
+    assert sanitize_link_url("https://example.com/\tfoo").is_none()
+    assert sanitize_link_url("https://example.com/\0").is_none()
+    assert sanitize_link_url("https://example.com/\u{0007}bel").is_none()
+    assert sanitize_link_url("https://example.com/\u{001B}]8;;https://evil.test\u{001B}\\").is_none()
+    assert sanitize_link_url("https://example.com/\u{007F}").is_none()
+
+    // Reject C1, line/paragraph separators, and BiDi overrides via std.text.term_hazard_at.
+    assert sanitize_link_url("https://example.com/\u{0085}nel").is_none()
+    assert sanitize_link_url("https://example.com/\u{009C}st").is_none()
+    assert sanitize_link_url("https://example.com/\u{2028}ls").is_none()
+    assert sanitize_link_url("https://example.com/\u{202E}evil").is_none()
+    assert sanitize_link_url("https://example.com/\u{2066}lri").is_none()
+    assert sanitize_link_url("https://example.com/\u{061C}alm").is_none()
+}
+
+test "parts_to_ansi handles nested SGR re-application, enable_color false, and OSC 8 safety" {
+    let nested = [
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.Text("A "),
+        i18n.MessagePart.OpenTag { name: "italic", attrs: [] },
+        i18n.MessagePart.Text("B"),
+        i18n.MessagePart.CloseTag { name: "italic" },
+        i18n.MessagePart.Text(" C"),
+        i18n.MessagePart.CloseTag { name: "bold" },
+    ]
+    let styled = parts_to_ansi(nested, AnsiRenderOptions.default())
+    assert styled == "\u{001B}[1mA \u{001B}[3mB\u{001B}[0m\u{001B}[1m C\u{001B}[0m"
+
+    // enable_color: false must NEVER emit \x1b[0m or any SGR escape.
+    let no_color_opts = AnsiRenderOptions { enable_color: false, enable_hyperlinks: true }
+    let no_color_nested = parts_to_ansi(nested, no_color_opts)
+    assert no_color_nested == "A B C"
+    assert !std.text.contains(no_color_nested, "\u{001B}")
+
+    // enable_color: false + enable_hyperlinks: true emits OSC 8 without \x1b[0m.
+    let safe_link = make_link_parts("https://example.com/guide", "Guide")
+    let link_no_color = parts_to_ansi(safe_link.view_of(), no_color_opts)
+    assert link_no_color == "\u{001B}]8;;https://example.com/guide\u{001B}\\Guide\u{001B}]8;;\u{001B}\\"
+    assert !std.text.contains(link_no_color, "\u{001B}[0m")
+
+    // Safe link with color emits both link SGR and OSC 8 open/close.
+    let link_with_color = parts_to_ansi(safe_link.view_of(), AnsiRenderOptions.default())
+    assert link_with_color == "\u{001B}[34m\u{001B}]8;;https://example.com/guide\u{001B}\\Guide\u{001B}]8;;\u{001B}\\\u{001B}[0m"
+
+    // Unsafe URLs must emit ZERO OSC 8 open and ZERO stray OSC 8 close sequences.
+    for bad_url in [
+        "javascript:alert(1)",
+        "https://evil.test/\u{001B}]8;;other",
+        "https://evil.test/\r\n",
+        "https://evil.test/\u{202E}spoof",
+        "",
+    ] {
+        let bad_link = make_link_parts(bad_url, "Click")
+        let rendered = parts_to_ansi(bad_link.view_of(), no_color_opts)
+        assert rendered == "Click"
+        assert !std.text.contains(rendered, "\u{001B}]8;;")
+    }
+
+    // Plain options emit zero escapes even for links, code, mark, and unknown tags.
+    let mixed = [
+        i18n.MessagePart.OpenTag { name: "code", attrs: [] },
+        i18n.MessagePart.Text("fmt"),
+        i18n.MessagePart.CloseTag { name: "code" },
+        i18n.MessagePart.StandaloneTag { name: "br", attrs: [] },
+        i18n.MessagePart.OpenTag { name: "mark", attrs: [] },
+        i18n.MessagePart.Text("ok"),
+        i18n.MessagePart.CloseTag { name: "mark" },
+    ]
+    assert parts_to_ansi(mixed, AnsiRenderOptions.plain()) == "fmt\nok"
+    let mixed_colored = parts_to_ansi(mixed, AnsiRenderOptions.default())
+    assert mixed_colored == "\u{001B}[36mfmt\u{001B}[0m\n\u{001B}[33mok\u{001B}[0m"
+
+    // parts_to_ansi_into preserves existing prefix bytes in destination buffer.
+    let buf = std.bytes.Bytes.with_capacity(64u64)
+    buf.push_str("prefix:")
+    parts_to_ansi_into(mixed, AnsiRenderOptions.plain(), mut buf)
+    assert (try buf.into_str()).ok() == .Some("prefix:fmt\nok")
+
+    // Nested OSC 8 links re-open outer URL cleanly when inner link closes.
+    let nested_links = [
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "https://outer.example" }],
+        },
+        i18n.MessagePart.Text("A "),
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "https://inner.example" }],
+        },
+        i18n.MessagePart.Text("B"),
+        i18n.MessagePart.CloseTag { name: "link" },
+        i18n.MessagePart.Text(" C"),
+        i18n.MessagePart.CloseTag { name: "link" },
+    ]
+    let nested_links_out = parts_to_ansi(nested_links, no_color_opts)
+    assert nested_links_out == "\u{001B}]8;;https://outer.example\u{001B}\\A \u{001B}]8;;https://inner.example\u{001B}\\B\u{001B}]8;;\u{001B}\\\u{001B}]8;;https://outer.example\u{001B}\\ C\u{001B}]8;;\u{001B}\\"
+}
+
+test "parts_to_ansi bounds tag stack to MAX_TEMPLATE_DEPTH, neutralizes payloads, and closes unbalanced tags" {
+    let deep: Vec<i18n.MessagePart> = []
+    let idx = 0u64
+    while idx < 20u64 {
+        deep.push(i18n.MessagePart.OpenTag { name: "bold", attrs: [] })
+        idx = idx + 1u64
+    }
+    deep.push(i18n.MessagePart.Text("deep\u{001B}[31m\u{202E}bad"))
+    idx = 0u64
+    while idx < 20u64 {
+        deep.push(i18n.MessagePart.CloseTag { name: "bold" })
+        idx = idx + 1u64
+    }
+    let out = parts_to_ansi(deep.view_of(), AnsiRenderOptions.default())
+    // At most MAX_TEMPLATE_DEPTH (16) bold open/reapply frames are tracked; closing resets once per popped frame.
+    assert count_occurrences(out, "\u{001B}[0m") == i18n.MAX_TEMPLATE_DEPTH
+    assert std.text.contains(out, "deep\\x1b[31m\\u{202e}bad")
+    assert !std.text.contains(out, "\u{001B}[31m")
+    assert !std.text.contains(out, "\u{202E}")
+
+    // Unbalanced open tags close OSC 8 and SGR cleanly on exit.
+    let unclosed = [
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "https://example.com" }],
+        },
+        i18n.MessagePart.Text("dangling"),
+    ]
+    let unclosed_ansi = parts_to_ansi(unclosed, AnsiRenderOptions.default())
+    assert unclosed_ansi == "\u{001B}[1m\u{001B}[34m\u{001B}]8;;https://example.com\u{001B}\\dangling\u{001B}]8;;\u{001B}\\\u{001B}[0m"
+    let unclosed_no_color = parts_to_ansi(
+        unclosed,
+        AnsiRenderOptions { enable_color: false, enable_hyperlinks: true },
+    )
+    assert unclosed_no_color == "\u{001B}]8;;https://example.com\u{001B}\\dangling\u{001B}]8;;\u{001B}\\"
+    assert !std.text.contains(unclosed_no_color, "\u{001B}[0m")
+}
+
+test "format_mf2_ansi and localizer_ansi format MF2 and Catalog messages safely" {
+    let en = i18n.Locale.parse("en-US")?
+    let hazard_name = "\u{001B}[31mAda\u{202E}"
+    let args = [i18n.arg_str("name", hazard_name), i18n.arg_i64("count", 3i64)]
+    let rendered = format_mf2_ansi(
+        en,
+        r#"Hello {#bold}{$name}{/bold}, {#code}{$count :number}{/code}"#,
+        args,
+        AnsiRenderOptions.default(),
+    )?
+    assert std.text.contains(rendered, "\u{001B}[1m\\x1b[31mAda\\u{202e}\u{001B}[0m")
+    assert std.text.contains(rendered, "\u{001B}[36m3\u{001B}[0m")
+    assert !std.text.contains(rendered, "\u{001B}[31m")
+    assert !std.text.contains(rendered, "\u{202E}")
+
+    let cat = i18n.Catalog.from_json(
+        en,
+        en,
+        r#"{"docs": "Read {#link href=|https://example.com/docs|}the docs{/link}"}"#,
+    )?
+    let compiled = cat.compile()?
+    provide { i18n.Localizer.Catalog(en, compiled) } {
+        let loc_out = localizer_ansi("docs", [], AnsiRenderOptions.default())?
+        assert std.text.contains(loc_out, "\u{001B}]8;;https://example.com/docs\u{001B}\\the docs\u{001B}]8;;\u{001B}\\")
+        assert (try localizer_ansi("missing.key", [], AnsiRenderOptions.plain())).is_err()
+    }
+}
+
+test "rtl_text_options and rtl_box mirror Start/End alignment for RTL locales" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let he = i18n.Locale.parse("he-IL")?
+
+    let start_opts = tui.TextOptions { align: .Start }
+    assert rtl_text_options(en, start_opts).align == .Start
+    assert rtl_text_options(ar, start_opts).align == .End
+    assert rtl_text_options(he, start_opts).align == .End
+    assert rtl_text_options(ar, tui.TextOptions { align: .Center }).align == .Center
+
+    let box_start = tui.Box { align: .Start, justify: .Start }
+    let box_end = tui.Box { align: .End, justify: .End }
+    let box_center = tui.Box { align: .Center, justify: .SpaceBetween }
+    assert rtl_box(en, box_start) == box_start
+    assert rtl_box(ar, box_start) == box_end
+    assert rtl_box(ar, box_end) == box_start
+    assert rtl_box(ar, box_center) == box_center
+}
+
+test "render_parts and render_localizer render styled spans, safe OSC 8 links, RTL alignment, and bounded depth in tui.TestApp" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+
+    // 1. Nested bold + safe link + unsafe link + terminal hazard payload in TestApp.
+    let app = tui.TestApp.new<i32>(60u16, 4u16)
+    let parts = [
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.Text("Save "),
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "https://example.com/docs" }],
+        },
+        i18n.MessagePart.Text("Docs"),
+        i18n.MessagePart.CloseTag { name: "link" },
+        i18n.MessagePart.CloseTag { name: "bold" },
+        i18n.MessagePart.Text(" "),
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "javascript:alert(1)" }],
+        },
+        i18n.MessagePart.Text("Bad"),
+        i18n.MessagePart.CloseTag { name: "link" },
+        i18n.MessagePart.Text(" \u{001B}[31mX\u{202E}"),
+    ]
+    let _ = app.draw(|mut v| {
+        render_parts(mut v, en, parts, tui.TextOptions { width: .fixed(60u16) })
+    })
+    assert app.contains("Save Docs Bad \\x1b[31mX\\u{202e}")
+    assert app.rt.view.decl.span_links.len() == 1u64
+    let ansi_frame = app.ansi_str()
+    assert std.text.contains(ansi_frame, "\u{001B}]8;;https://example.com/docs\u{001B}\\")
+    assert !std.text.contains(ansi_frame, "javascript:")
+    assert !std.text.contains(ansi_frame, "\u{001B}[31m")
+    assert !std.text.contains(ansi_frame, "\u{202E}")
+    // Bold + Link (underline) merged onto the "Docs" span.
+    let docs_attr = app.rt.view.decl.span_attr[1u64]
+    assert (docs_attr & ui.tokens.ATTR_BOLD) != 0u16
+    assert (docs_attr & ui.tokens.ATTR_UNDERLINE) != 0u16
+
+    // 2. RTL alignment in tui.TestApp right-aligns text within fixed width.
+    let rtl_app = tui.TestApp.new<i32>(20u16, 2u16)
+    let rtl_parts = [i18n.MessagePart.Text("RTL")]
+    let _ = rtl_app.draw(|mut v| {
+        render_parts(mut v, ar, rtl_parts, tui.TextOptions { width: .fixed(20u16) })
+    })
+    assert rtl_app.row(0u64) == "                 RTL"
+
+    // 3. MAX_TEMPLATE_DEPTH bound + render_localizer (catalog hit and fail-soft fallback).
+    let deep_parts: Vec<i18n.MessagePart> = []
+    let depth_i = 0u64
+    while depth_i < 20u64 {
+        deep_parts.push(i18n.MessagePart.OpenTag { name: "bold", attrs: [] })
+        depth_i = depth_i + 1u64
+    }
+    deep_parts.push(i18n.MessagePart.Text("Bounded"))
+    depth_i = 0u64
+    while depth_i < 20u64 {
+        deep_parts.push(i18n.MessagePart.CloseTag { name: "bold" })
+        depth_i = depth_i + 1u64
+    }
+    let cat = i18n.Catalog.from_json(
+        en,
+        en,
+        r#"{"greeting": "Hi {#mark}{$user}{/mark}"}"#,
+    )?
+    let compiled = cat.compile()?
+    let loc_app = tui.TestApp.new<i32>(40u16, 4u16)
+    provide { i18n.Localizer.Catalog(en, compiled) } {
+        let _ = loc_app.draw(|mut v| {
+            v.col(tui.Box { width: .fixed(40u16), height: .fixed(4u16) }, |mut c| {
+                render_localizer(mut c, "greeting", [i18n.arg_str("user", "Ada")])
+                render_localizer(mut c, "missing\u{001B}[31mKey", [])
+                render_parts(mut c, en, deep_parts.view_of())
+            })
+        })
+    }
+    assert loc_app.contains("Hi Ada")
+    assert loc_app.contains("missing\\x1b[31mKey")
+    assert loc_app.contains("Bounded")
+
+    // 4. Custom RichTheme applies custom foreground/attributes.
+    let custom_theme = RichTheme {
+        bold: tui.Style { bold: true, foreground: ui.tokens.PackedColor.ansi(2u8) },
+        ..RichTheme.default()
+    }
+    let custom_app = tui.TestApp.new<i32>(30u16, 2u16)
+    let bold_parts = [
+        i18n.MessagePart.OpenTag { name: "bold", attrs: [] },
+        i18n.MessagePart.Text("OK"),
+        i18n.MessagePart.CloseTag { name: "bold" },
+    ]
+    let _ = custom_app.draw(|mut v| {
+        render_parts(mut v, en, bold_parts, tui.TextOptions {}, custom_theme)
+    })
+    assert custom_app.contains("OK")
+    assert custom_app.rt.view.decl.spans[0u64].fg == ui.tokens.PackedColor.ansi(2u8).raw()
+    assert (custom_app.rt.view.decl.span_attr[0u64] & ui.tokens.ATTR_BOLD) != 0u16
+}

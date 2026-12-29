@@ -1,0 +1,290 @@
+/// HTTP response locale headers, locale cookies, and XSS-safe `hreflang` HTML helpers.
+namespace i18n.http
+
+/// Alternate-language SEO link entry (`<link rel="alternate" hreflang="..." href="...">`).
+@derive(Eq, Show)
+pub struct HreflangLink {
+    /// BCP 47 tag or `"x-default"`.
+    pub hreflang: str
+    /// Absolute or path-relative alternate URL.
+    pub href: str
+}
+
+priv enum VaryMerge {
+    AlreadyCovered
+    Updated(str)
+}
+
+priv fn trim_ows(s: view str) -> view str {
+    let n = s.len()
+    let a = 0u64
+    let b = n
+    while a < b && (s.byte(a) == 32u8 || s.byte(a) == 9u8) {
+        a += 1u64
+    }
+    while b > a && (s.byte(b - 1u64) == 32u8 || s.byte(b - 1u64) == 9u8) {
+        b -= 1u64
+    }
+    s[a..b]
+}
+
+priv fn merge_vary_values(values: [str], target_token: str) -> VaryMerge {
+    let tokens: Vec<str> = []
+    for raw in values {
+        let n = raw.len()
+        let pos = 0u64
+        while pos <= n {
+            let comma = n
+            let k = pos
+            while k < n {
+                if raw.byte(k) == 44u8 {
+                    comma = k
+                    break
+                }
+                k += 1u64
+            }
+            let tok = trim_ows(raw[pos..comma])
+            if tok.len() > 0u64 {
+                if tok == "*" || tok.eq_ignore_ascii_case(target_token) {
+                    return .AlreadyCovered
+                }
+                let seen = for prev in tokens {
+                    if prev.eq_ignore_ascii_case(tok) {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !seen {
+                    tokens.push(tok.to_owned())
+                }
+            }
+            if comma >= n {
+                break
+            }
+            pos = comma + 1u64
+        }
+    }
+    if tokens.is_empty() {
+        return .Updated(target_token.clone())
+    }
+    let out = std.text.with_capacity(64u64)
+    for tok in tokens {
+        out.push(tok)
+        out.push(", ")
+    }
+    out.push(target_token)
+    .Updated(out)
+}
+
+priv fn collect_response_vary_values(header_lines: view str) -> Vec<str> {
+    let out: Vec<str> = []
+    let len = header_lines.len()
+    let pos = 0u64
+    while pos < len {
+        let eol = http.line_end_of(header_lines, pos, len)
+        let line_end = if eol < len { eol } else { len }
+        let colon = http.token_end(header_lines, pos, line_end)
+        if colon > pos && colon < line_end && header_lines.byte(colon) == 58u8 {
+            if std.bytes.eq_ignore_ascii_case(header_lines, pos, colon, "vary") {
+                let val = trim_ows(header_lines[colon + 1u64..line_end])
+                if val.len() > 0u64 {
+                    out.push(val.to_owned())
+                }
+            }
+        }
+        if eol >= len {
+            break
+        }
+        pos = eol + 2u64
+    }
+    out
+}
+
+/// Sets `Content-Language` on `headers` and optionally merges `Accept-Language` into `Vary`
+/// (preserving existing `Vary` tokens, avoiding duplicates, and leaving `Vary: *` untouched).
+pub fn apply_locale_headers(
+    mut headers: http.HeaderBuf,
+    locale: i18n.Locale,
+    vary_accept_language: bool = true,
+) -> bool {
+    let ok = headers.set("Content-Language", locale.to_bcp47())
+    if !ok || !vary_accept_language {
+        return ok
+    }
+    let existing = collect_response_vary_values(headers.as_str())
+    match merge_vary_values(existing.view_of(), "Accept-Language") {
+        .AlreadyCovered => true,
+        .Updated(merged) => headers.set("Vary", merged),
+    }
+}
+
+/// Sets `Content-Language` on `response` and optionally merges `Accept-Language` into `Vary`
+/// without duplicating tokens or clobbering `Vary: *`.
+pub fn with_locale_headers(
+    move response: http.Response,
+    locale: i18n.Locale,
+    vary_accept_language: bool = true,
+) -> http.Response {
+    let out = response.with_header("Content-Language", locale.to_bcp47())
+    if !vary_accept_language {
+        return out
+    }
+    let existing = collect_response_vary_values(out.headers)
+    match merge_vary_values(existing.view_of(), "Accept-Language") {
+        .AlreadyCovered => out,
+        .Updated(merged) => out.with_header("Vary", merged),
+    }
+}
+
+/// Sets `Content-Language` on a typed `http.With<T>` response and optionally merges
+/// `Accept-Language` into `Vary` without duplicating tokens or clobbering `Vary: *`.
+pub fn with_typed_locale_headers<T>(
+    move response: http.With<T>,
+    locale: i18n.Locale,
+    vary_accept_language: bool = true,
+) -> http.With<T> {
+    let out = response.with_header("Content-Language", locale.to_bcp47())
+    if !vary_accept_language {
+        return out
+    }
+    let existing = out.headers.get_all("Vary")
+    match merge_vary_values(existing.view_of(), "Accept-Language") {
+        .AlreadyCovered => out,
+        .Updated(merged) => out.with_header("Vary", merged),
+    }
+}
+
+/// Formats a `Set-Cookie` header value storing `locale`'s canonical BCP 47 tag under `name`,
+/// delegating validation and attribute formatting to `http.Cookie.format`.
+pub fn format_locale_cookie(
+    locale: i18n.Locale,
+    name: str = "locale",
+    options: http.CookieOptions = http.CookieOptions {},
+) -> Option<str> {
+    http.Cookie.format(name, locale.to_bcp47(), options)
+}
+
+/// Formats HTML root attributes `lang="<bcp47>" dir="<ltr|rtl>"` for `locale`.
+pub fn html_lang_attrs(locale: i18n.Locale) -> str {
+    let out = std.text.with_capacity(32u64)
+    out.push("lang=\"")
+    out.push(locale.to_bcp47())
+    out.push("\" dir=\"")
+    out.push(locale.direction().as_str())
+    out.push("\"")
+    out
+}
+
+priv fn build_single_hreflang_url(base_clean: str, slug: str, path_clean: str) -> Option<str> {
+    let base_len = base_clean.len()
+    let slug_len = slug.len()
+    let path_len = path_clean.len()
+    if base_len > MAX_HREFLANG_URL_LEN {
+        return .None
+    }
+    if slug_len > MAX_HREFLANG_URL_LEN - base_len {
+        return .None
+    }
+    let prefix_len = base_len + slug_len
+    if 1u64 > MAX_HREFLANG_URL_LEN - prefix_len {
+        return .None
+    }
+    let with_slash_len = prefix_len + 1u64
+    if path_len > MAX_HREFLANG_URL_LEN - with_slash_len {
+        return .None
+    }
+    let total_len = with_slash_len + path_len
+    let raw = std.text.with_capacity(total_len)
+    raw.push(base_clean)
+    raw.push("/")
+    raw.push(slug)
+    raw.push(path_clean)
+    let .Ok(parsed) = (try html.Url.parse(raw)) else { return .None }
+    let safe = parsed.as_str().to_owned()
+    if safe.len() == 0u64 || safe.len() > MAX_HREFLANG_URL_LEN {
+        return .None
+    }
+    .Some(safe)
+}
+
+/// Builds SEO `HreflangLink` entries for `supported` locales (plus optional `"x-default"`),
+/// validating URLs via `html.Url.parse` and skipping any entry exceeding `MAX_HREFLANG_URL_LEN`.
+pub fn build_hreflang_links(
+    base_url: str,
+    path: str,
+    supported: [i18n.Locale],
+    x_default: Option<i18n.Locale> = .None,
+) -> Vec<HreflangLink> {
+    let out: Vec<HreflangLink> = []
+    if path.len() > MAX_URL_PATH_LEN {
+        return out
+    }
+    let .Ok(parsed_base) = (try html.Url.parse(base_url)) else { return out }
+    let base_raw = parsed_base.as_str()
+    let base_end = base_raw.len()
+    while base_end > 0u64 && base_raw.byte(base_end - 1u64) == 47u8 {
+        base_end -= 1u64
+    }
+    let base_clean = base_raw[0u64..base_end]
+
+    let path_clean = if path.len() == 0u64 {
+        ""
+    } else if path.byte(0u64) == 47u8 || path.byte(0u64) == 63u8 {
+        path.clone()
+    } else {
+        let p = std.text.with_capacity(1u64 + path.len())
+        p.push("/")
+        p.push(path)
+        p
+    }
+
+    for loc in supported {
+        if build_single_hreflang_url(base_clean, loc.to_url_slug(), path_clean) is .Some(href) {
+            out.push(HreflangLink {
+                hreflang: loc.to_bcp47(),
+                href,
+            })
+        }
+    }
+    if x_default is .Some(def_loc) {
+        if build_single_hreflang_url(base_clean, def_loc.to_url_slug(), path_clean) is .Some(href) {
+            out.push(HreflangLink {
+                hreflang: "x-default",
+                href,
+            })
+        }
+    }
+    out
+}
+
+/// Renders `links` into XSS-safe `<link rel="alternate" hreflang="..." href="...">` markup,
+/// enforcing `MAX_HREFLANG_URL_LEN`, `html.Url.parse`, and `html.escape_attr_into`.
+pub fn render_hreflang_tags(links: [HreflangLink]) -> html.Html {
+    let out = std.bytes.Bytes.with_capacity(links.len() * 80u64)
+    let wrote_any = false
+    for link in links {
+        if link.hreflang.len() == 0u64 || link.hreflang.len() > i18n.MAX_LOCALE_TAG_LEN {
+            continue
+        }
+        if link.href.len() == 0u64 || link.href.len() > MAX_HREFLANG_URL_LEN {
+            continue
+        }
+        let .Ok(safe_url) = (try html.Url.parse(link.href)) else { continue }
+        let safe_href = safe_url.as_str()
+        if safe_href.len() == 0u64 || safe_href.len() > MAX_HREFLANG_URL_LEN {
+            continue
+        }
+        if wrote_any {
+            out.push_byte(10u8)
+        }
+        out.push_str("<link rel=\"alternate\" hreflang=\"")
+        html.escape_attr_into(link.hreflang, mut out)
+        out.push_str("\" href=\"")
+        html.escape_attr_into(safe_href, mut out)
+        out.push_str("\">")
+        wrote_any = true
+    }
+    let rendered = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move rendered)
+}

@@ -1,0 +1,310 @@
+/// IANA timezone-aware date/time resolution, TZif loading, and localized zoned
+/// formatting (`i18n.time`) bridging `i18n`, `pkg/time`, and `std.time`.
+namespace i18n.time
+
+/// Semantic version string of the `i18n.time` companion package.
+pub const VERSION: str = "0.6.0"
+
+/// Maximum accepted byte length of an IANA timezone identifier.
+pub const MAX_ZONE_ID_LEN: u64 = 128u64
+
+/// Minimum Unix seconds representable in `std.time.Timestamp` (`i64.MIN / 1_000_000_000`).
+pub const MIN_TIMESTAMP_SECS: i64 = -9_223_372_036i64
+
+/// Maximum Unix seconds representable in `std.time.Timestamp` (`i64.MAX / 1_000_000_000`).
+pub const MAX_TIMESTAMP_SECS: i64 = 9_223_372_036i64
+
+priv const SECS_PER_DAY: i64 = 86_400i64
+priv const NS_PER_SEC: i64 = 1_000_000_000i64
+
+/// Typed recoverable failure raised by `i18n.time` zone loading and civil resolution.
+@derive(Eq, Show)
+pub enum Error {
+    /// Timezone identifier is empty, exceeds `MAX_ZONE_ID_LEN`, or fails path-safety validation.
+    InvalidZoneId { zone_id: str }
+    /// Failed to read or parse the TZif zoneinfo file from disk.
+    ZoneLoad { zone_id: str, detail: str }
+    /// Local wall-clock time occurs twice during a fall-back transition and `Disambiguation.Reject` was requested.
+    AmbiguousWallTime { zone_id: str }
+    /// Local wall-clock time falls inside a spring-forward gap and `Disambiguation.Reject` was requested.
+    NonExistentWallTime { zone_id: str }
+    /// Computed Unix timestamp falls outside `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]` (`Timestamp` nanosecond bounds).
+    TimestampOutOfRange { unix_secs: i64 }
+}
+
+/// Strategy for resolving ambiguous (fall-back) or non-existent (spring-forward) local wall times.
+@derive(Copy, Eq, Hash, Show)
+pub enum Disambiguation {
+    /// Prefer earlier instant on fall-back fold and advance across spring-forward gap (`Later`).
+    Compatible
+    /// Always select the earlier offset/instant across folds and gaps.
+    Earlier
+    /// Always select the later offset/instant across folds and gaps.
+    Later
+    /// Fail with `Error.AmbiguousWallTime` or `Error.NonExistentWallTime`.
+    Reject
+}
+
+/// Formatting verbosity for localized timezone display names.
+@derive(Copy, Eq, Hash, Show)
+pub enum ZoneNameStyle {
+    /// Short zone abbreviation or short GMT offset (e.g. `"CST"`, `"EST"`, `"CET"`, `"UTC+1"`, `"JST"`).
+    Short
+    /// Full localized zone name (e.g. `"Central Standard Time"`, `"Eastern Daylight Time"`).
+    Long
+    /// Short generic non-location name (e.g. `"CT"`, `"ET"`, `"CET"`).
+    ShortGeneric
+    /// Long generic non-location name (e.g. `"Central Time"`, `"Central European Time"`).
+    LongGeneric
+    /// Short localized GMT/UTC offset (e.g. `"GMT+1"`, `"UTC\u{2212}5"`).
+    ShortOffset
+    /// Long localized GMT/UTC offset (e.g. `"GMT+01:00"`, `"GMT-05:00"`).
+    LongOffset
+    /// Localized exemplar city name (e.g. `"New York"`, `"Warszawa"`, `"東京"`).
+    ExemplarCity
+}
+
+/// A UTC instant paired with its resolved local civil `std.time.DateTime`, active
+/// `time.ZoneInfo`, and IANA `zone_id`.
+@derive(Eq, Show)
+pub struct ZonedDateTime {
+    pub timestamp: std.time.Timestamp
+    pub datetime: std.time.DateTime
+    pub zone: time.ZoneInfo
+    pub zone_id: str
+}
+
+/// Options controlling `format_zoned_into`, `format_zoned`, and `format_timestamp_in_zone`.
+@derive(Copy, Eq, Show)
+pub struct ZonedDateTimeOptions {
+    pub date_style: i18n.DateStyle = .Medium
+    pub time_style: i18n.TimeStyle = .Short
+    pub cycle: i18n.ClockCycle = .Auto
+    pub zone_style: ZoneNameStyle = .Short
+}
+
+/// Default zoned date/time formatting options (`Medium` date, `Short` time, `Auto` clock cycle, `Short` zone).
+pub fn ZonedDateTimeOptions.default() -> ZonedDateTimeOptions {
+    ZonedDateTimeOptions {}
+}
+
+priv fn validate_zone_id(zone_id: str) -> () fails { Error } {
+    if zone_id.is_empty() || zone_id.len() > MAX_ZONE_ID_LEN {
+        fail Error.InvalidZoneId { zone_id: zone_id.clone() }
+    }
+    ()
+}
+
+/// Converts whole Unix seconds into a `std.time.Timestamp`, failing with
+/// `Error.TimestampOutOfRange` if outside `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]`.
+pub fn unix_secs_to_timestamp(unix_secs: i64) -> std.time.Timestamp fails { Error } {
+    if unix_secs < MIN_TIMESTAMP_SECS || unix_secs > MAX_TIMESTAMP_SECS {
+        fail Error.TimestampOutOfRange { unix_secs }
+    }
+    std.time.Timestamp { ns: unix_secs * NS_PER_SEC }
+}
+
+/// Resolves an instant `timestamp` in `tz` labeled with `zone_id`.
+pub fn ZonedDateTime.from_timestamp(
+    tz: time.TimeZone,
+    zone_id: str,
+    timestamp: std.time.Timestamp,
+) -> ZonedDateTime fails { Error } {
+    validate_zone_id(zone_id)?
+    let datetime = tz.date_time_at(timestamp)
+    let zone = tz.offset_at_timestamp(timestamp)
+    ZonedDateTime {
+        timestamp
+        datetime
+        zone
+        zone_id: zone_id.clone()
+    }
+}
+
+/// Constructs a UTC `ZonedDateTime` for `timestamp`.
+pub fn ZonedDateTime.utc(timestamp: std.time.Timestamp) -> ZonedDateTime {
+    let tz = time.TimeZone.utc()
+    ZonedDateTime {
+        timestamp
+        datetime: tz.date_time_at(timestamp)
+        zone: tz.offset_at_timestamp(timestamp)
+        zone_id: "UTC"
+    }
+}
+
+/// Constructs a fixed-offset `ZonedDateTime` for `timestamp`.
+pub fn ZonedDateTime.fixed(
+    offset_secs: i32,
+    abbrev: str,
+    zone_id: str,
+    timestamp: std.time.Timestamp,
+) -> ZonedDateTime fails { Error } {
+    validate_zone_id(zone_id)?
+    let tz = time.TimeZone.fixed(offset_secs, abbrev)
+    ZonedDateTime {
+        timestamp
+        datetime: tz.date_time_at(timestamp)
+        zone: tz.offset_at_timestamp(timestamp)
+        zone_id: zone_id.clone()
+    }
+}
+
+priv fn checked_add_secs(a: i64, b: i64) -> i64 fails { Error } {
+    try {
+        a.checked_add(b)?
+    } catch {
+        std.Overflow { .. } => fail Error.TimestampOutOfRange { unix_secs: a }
+    }
+}
+
+priv fn checked_sub_secs(a: i64, b: i64) -> i64 fails { Error } {
+    try {
+        a.checked_sub(b)?
+    } catch {
+        std.Overflow { .. } => fail Error.TimestampOutOfRange { unix_secs: a }
+    }
+}
+
+/// Resolves a local civil `std.time.DateTime` in `tz` using `disambiguation` for DST folds and gaps.
+pub fn ZonedDateTime.from_civil(
+    tz: time.TimeZone,
+    zone_id: str,
+    datetime: std.time.DateTime,
+    disambiguation: Disambiguation = .Compatible,
+) -> ZonedDateTime fails { Error } {
+    validate_zone_id(zone_id)?
+    let days = std.time.days_from_civil(datetime.date)
+    let tod = datetime.time.hour.to_i64() * 3600i64
+        + datetime.time.minute.to_i64() * 60i64
+        + datetime.time.second.to_i64()
+    let day_secs: i64 = try {
+        days.checked_mul(SECS_PER_DAY)?
+    } catch {
+        std.Overflow { .. } => fail Error.TimestampOutOfRange {
+            unix_secs: if days < 0i64 { std.i64.MIN } else { std.i64.MAX }
+        }
+    }
+    let local_secs = checked_add_secs(day_secs, tod)?
+    let resolved = tz.resolve_civil(datetime)
+    let utc_secs: i64 = match resolved {
+        .Unique(info) => checked_sub_secs(local_secs, info.offset_secs.to_i64())?
+        .Ambiguous { earlier, later } => match disambiguation {
+            .Compatible | .Earlier => checked_sub_secs(local_secs, earlier.offset_secs.to_i64())?
+            .Later => checked_sub_secs(local_secs, later.offset_secs.to_i64())?
+            .Reject => fail Error.AmbiguousWallTime { zone_id: zone_id.clone() }
+        }
+        .Gap { before, after, gap_secs } => match disambiguation {
+            .Compatible | .Later => {
+                let shifted = checked_add_secs(local_secs, gap_secs)?
+                checked_sub_secs(shifted, after.offset_secs.to_i64())?
+            }
+            .Earlier => {
+                let shifted = checked_sub_secs(local_secs, gap_secs)?
+                checked_sub_secs(shifted, before.offset_secs.to_i64())?
+            }
+            .Reject => fail Error.NonExistentWallTime { zone_id: zone_id.clone() }
+        }
+    }
+    let base_ts = unix_secs_to_timestamp(utc_secs)?
+    let ts = if datetime.time.nano > 0u32 {
+        let ns: i64 = try {
+            base_ts.ns.checked_add(datetime.time.nano.to_i64())?
+        } catch {
+            std.Overflow { .. } => fail Error.TimestampOutOfRange { unix_secs: utc_secs }
+        }
+        std.time.Timestamp { ns }
+    } else {
+        base_ts
+    }
+    ZonedDateTime {
+        timestamp: ts
+        datetime: tz.date_time_at(ts)
+        zone: tz.offset_at_timestamp(ts)
+        zone_id: zone_id.clone()
+    }
+}
+
+/// Loads an IANA timezone from the system zoneinfo database (`/usr/share/zoneinfo`).
+pub fn load_zone(zone_id: str) -> time.TimeZone needs { std.sys.Fs } fails { Error } {
+    if zone_id.is_empty() || zone_id.len() > MAX_ZONE_ID_LEN || !time.is_valid_zone_name(zone_id) {
+        fail Error.InvalidZoneId { zone_id: zone_id.clone() }
+    }
+    try {
+        time.load_system(zone_id)?
+    } catch {
+        time.TzError { kind: .InvalidZoneName, .. } => fail Error.InvalidZoneId { zone_id: zone_id.clone() }
+        time.TzError { kind, offset } => fail Error.ZoneLoad {
+            zone_id: zone_id.clone()
+            detail: "$kind at offset $offset"
+        }
+        std.sys.IoError { path, .. } => fail Error.ZoneLoad {
+            zone_id: zone_id.clone()
+            detail: "failed to read $path"
+        }
+    }
+}
+
+/// Loads an IANA timezone TZif file from `dir` without following a trailing symlink.
+pub fn load_zone_from_dir(dir: str, zone_id: str) -> time.TimeZone needs { std.sys.Fs } fails { Error } {
+    if zone_id.is_empty() || zone_id.len() > MAX_ZONE_ID_LEN || !time.is_valid_zone_name(zone_id) {
+        fail Error.InvalidZoneId { zone_id: zone_id.clone() }
+    }
+    try {
+        time.load_from_dir(dir, zone_id)?
+    } catch {
+        time.TzError { kind: .InvalidZoneName, .. } => fail Error.InvalidZoneId { zone_id: zone_id.clone() }
+        time.TzError { kind, offset } => fail Error.ZoneLoad {
+            zone_id: zone_id.clone()
+            detail: "$kind at offset $offset"
+        }
+        std.sys.IoError { path, .. } => fail Error.ZoneLoad {
+            zone_id: zone_id.clone()
+            detail: "failed to read $path"
+        }
+    }
+}
+
+/// Zero-allocation buffer writer for a localized `ZonedDateTime` when `out` has capacity.
+pub fn format_zoned_into(
+    locale: i18n.Locale,
+    zdt: ZonedDateTime,
+    options: ZonedDateTimeOptions,
+    mut out: std.bytes.Bytes,
+) {
+    i18n.format_date_into(locale, zdt.datetime.date, options.date_style, mut out)
+    let lang = locale.language_code()
+    let glue = if lang == "zh" || lang == "ja" || lang == "ko" {
+        " "
+    } else if lang == "ar" {
+        "، "
+    } else {
+        ", "
+    }
+    out.push_str(glue)
+    i18n.format_time_into(locale, zdt.datetime.time, options.time_style, options.cycle, mut out)
+    out.push_byte(32u8)
+    format_zone_name_into(locale, zdt.zone_id, zdt.zone, options.zone_style, mut out)
+}
+
+/// Formats `zdt` according to `locale` and `options`.
+pub fn format_zoned(
+    locale: i18n.Locale,
+    zdt: ZonedDateTime,
+    options: ZonedDateTimeOptions = ZonedDateTimeOptions {},
+) -> str {
+    let out = std.bytes.Bytes.with_capacity(96u64)
+    format_zoned_into(locale, zdt, options, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Resolves `timestamp` in `tz` and formats it according to `locale` and `options`.
+pub fn format_timestamp_in_zone(
+    locale: i18n.Locale,
+    tz: time.TimeZone,
+    zone_id: str,
+    timestamp: std.time.Timestamp,
+    options: ZonedDateTimeOptions = ZonedDateTimeOptions {},
+) -> str fails { Error } {
+    let zdt = ZonedDateTime.from_timestamp(tz, zone_id, timestamp)?
+    format_zoned(locale, zdt, options)
+}
