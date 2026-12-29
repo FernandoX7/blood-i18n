@@ -3,6 +3,23 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-29
+
+### Added
+- **End-to-End `service DataProvider` & `service Mf2Functions` Composition (`catalog/`, `mf2/`, `number/`, `datetime/`, `units.blood`):**
+  - Added pure effect-composing `Localizer` layers: `Localizer.CatalogWithProviders(locale, catalog)` (`needs { DataProvider, Mf2Functions }`), `Localizer.CatalogWithFunctions(locale, catalog)` (`needs { Mf2Functions }`), and `Localizer.StaticWithData(locale)` (`needs { DataProvider }`), keeping `Localizer.Catalog` and all existing zero-effect APIs 100% backward-compatible.
+  - Added `DataProvider`/`Mf2Functions`-aware entry points across `CompiledCatalog` (`format*_with_providers`), `CompiledMessage` (`format*_with_providers`, `format_parts_with_service`), interpreted MF2 (`format_mf2*_with_providers`), and core formatters (`format_u64_with_provider[_into]`, `format_i64_with_provider[_into]`, `format_decimal_with_provider[_into]`, `format_percent_i64_with_provider`, `format_percent_decimal_with_provider_into`, `format_compact_with_provider`, `parse_decimal_with_provider`, `format_currency_with_provider[_into]`, `format_currency_minor_with_provider`, `format_bytes_with_provider[_into]`, `format_date_with_provider[_into]`, `format_time_with_provider[_into]`, `format_datetime_with_provider[_into]`).
+  - Updated Example 07 (`examples/07_dataprovider_mf2_bidi.blood`), `scripts/arch_localizer.py`, `scripts/sensor_tests_localizer.py`, `scripts/verify-wasm.sh`, and `tests/mf2_phase5_tests.blood` to verify full `DataProvider.Blob` + `Mf2Functions.Registry` + `Localizer.CatalogWithProviders` composition end-to-end.
+
+### Fixed
+- **Zero-Copy `BlobProvider.from_bytes` Validation (`data/blob.blood`, `tests/verify_fuzz_phase5_tests.blood`):** Replaced temporary string-copying `std.bytes.to_str(...)` checks on Section 0 string pool and `cldr_version` with `std.bytes.validate_utf8(...)`, making `.bdat` loading genuinely zero-copy and guarded by `@budget(max_heap_allocs: 0)` (`budget_blob_from_bytes_zero_copy`).
+- **Hot-Path Performance Regression Recovery (`tools/cldrgen/`, `data/cldr_*.blood`, `locale/bidi.blood`, `mf2/compiled_eval.blood`, `number/currency.blood`):**
+  - Replaced repeated per-call binary searches and string-pool decodes with mechanically generated O(1) core fast paths in `tools/cldrgen/` (`plurals_compile.py`, `emit_blood_numbers.py`, `emit_blood_core.py`, plus `escape_blood_str` `$$` fix), eliminated duplicate `currency_meta` lookup in `format_currency_into`, and replaced `out.to_str_range` copying in compiled MF2 BiDi checks with zero-copy `detect_direction_bytes(out.view_range(...))`.
+  - Delivered 1.2x to 4.0x speedups across `-O3` microbenchmarks: `bench_plural_cardinal` `29.74 -> 11.39 ns` (2.6x), `bench_plural_arabic_slovenian` `44.31 -> 11.23 ns` (3.9x), `bench_data_provider_baked` `83.54 -> 28.54 ns` (2.9x), `bench_format_number_indian` `91.91 -> 32.32 ns` (2.8x), `bench_format_currency_decimal` `148.7 -> 37.15 ns` (4.0x), `bench_parse_decimal_de` `79.86 -> 38.43 ns` (2.1x), `bench_compiled_message_plural_html` `164.9 -> 67.24 ns` (2.5x), and `bench_compiled_mf2_match_markup` `403.3 -> 146.7 ns` (2.7x), while splitting `CLDR_DP` day periods out of `CLDR_QED` to keep the 0-import WASM binary lean at `341,523` B / `360,000` B.
+
+### Changed
+- **Documentation & Quick Start Polish:** Marked `v0.3.0` and `v0.4.0` / `v0.4.1` as `(Shipped)` in `docs/ROADMAP.md` (advancing the pre-1.0 notice to `v0.5.0`), documented `DataProvider.Blob` + `Localizer.CatalogWithProviders` composition in `docs/CONFORMANCE.md`, added `entry: "my_app.main"` to the Quick Start `package.blood` snippet, and refreshed `v0.4.1` version tags, WASM byte size, and live `-O3` benchmarks across `README.md` and all 14 `docs/i18n/README.<lang>.md` translations.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

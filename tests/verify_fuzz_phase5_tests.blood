@@ -35,7 +35,15 @@ priv fn budget_phase5_bidi_and_compiled(
     acc
 }
 
-test "Phase 5 BiDi detection and compiled :date/<bdi> hot paths run with zero heap allocs" {
+@budget(max_heap_allocs: 0)
+priv fn budget_blob_from_bytes_zero_copy(move raw: std.bytes.Bytes) -> u64 {
+    match (try BlobProvider.from_bytes(move raw)) {
+        .Ok(b) => b.len_bytes()
+        .Err(_) => 0u64
+    }
+}
+
+test "Phase 5 BiDi detection, zero-copy BlobProvider.from_bytes, and compiled :date/<bdi> run with zero heap allocs" {
     let en = Locale.parse("en-US")?
     let c_date = CompiledMessage.compile(r#"{$d :date dateStyle=medium}"#)?
     let c_bidi = CompiledMessage.compile(r#"Hi {$u}!"#)?
@@ -44,6 +52,10 @@ test "Phase 5 BiDi detection and compiled :date/<bdi> hot paths run with zero he
     let args_b = [arg_str("u", "יוסי")]
     let buf = std.bytes.Bytes.with_capacity(128u64)
     assert budget_phase5_bidi_and_compiled(c_date, c_bidi, en, args_d, args_b, mut buf) > 4u64
+
+    let raw_pack = make_test_bdat_pack()
+    let expected_pack_len = raw_pack.len()
+    assert budget_blob_from_bytes_zero_copy(move raw_pack) == expected_pack_len
 }
 
 @tag("fuzz")

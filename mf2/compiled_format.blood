@@ -1,5 +1,76 @@
-/// Numeric, date/time, unit, list, and offset formatting helpers for `CompiledMessage`.
+/// Numeric, date/time, unit, list, offset, and provider-aware evaluation helpers for `CompiledMessage`.
 namespace i18n
+
+/// Evaluates `msg` into plain text in `out` using both `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledMessage.format_into_with_providers(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) needs { DataProvider, Mf2Functions } {
+    eval_compiled_root_into(msg, locale, args, false, mut out)
+}
+
+/// Evaluates `msg` into plain text using both `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledMessage.format_with_providers(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> str needs { DataProvider, Mf2Functions } {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 32u64)
+    msg.format_into_with_providers(locale, args, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Evaluates `msg` into XSS-safe HTML in `out` using both `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledMessage.format_html_into_with_providers(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) needs { DataProvider, Mf2Functions } {
+    eval_compiled_root_into(msg, locale, args, true, mut out)
+}
+
+/// Evaluates `msg` into sealed XSS-safe `html.Html` using both `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledMessage.format_html_with_providers(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> html.Html needs { DataProvider, Mf2Functions } {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
+    msg.format_html_into_with_providers(locale, args, mut out)
+    let text = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move text)
+}
+
+/// Evaluates `msg` into `MessagePart` segments using `service Mf2Functions` and baked CLDR data.
+pub fn CompiledMessage.format_parts_with_service(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> Vec<MessagePart> needs { Mf2Functions } {
+    provide { DataProvider.Baked } {
+        msg.format_parts_with_providers(locale, args)
+    }
+}
+
+/// Evaluates `msg` into `MessagePart` segments using both `service DataProvider` and `service Mf2Functions`.
+pub fn CompiledMessage.format_parts_with_providers(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> Vec<MessagePart> needs { DataProvider, Mf2Functions } {
+    let parts: Vec<MessagePart> = []
+    if !msg.is_mf2 {
+        let text = msg.format_with_providers(locale, args)
+        push_text_part(mut parts, text)
+        return parts
+    }
+    let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
+    eval_ops_parts(msg, locale, op_start, op_len, args, mut parts)
+    parts
+}
 
 priv fn eval_compiled_extended_into(
     msg: CompiledMessage,
@@ -10,7 +81,7 @@ priv fn eval_compiled_extended_into(
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) {
+) needs { DataProvider } {
     let raw_arg = operand_to_message_arg(msg, raw_src, args)
     let str_opt = if spec.str_opt_len > 0u16 { pool_slice(msg, spec.str_opt_start, spec.str_opt_len.to_u32()).to_owned() } else { "" }
     let hc_opt: Option<HourCycle> = match spec.hour_cycle_code {
@@ -29,7 +100,7 @@ priv fn eval_compiled_extended_into(
             } else { emit_text(fb, escape_html, mut out) }
         }
         .Time => {
-            if arg_to_time(raw_arg) is .Some(t) { format_time_into(eff_loc, t, spec.time_style, .Auto, mut out) }
+            if arg_to_time(raw_arg) is .Some(t) { format_time_with_provider_into(eff_loc, t, spec.time_style, .Auto, mut out) }
             else { emit_text(fb, escape_html, mut out) }
         }
         .DateTime => {
@@ -38,9 +109,9 @@ priv fn eval_compiled_extended_into(
                     let _ = format_date_fields_into(eff_loc, dt.date, str_opt, spec.date_style, mut out)
                     let glue = if eff_loc.language == LANG_ZH || eff_loc.language == LANG_JA || eff_loc.language == LANG_KO { " " } else if eff_loc.language == LANG_AR { "، " } else { ", " }
                     out.push_str(glue)
-                    format_time_into(eff_loc, dt.time, spec.time_style, .Auto, mut out)
+                    format_time_with_provider_into(eff_loc, dt.time, spec.time_style, .Auto, mut out)
                 } else {
-                    format_datetime_into(eff_loc, dt, spec.date_style, spec.time_style, mut out)
+                    format_datetime_with_provider_into(eff_loc, dt, spec.date_style, spec.time_style, mut out)
                 }
             } else { emit_text(fb, escape_html, mut out) }
         }
@@ -83,10 +154,10 @@ priv fn format_compiled_numeric_into(
     dec: decimal.Decimal,
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
-) {
+) needs { DataProvider } {
     let sign_str = match spec.sign_display { 1u8 => "always", 2u8 => "exceptZero", 3u8 => "never", _ => "auto" }
     match spec.kind {
-        .Compact => format_compact_decimal_into(locale, dec, mut out)
+        .Compact => format_compact_decimal_with_provider_into(locale, dec, mut out)
         .Integer | .Ordinal => {
             format_decimal_with_sign_into(locale, dec, NumberOptions {
                 min_fraction_digits: 0u8, max_fraction_digits: 0u8, use_grouping: spec.use_grouping, rounding: .HalfEven,
@@ -116,19 +187,19 @@ priv fn format_compiled_numeric_into(
         }
         .Percent => {
             let (pct_val, min_dp, max_dp) = resolve_compiled_percent(dec, spec)
-            format_percent_decimal_range_into(locale, pct_val, min_dp, max_dp, mut out)
+            format_percent_decimal_range_with_provider_into(locale, pct_val, min_dp, max_dp, mut out)
         }
         .Currency => {
             let (cur_code, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
-            format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
+            format_currency_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {
                 style: spec.currency_style, display: spec.currency_display, rounding: .HalfEven, fraction_digits: .None,
             }, min_dp, max_dp, mut out)
         }
         .Bytes => {
             let mag = operand_to_byte_u64(msg, raw_src, dec, args)
             let dp_opt = compiled_bytes_dp(spec)
-            if dp_opt is .Some(dp) { format_bytes_with_into(locale, mag, spec.byte_base, dp, mut out) }
-            else { format_bytes_auto_into(locale, mag, spec.byte_base, mut out) }
+            if dp_opt is .Some(dp) { format_bytes_with_dp_provider_into(locale, mag, spec.byte_base, dp, mut out) }
+            else { format_bytes_auto_provider_into(locale, mag, spec.byte_base, mut out) }
         }
         _ => ()
     }
@@ -150,9 +221,9 @@ priv fn resolve_compiled_percent(dec: decimal.Decimal, spec: CompiledFormatSpec)
     (pct_val, min_dp, max_dp)
 }
 
-priv fn resolve_compiled_currency(locale: Locale, spec: CompiledFormatSpec) -> (CurrencyCode, u8, u8) {
-    let cur_code = if spec.has_currency { spec.currency_code } else { default_currency(locale) }
-    let meta = currency_meta(cur_code)
+priv fn resolve_compiled_currency(locale: Locale, spec: CompiledFormatSpec) -> (CurrencyCode, u8, u8) needs { DataProvider } {
+    let cur_code = if spec.has_currency { spec.currency_code } else { DataProvider.default_currency(locale) }
+    let meta = DataProvider.currency_meta(cur_code)
     let raw_min = if spec.min_dp != 255u8 {
         spec.min_dp
     } else if spec.max_dp != 255u8 {

@@ -75,6 +75,7 @@ pub fn CurrencyCode.as_str(c: CurrencyCode) -> str {
 
 /// Returns ISO 4217 metadata (minor unit digits, symbol, narrow symbol) for `code`.
 pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta {
+    if cldr_fast_currency_meta(code) is .Some(fast) { return fast }
     let idx = currency_code_to_index(code)
     CurrencyMeta {
         code
@@ -132,11 +133,56 @@ pub fn format_currency_into(
         .Some(v) => std.num.min<u8>(v, decimal.Decimal.MAX_SCALE)
         .None => meta.minor_units
     }
-    format_currency_range_into(locale, amount, currency, options, dp, dp, mut out)
+    let syms = number_symbols(locale)
+    let home = if options.display == .Symbol { default_currency(locale) } else { currency }
+    format_currency_with_data_into(locale, amount, currency, options, dp, dp, meta, home, syms, mut out)
 }
 
-/// Internal currency formatter supporting distinct `min_dp..=max_dp` precision bounds.
-priv fn format_currency_range_into(
+/// Buffer writer for currency values using metadata and symbols from `service DataProvider`.
+pub fn format_currency_with_provider_into(
+    locale: Locale,
+    amount: decimal.Decimal,
+    currency: CurrencyCode,
+    options: CurrencyOptions,
+    mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    let meta = DataProvider.currency_meta(currency)
+    let dp = match options.fraction_digits {
+        .Some(v) => std.num.min<u8>(v, decimal.Decimal.MAX_SCALE)
+        .None => meta.minor_units
+    }
+    let syms = DataProvider.number_symbols(locale)
+    let home = if options.display == .Symbol { DataProvider.default_currency(locale) } else { currency }
+    format_currency_with_data_into(locale, amount, currency, options, dp, dp, meta, home, syms, mut out)
+}
+
+/// Formats an exact `decimal.Decimal` currency amount using the active `service DataProvider`.
+pub fn format_currency_with_provider(
+    locale: Locale,
+    amount: decimal.Decimal,
+    currency: CurrencyCode,
+    options: CurrencyOptions,
+) -> str needs { DataProvider } {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    format_currency_with_provider_into(locale, amount, currency, options, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Formats an integer minor-unit currency amount using the active `service DataProvider`.
+pub fn format_currency_minor_with_provider(
+    locale: Locale,
+    minor_amount: i64,
+    currency: CurrencyCode,
+    options: CurrencyOptions,
+) -> str needs { DataProvider } {
+    let meta = DataProvider.currency_meta(currency)
+    let mag = minor_amount.unsigned_abs()
+    let neg = minor_amount < 0i64 && mag > 0u64
+    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, meta.minor_units)).ok() ?? decimal.Decimal.ZERO
+    format_currency_with_provider(locale, d, currency, options)
+}
+
+priv fn format_currency_range_with_provider_into(
     locale: Locale,
     amount: decimal.Decimal,
     currency: CurrencyCode,
@@ -144,9 +190,25 @@ priv fn format_currency_range_into(
     min_dp_in: u8,
     max_dp_in: u8,
     mut out: std.bytes.Bytes,
+) needs { DataProvider } {
+    let meta = DataProvider.currency_meta(currency)
+    let syms = DataProvider.number_symbols(locale)
+    let home = if options.display == .Symbol { DataProvider.default_currency(locale) } else { currency }
+    format_currency_with_data_into(locale, amount, currency, options, min_dp_in, max_dp_in, meta, home, syms, mut out)
+}
+
+priv fn format_currency_with_data_into(
+    locale: Locale,
+    amount: decimal.Decimal,
+    currency: CurrencyCode,
+    options: CurrencyOptions,
+    min_dp_in: u8,
+    max_dp_in: u8,
+    meta: CurrencyMeta,
+    home: CurrencyCode,
+    syms: NumberSymbols,
+    mut out: std.bytes.Bytes,
 ) {
-    let meta = currency_meta(currency)
-    let syms = number_symbols(locale)
     let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
     let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
     let rounded = if amount.scale() > max_dp {
@@ -163,7 +225,6 @@ priv fn format_currency_range_into(
         rounding: options.rounding
     }
 
-    let home = default_currency(locale)
     let label = match options.display {
         .Code => meta.iso
         .NarrowSymbol => meta.narrow_symbol

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>ネイティブおよび WebAssembly 向けの純 Blood 国際化・Unicode MessageFormat 2.0 ライブラリ</b><br>
-  <i>FFI ゼロ · <code>std.Unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · BiDi 27.5 ns</i>
+  <i>FFI ゼロ · <code>std.Unsafe</code> ゼロ · <code>caps: []</code> · 厳密な 96-bit Decimal · CLDR v48 · MF2 WG 450/450 · 複数形 11.2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.26 · <code>std.Unsafe</code> ゼロ</sub></td>
-    <td align="center" width="25%"><b>WASM インポート 0</b><br><sub><code>333,344</code> B / <code>360,000</code> B 予算</sub></td>
+    <td align="center" width="25%"><b>WASM インポート 0</b><br><sub><code>341,523</code> B / <code>360,000</code> B 予算</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>基数 224 · 序数 108 · 166 通貨</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Part 9 · 自動 BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -74,10 +74,11 @@
 Package {
     name: "my_app"
     toolchain: "0.0.26"
+    entry: "my_app.main"
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
         }
     ]
 }
@@ -114,7 +115,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **完全 MF2、コンパイル済み IR と `<bdi>` HTML** | LDML Part 9 `.input`/`.local`/`.match`、`:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`、カスタム `:ns:func`（`FunctionRegistry` / `service Mf2Functions`）、`@attr`、診断 `FormatResult`、自動 `FSI`..`PDI`・`<bdi>` 分離、事前コンパイル済み `CompiledMessage`、XSS 安全な `html.Html`（17 許可タグ）。 | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
 | **厳密な数値と 166 通貨** | 96-bit `decimal.Decimal` フォーマット（欧米式 `3,3` / インド式 `3,2`）、5 つの記数法（`latn`, `arab`, `arabext`, `deva`, `beng`）、割り当てゼロの `*_into` と `parse_decimal`、全 166 アクティブ ISO 4217 通貨 + 255 地域デフォルト、`Standard` / `Accounting` スタイル。 | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **単位、日時、リストと表示名** | SI/IEC バイト、`MP`、`px`、`ms`、`dB`、`CalendarForm`（`Format` / `Standalone`）付き `std.time` 暦日・四半期・紀元・時間帯、`RelativeStyle.Auto`、CLDR リスト、`Intl.DisplayNames`（言語・文字・地域・通貨）。 | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
-| **`Localizer`、`Catalog` と Audit v2** | 純粋 `service i18n.Localizer`（`Catalog`、`Static`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 予算、`CompiledCatalog`、ゼロクローン `Translator`、および `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON と SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`、`Catalog` と Audit v2** | 純粋 `service i18n.Localizer`（`Catalog`、`CatalogWithProviders`、`CatalogWithFunctions`、`Static`、`StaticWithData`、`Keys`、`Pseudo` `en-XA`/`ar-XB`）、`std.SecureMap` + `capacity_bytes` 予算、`CompiledCatalog`、ゼロクローン `Translator`、および `CatalogAudit` v2（`MarkupMismatch`、`DisallowedHtmlTag`、`TerminalHazard`、`ExcessiveExpansion`、JSON と SARIF `2.1.0`）。 | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
 
@@ -146,25 +147,25 @@ Apple Silicon 上での計測値（`blood bench --samples 5`、Blood `0.0.26`、
 
 | ベンチマーク | ワークロード | 中央値 (ns/iter) | p95 (ns/iter) | 最大 RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (割り当て 0) | `27.46` | `29.29` | `2.3 MiB` |
-| `i18n.bench_plural_cardinal` | ポーランド語 + ロシア語 + フランス語基数複数形 (割り当て 0) | `29.74` | `31.77` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | アラビア語 + スロベニア語 + リトアニア語 6 形態複数形 (割り当て 0) | `44.31` | `48.58` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_arab` | 東アラビア数字 (`ar-SA`) 正規化 + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_de` | `de-DE` での `"1.234.567,89"` に対する `parse_decimal` (割り当て 0) | `79.86` | `89.07` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 複数形 + 範囲 + 通貨 + 月名 | `83.54` | `84.89` | `2.5 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` インド式 `3,2` 区切り (割り当て 0) | `91.91` | `101.3` | `2.4 MiB` |
-| `i18n.bench_locale_parse` | 3 つの BCP 47 ロケールタグの正規化 (`Copy` サブタグ) | `126.7` | `135.3` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (割り当て 0) | `148.7` | `165.7` | `2.5 MiB` |
-| `i18n.bench_translator_from_compiled` | ゼロクローン `Translator.from_compiled` + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
-| `i18n.bench_compiled_message_plural_html` | 事前コンパイル済み ICU1 複数形 + XSS 安全 HTML `*_into` (割り当て 0) | `164.9` | `168.7` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | 事前コンパイル済み MF2 `:datetime` + 自動 `<bdi>` `html_into` | `210.4` | `242.3` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` フォールバック (`es-MX` -> `es`) + `html_into` | `249.1` | `279.9` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 15 ロケールに対する 5 件の `Accept-Language` | `401.1` | `454.7` | `2.4 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | 事前コンパイル済み MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
-| `i18n.bench_format_message_plural_html` | インタプリタ実行 ICU1 複数形 + XSS 安全 `html.Html` | `439.6` | `487.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | ネストされた JSON 解析と `SecureMap` フラット化 | `477.7` | `650.8` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | インタプリタ実行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | アラビア語 + スロベニア語 + リトアニア語 6 形態複数形 (割り当て 0) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | ポーランド語 + ロシア語 + フランス語基数複数形 (割り当て 0) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` 複数形 + 範囲 + 通貨 + 月名 | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (割り当て 0) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` インド式 `3,2` 区切り (割り当て 0) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (割り当て 0) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `de-DE` での `"1.234.567,89"` に対する `parse_decimal` (割り当て 0) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | 東アラビア数字 (`ar-SA`) 正規化 + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | 事前コンパイル済み ICU1 複数形 + XSS 安全 HTML `*_into` (割り当て 0) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | 3 つの BCP 47 ロケールタグの正規化 (`Copy` サブタグ) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | ゼロクローン `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | 事前コンパイル済み MF2 `:datetime` + 自動 `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` フォールバック (`es-MX` -> `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | 事前コンパイル済み MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 15 ロケールに対する 5 件の `Accept-Language` | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | インタプリタ実行 ICU1 複数形 + XSS 安全 `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | ネストされた JSON 解析と `SecureMap` フラット化 | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | インタプリタ実行 MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -178,7 +179,7 @@ Apple Silicon 上での計測値（`blood bench --samples 5`、Blood `0.0.26`、
 <a id="compatibility"></a>
 ## 互換性と検証
 
-- **ツールチェーンとターゲット:** Blood `0.0.26` 向けにビルド。ネイティブ macOS (Apple Silicon)、Linux (`x86_64` / `aarch64`)、Blood VM、および機械検証済みインポート 0 の `wasm32-unknown-unknown` (`333,344` B / `360,000` B 予算、`./scripts/verify-wasm.sh`) で動作確認済み。
+- **ツールチェーンとターゲット:** Blood `0.0.26` 向けにビルド。ネイティブ macOS (Apple Silicon)、Linux (`x86_64` / `aarch64`)、Blood VM、および機械検証済みインポート 0 の `wasm32-unknown-unknown` (`341,523` B / `360,000` B 予算、`./scripts/verify-wasm.sh`) で動作確認済み。
 - **標準適合性:** 公式 Unicode MF2 WG スイート (`LDML48.2`、非 NFC テスト **450/450** 合格、NFC 11 件を明記) および Unicode CLDR v48 (`48.2.3` / `release-48-2`: 基数 **6,153/6,153**、序数 **1,174/1,174**、範囲 **441/441**、ISO 4217 **166/166**、コア数値記号 **37/37**、コア `likelySubtags` **452/452**) でオフライン機械検証済み。詳細は [docs/CONFORMANCE.md](../CONFORMANCE.md) を参照してください。
 - **セキュリティと DoS 上限:** オーバーフロー安全な演算 (`a > limit || b > limit - a`) により、入力バイト数、ネスト深度、分岐数、宣言数、カタログキー数、`MAX_DATA_BLOB_BYTES`、および `std.SecureMap` `capacity_bytes` に厳格な上限を強制します。詳細は [SECURITY.md](../../SECURITY.md) を参照してください。
 - **検証スイート:**

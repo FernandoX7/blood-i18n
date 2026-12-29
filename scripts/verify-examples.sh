@@ -69,6 +69,6 @@ run_and_assert "i18n_examples.mf2_rich_text.main" 'html: She saved <a href="http
 run_and_assert "i18n_examples.numbers_currency_dates.main" "indian: 12,34,567.89"
 run_and_assert "i18n_examples.json_catalog_audit.main" "clean_is_clean: true"
 run_and_assert "i18n_examples.localizer_service_pseudo.main" "ar_xb: [ar-XB|rtl] [!! adA rof <strong>selif 3</strong> evaS !!]"
-run_and_assert "i18n_examples.dataprovider_mf2_bidi.main" "html: [release:V0.4.0] <bdi>יוסי</bdi> shipped Dec 28, 2026, 3:30"
+run_and_assert "i18n_examples.dataprovider_mf2_bidi.main" "html: [release:V0.4.1] <bdi>יוסי</bdi> shipped Dec 28, 2026, 3:30"
 
 echo "ok: all 7 blood-i18n examples checked and executed cleanly"

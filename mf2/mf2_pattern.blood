@@ -9,7 +9,7 @@ priv fn select_mf2_variant_diag(
     args: [ArgEntry],
     options: Mf2Options,
     mut errors: Vec<FormatError>,
-) -> u64 needs { Mf2Functions } {
+) -> u64 needs { DataProvider, Mf2Functions } {
     let sel_ok: Vec<bool> = Vec.with_capacity<bool>(selectors.len())
     let si0 = 0u64
     while si0 < selectors.len() {
@@ -96,7 +96,7 @@ priv fn score_selector_key_diag(
     env: [Mf2Binding],
     args: [ArgEntry],
     options: Mf2Options,
-) -> u8 needs { Mf2Functions } {
+) -> u8 needs { DataProvider, Mf2Functions } {
     if is_catchall_key(key, quoted) { return 1u8 }
     let binding = lookup_binding(sel_name, env)
     let raw_arg = match binding {
@@ -130,7 +130,7 @@ priv fn score_selector_key_diag(
         if key_dec == .Some(dec) { return 3u8 }
         if !has_option_eq(sel_opts.view_of(), "select", "exact", env, args) {
             if parse_plural_category_exact(key) is .Some(want_cat) {
-                let got_cat = if is_ord { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
+                let got_cat = if is_ord { DataProvider.plural_ordinal(locale, op) } else { DataProvider.plural_cardinal(locale, op) }
                 if got_cat == want_cat { return 2u8 }
             }
         }
@@ -157,7 +157,7 @@ priv fn eval_mf2_pattern_diag(
     mut parts: Vec<MessagePart>,
     mut names: Vec<str>,
     mut errors: Vec<FormatError>,
-) -> Result<(), FormatError> needs { Mf2Functions } {
+) -> Result<(), FormatError> needs { DataProvider, Mf2Functions } {
     let i = start
     let lit_start = start
     let tag_stack: Vec<str> = []

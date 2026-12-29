@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=351725
+WASM_BASELINE_BYTES=333344
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -76,7 +76,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "0.4.0"
+    version: "0.4.1"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -156,6 +156,12 @@ pub fn i18n_wasm_smoke() -> u32 {
     if bidi_msg.format_html(en, [i18n.arg_str("u", "أحمد")]).as_str() != "Hello <bdi>أحمد</bdi>!" { return 33u32 }
     let .Some(dt_msg) = (try i18n.CompiledMessage.compile(r#"{$d :date dateStyle=short}"#)).ok() else { return 34u32 }
     if dt_msg.format(en, [i18n.arg_date("d", dt_date)]) != "12/26/2026" { return 35u32 }
+
+    let loc_prov_ok = provide { i18n.DataProvider.Baked, i18n.Mf2Functions.Empty, i18n.Localizer.CatalogWithProviders(en, compiled) } {
+        (try i18n.Localizer.t("msg.cta", [i18n.arg_i64("n", 3i64)])).ok() == .Some("Save 3 files")
+            && i18n.Localizer.date(dt_date, .Short) == "12/26/2026"
+    }
+    if !loc_prov_ok { return 36u32 }
 
     0x18100200u32
 }

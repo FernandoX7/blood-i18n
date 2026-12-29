@@ -245,7 +245,7 @@ def escape_blood_str(s: str) -> str:
         elif ch == '"':
             out.append('\\"')
         elif ch == "$":
-            out.append("\\$")
+            out.append("$$")
         elif ch == "\n":
             out.append("\\n")
         elif ch == "\r":

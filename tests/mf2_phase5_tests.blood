@@ -327,3 +327,148 @@ test "LDML Part 9 FormatResult returns fallback output and structured diagnostic
         assert srv.output == "Hi [ok]"
     }
 }
+
+test "DataProvider.Blob and Mf2Functions wire end-to-end through Localizer, CompiledCatalog, MF2, and formatters" {
+    let en = Locale.parse("en-US")?
+    let haw = Locale.parse("haw")?
+    let blob = BlobProvider.from_bytes(make_test_bdat_pack())?
+    let reg = FunctionRegistry.new()
+    reg.register_formatter("acme:upper", fn_acme_upper)
+
+    let jan15 = std.time.date(2026i32, 1u8, 15u8)?
+    let tod = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: jan15, time: tod }
+    let neg_dec = decimal.Decimal.parse("-12.5")?
+    let price = decimal.Decimal.parse("19.99")?
+
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [
+        ("combo", r#".input {$n :number}
+.match $n
+one {{ONE {$tag :acme:upper} {$d :date dateStyle=long} {$val :number} {$cmp :compact}}}
+* {{OTHER {$tag :acme:upper} {$d :date dateStyle=long} {$val :number} {$cmp :compact}}}"#),
+        ("rich", r#"Hi {#strong}{$tag :acme:upper}{/strong} on {$d :date dateStyle=long}"#),
+    ])
+    let compiled = cat.compile()?
+
+    let combo_args = [
+        arg_i64("n", 1i64),
+        arg_str("tag", "aloha"),
+        arg_date("d", jan15),
+        arg_decimal("val", neg_dec),
+        arg_i64("cmp", 2_500i64),
+    ]
+    let rich_args = [arg_str("tag", "aloha"), arg_date("d", jan15)]
+
+    // 1. Stacking DataProvider.Blob(haw) + Mf2Functions.Registry(reg) + Localizer.CatalogWithProviders
+    // routes EVERY lookup, plural selection, MF2 builtin, custom :ns:func, date, number, compact,
+    // display name, and parse_decimal through the loaded .bdat pack and registry.
+    provide { DataProvider.Blob(blob), Mf2Functions.Registry(reg), Localizer.CatalogWithProviders(haw, compiled) } {
+        assert Localizer.locale() == haw
+        assert Localizer.direction() == .Ltr && !Localizer.is_rtl()
+        // Hawaiian plural rule in blob maps 1 -> .Other (not .One), month 1 -> "Ianuali",
+        // number symbols -> minus "−" + decimal ",", compact 2500 -> "2,5K-haw", and :acme:upper -> "ALOHA".
+        let expected_combo = "OTHER ALOHA 15 Ianuali 2026 −12,5 2,5K-haw"
+        assert Localizer.t("combo", combo_args)? == expected_combo
+        assert Localizer.t_or_key("combo", combo_args) == expected_combo
+        assert Localizer.t_or_key("missing.key", []) == "missing.key"
+        let tbuf = std.bytes.Bytes.with_capacity(96u64)
+        Localizer.t_into("combo", combo_args, mut tbuf)?
+        assert (try tbuf.to_str()).ok() == .Some(expected_combo.clone())
+
+        assert Localizer.html("rich", rich_args)?.as_str() == "Hi <strong>ALOHA</strong> on 15 Ianuali 2026"
+        let hbuf = std.bytes.Bytes.with_capacity(96u64)
+        Localizer.html_into("rich", rich_args, mut hbuf)?
+        assert (try hbuf.to_str()).ok() == .Some("Hi <strong>ALOHA</strong> on 15 Ianuali 2026")
+        let parts = Localizer.parts("rich", rich_args)?
+        assert parts_to_html(parts.view_of()).as_str() == "Hi <strong>ALOHA</strong> on 15 Ianuali 2026"
+
+        assert Localizer.date(jan15, .Long) == "15 Ianuali 2026"
+        let dbuf = std.bytes.Bytes.with_capacity(48u64)
+        Localizer.date_into(jan15, .Long, mut dbuf)
+        assert (try dbuf.to_str()).ok() == .Some("15 Ianuali 2026")
+        assert Localizer.datetime(dt, .Long, .Short) == "15 Ianuali 2026, 15:30"
+        let dtbuf = std.bytes.Bytes.with_capacity(64u64)
+        Localizer.datetime_into(dt, .Long, .Short, mut dtbuf)
+        assert (try dtbuf.to_str()).ok() == .Some("15 Ianuali 2026, 15:30")
+        assert Localizer.time(tod, .Short, .Hour24) == "15:30"
+        let tm_buf = std.bytes.Bytes.with_capacity(24u64)
+        Localizer.time_into(tod, .Short, .Hour24, mut tm_buf)
+        assert (try tm_buf.to_str()).ok() == .Some("15:30")
+
+        assert Localizer.number(neg_dec, NumberOptions.default()) == "−12,5"
+        assert Localizer.int(-1_234i64) == "−1.234"
+        assert Localizer.uint(1_234u64) == "1.234"
+        assert Localizer.percent(78i64) == "78%"
+        assert Localizer.compact(2_500i64) == "2,5K-haw"
+        assert Localizer.currency(price, .EUR, CurrencyOptions.default()) == "€19,99"
+        assert Localizer.currency_minor(1999i64, .EUR, CurrencyOptions.default()) == "€19,99"
+        assert Localizer.bytes(2_500_000u64) == "2,5\u{00A0}MB"
+        let bbuf = std.bytes.Bytes.with_capacity(32u64)
+        Localizer.bytes_into(2_500_000u64, mut bbuf)
+        assert (try bbuf.to_str()).ok() == .Some("2,5\u{00A0}MB")
+        assert Localizer.currency_name(.NZD) == "Kiwi Dollar"
+        assert Localizer.region_name("NZ") == .Some("Aotearoa")
+        assert Localizer.parse_decimal("−1.234,56")? == decimal.Decimal.parse("-1234.56")?
+        assert !Localizer.relative(-1i64, .Day, .Auto).is_empty()
+        let rbuf = std.bytes.Bytes.with_capacity(32u64)
+        Localizer.relative_into(-1i64, .Day, .Auto, mut rbuf)
+        assert !rbuf.is_empty()
+        assert Localizer.list(["a", "b"], .Conjunction) == "a and b"
+        let lbuf = std.bytes.Bytes.with_capacity(32u64)
+        Localizer.list_into(["a", "b"], .Conjunction, mut lbuf)
+        assert (try lbuf.to_str()).ok() == .Some("a and b")
+
+        // Direct CompiledCatalog / CompiledMessage / MF2 / core *_with_provider(s) APIs inside the same scope.
+        assert compiled.format_with_providers(haw, "combo", combo_args)? == expected_combo
+        assert compiled.format_or_key_with_providers(haw, "combo", combo_args) == expected_combo
+        assert compiled.format_or_key_with_providers(haw, "nope", []) == "nope"
+        assert compiled.format_html_with_providers(haw, "rich", rich_args)?.as_str() == "Hi <strong>ALOHA</strong> on 15 Ianuali 2026"
+        assert parts_to_plain_text(compiled.format_parts_with_providers(haw, "rich", rich_args)?.view_of()) == "Hi ALOHA on 15 Ianuali 2026"
+
+        let mf2_tpl = r#"Hi {#strong}{$tag :acme:upper}{/strong} {$d :date dateStyle=long} {$val :number}"#
+        assert format_mf2_with_providers(haw, mf2_tpl, combo_args)? == "Hi ALOHA 15 Ianuali 2026 −12,5"
+        assert format_mf2_html_with_providers(haw, mf2_tpl, combo_args)?.as_str() == "Hi <strong>ALOHA</strong> 15 Ianuali 2026 −12,5"
+        let res_p = format_mf2_result_with_providers(haw, mf2_tpl, combo_args, Mf2Options.default())
+        assert res_p.is_ok() && res_p.output == "Hi ALOHA 15 Ianuali 2026 −12,5"
+        assert format_compact_with_provider(haw, 2_500i64) == "2,5K-haw"
+        let pbuf = std.bytes.Bytes.with_capacity(24u64)
+        format_percent_decimal_with_provider_into(haw, decimal.Decimal.parse("12.5")?, 1u8, mut pbuf)
+        assert (try pbuf.to_str()).ok() == .Some("12,5%")
+    }
+
+    // 2. Localizer.Pseudo stacks seamlessly on top of Localizer.CatalogWithProviders.
+    provide { DataProvider.Blob(blob), Mf2Functions.Registry(reg), Localizer.CatalogWithProviders(haw, compiled), Localizer.Pseudo(.EnXa) } {
+        let p_html = Localizer.html("rich", rich_args)?.as_str()
+        assert p_html.contains("<strong>") && p_html.contains("</strong>")
+    }
+
+    // 3. Localizer.CatalogWithFunctions uses baked CLDR data + custom Mf2Functions without ignoring registry.
+    provide { Mf2Functions.Registry(reg), Localizer.CatalogWithFunctions(en, compiled) } {
+        assert Localizer.locale() == en
+        assert Localizer.t("rich", rich_args)? == "Hi ALOHA on January 15, 2026"
+        assert Localizer.t_or_key("rich", rich_args) == "Hi ALOHA on January 15, 2026"
+        assert Localizer.html("rich", rich_args)?.as_str() == "Hi <strong>ALOHA</strong> on January 15, 2026"
+        let parts_f = Localizer.parts("rich", rich_args)?
+        assert parts_to_html(parts_f.view_of()).as_str() == "Hi <strong>ALOHA</strong> on January 15, 2026"
+        let fbuf = std.bytes.Bytes.with_capacity(64u64)
+        Localizer.t_into("rich", rich_args, mut fbuf)?
+        assert (try fbuf.to_str()).ok() == .Some("Hi ALOHA on January 15, 2026")
+        let fhbuf = std.bytes.Bytes.with_capacity(64u64)
+        Localizer.html_into("rich", rich_args, mut fhbuf)?
+        assert (try fhbuf.to_str()).ok() == .Some("Hi <strong>ALOHA</strong> on January 15, 2026")
+    }
+
+    // 4. Localizer.StaticWithData routes locale-only formatting through DataProvider.Blob(blob).
+    provide { DataProvider.Blob(blob), Localizer.StaticWithData(haw) } {
+        assert Localizer.locale() == haw && !Localizer.is_rtl()
+        assert (try Localizer.t("any", [])).is_err()
+        assert Localizer.t_or_key("any", []) == "any"
+        assert Localizer.date(jan15, .Long) == "15 Ianuali 2026"
+        assert Localizer.compact(2_500i64) == "2,5K-haw"
+        assert Localizer.number(neg_dec, NumberOptions.default()) == "−12,5"
+        assert Localizer.currency_name(.NZD) == "Kiwi Dollar"
+        assert Localizer.region_name("NZ") == .Some("Aotearoa")
+        assert Localizer.parse_decimal("−1.234,56")? == decimal.Decimal.parse("-1234.56")?
+    }
+}

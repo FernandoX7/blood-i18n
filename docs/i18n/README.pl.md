@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internacjonalizacja w czystym Blood i Unicode MessageFormat 2.0 dla natywnych celów i WebAssembly</b><br>
-  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Dokładny 96-bitowy Decimal · CLDR v48 · MF2 WG 450/450 · BiDi 27,5 ns</i>
+  <i>Zero FFI · Zero <code>std.Unsafe</code> · <code>caps: []</code> · Dokładny 96-bitowy Decimal · CLDR v48 · MF2 WG 450/450 · Liczba mnoga 11,2 ns</i>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Czysty Blood 0.0.26 · Zero <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 importów WASM</b><br><sub><code>333,344</code> B / budżet <code>360,000</code> B</sub></td>
+    <td align="center" width="25%"><b>0 importów WASM</b><br><sub><code>341,523</code> B / budżet <code>360,000</code> B</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 główne · 108 porządkowe · 166 walut</sub></td>
     <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Część 9 · Auto BiDi &lt;bdi&gt;</sub></td>
   </tr>
@@ -74,10 +74,11 @@ Dodaj `blood-i18n` do `package.blood` i zablokuj zależności poleceniem `blood 
 Package {
     name: "my_app"
     toolchain: "0.0.26"
+    entry: "my_app.main"
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.1" }
         }
     ]
 }
@@ -114,7 +115,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **Pełny MF2, skompilowany IR i `<bdi>` HTML** | LDML Część 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, własne `:ns:func` (`FunctionRegistry` i `service Mf2Functions`), `@attr`, diagnostyczny `FormatResult`, automatyczna izolacja `FSI`..`PDI` i `<bdi>`, prekompilowany `CompiledMessage`, bezpieczny przed XSS `html.Html` (17 dozwolonych tagów). | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
 | **Dokładne liczby i 166 walut** | Formatowanie 96-bitowego `decimal.Decimal` (grupowanie zachodnie `3,3` i indyjskie `3,2`), 5 systemów liczbowych (`latn`, `arab`, `arabext`, `deva`, `beng`), bezalokacyjne `*_into` i `parse_decimal`, wszystkie 166 aktywnych walut ISO 4217 + 255 domyślnych regionów, style `Standard` i `Accounting`. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **Jednostki, daty, listy i nazwy** | Bajty SI/IEC, `MP`, `px`, `ms`, `dB`, daty kalendarzowe `std.time` z `CalendarForm` (`Format` i `Standalone`), `RelativeStyle.Auto`, listy CLDR, `Intl.DisplayNames` (`language`, `script`, `region`, `currency`). | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
-| **`Localizer`, `Catalog` i Audit v2** | Czysty `service i18n.Localizer` (`Catalog`, `Static`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + budżet `capacity_bytes`, `CompiledCatalog`, bezklonowy `Translator` oraz `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON i SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
+| **`Localizer`, `Catalog` i Audit v2** | Czysty `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + budżet `capacity_bytes`, `CompiledCatalog`, bezklonowy `Translator` oraz `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON i SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
 
@@ -146,25 +147,25 @@ Pomiary wykonane na Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-
 
 | Benchmark | Obciążenie | Mediana (ns/iter) | p95 (ns/iter) | Szczytowy RSS |
 |---|---|---:|---:|---:|
-| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alokacji) | `27.46` | `29.29` | `2.3 MiB` |
-| `i18n.bench_plural_cardinal` | Liczba mnoga główna: polski + rosyjski + francuski (0 alokacji) | `29.74` | `31.77` | `2.4 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | 6-formowa liczba mnoga arabska + słoweńska + litewska (0 alokacji) | `44.31` | `48.58` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_arab` | Normalizacja cyfr wschodnioarabskich (`ar-SA`) + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` dla `"1.234.567,89"` w `de-DE` (0 alokacji) | `79.86` | `89.07` | `2.4 MiB` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` liczba mnoga + zakres + waluta + miesiąc | `83.54` | `84.89` | `2.5 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` z grupowaniem indyjskim `3,2` (0 alokacji) | `91.91` | `101.3` | `2.4 MiB` |
-| `i18n.bench_locale_parse` | Kanonizacja 3 tagów BCP 47 (podtagi `Copy`) | `126.7` | `135.3` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` dla ISO 4217 `Decimal` (0 alokacji) | `148.7` | `165.7` | `2.5 MiB` |
-| `i18n.bench_translator_from_compiled` | Bezklonowy `Translator.from_compiled` + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Prekompilowana liczba mnoga ICU1 + bezpieczny przed XSS HTML `*_into` (0 alokacji) | `164.9` | `168.7` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Prekompilowany MF2 `:datetime` + automatyczne `<bdi>` `html_into` | `210.4` | `242.3` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` na `es`) + `html_into` | `249.1` | `279.9` | `2.7 MiB` |
-| `i18n.bench_negotiate_lookup` | 5-wpisowy `Accept-Language` wśród 15 języków | `401.1` | `454.7` | `2.4 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | Prekompilowany MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
-| `i18n.bench_format_message_plural_html` | Interpretowana liczba mnoga ICU1 + bezpieczny przed XSS `html.Html` | `439.6` | `487.7` | `2.6 MiB` |
-| `i18n.bench_catalog_from_json` | Parsowanie zagnieżdżonego JSON i spłaszczanie w `SecureMap` | `477.7` | `650.8` | `2.5 MiB` |
-| `i18n.bench_mf2_match_markup` | Interpretowany MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | 6-formowa liczba mnoga arabska + słoweńska + litewska (0 alokacji) | `11.23` | `11.31` | `2.4 MiB` |
+| `i18n.bench_plural_cardinal` | Liczba mnoga główna: polski + rosyjski + francuski (0 alokacji) | `11.39` | `11.40` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` liczba mnoga + zakres + waluta + miesiąc | `28.54` | `29.67` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alokacji) | `29.56` | `29.63` | `2.3 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` z grupowaniem indyjskim `3,2` (0 alokacji) | `32.32` | `33.58` | `2.4 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` dla ISO 4217 `Decimal` (0 alokacji) | `37.15` | `38.16` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` dla `"1.234.567,89"` w `de-DE` (0 alokacji) | `38.43` | `38.85` | `2.5 MiB` |
+| `i18n.bench_parse_decimal_arab` | Normalizacja cyfr wschodnioarabskich (`ar-SA`) + `parse_decimal` | `43.62` | `45.36` | `2.4 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Prekompilowana liczba mnoga ICU1 + bezpieczny przed XSS HTML `*_into` (0 alokacji) | `67.24` | `67.90` | `2.6 MiB` |
+| `i18n.bench_locale_parse` | Kanonizacja 3 tagów BCP 47 (podtagi `Copy`) | `72.75` | `73.37` | `2.4 MiB` |
+| `i18n.bench_translator_from_compiled` | Bezklonowy `Translator.from_compiled` + `html_into` | `87.75` | `88.06` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Prekompilowany MF2 `:datetime` + automatyczne `<bdi>` `html_into` | `136.3` | `137.5` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` na `es`) + `html_into` | `142.0` | `142.3` | `2.7 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | Prekompilowany MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `146.7` | `149.8` | `2.7 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `148.2` | `148.7` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | 5-wpisowy `Accept-Language` wśród 15 języków | `289.1` | `295.1` | `2.5 MiB` |
+| `i18n.bench_format_message_plural_html` | Interpretowana liczba mnoga ICU1 + bezpieczny przed XSS `html.Html` | `321.8` | `327.8` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | Parsowanie zagnieżdżonego JSON i spłaszczanie w `SecureMap` | `529.7` | `603.6` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | Interpretowany MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,164.9` | `1,166.4` | `2.7 MiB` |
 
 ---
 
@@ -178,7 +179,7 @@ Pomiary wykonane na Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-
 <a id="compatibility"></a>
 ## Kompatybilność i weryfikacja
 
-- **Łańcuch narzędzi i platformy:** Zbudowano dla Blood `0.0.26`; zweryfikowano natywnie na macOS (Apple Silicon), Linuxie (`x86_64` / `aarch64`), w maszynie wirtualnej Blood VM oraz dla mechanicznie potwierdzonego celu `wasm32-unknown-unknown` bez żadnych importów (`333,344` B / budżet `360,000` B poprzez `./scripts/verify-wasm.sh`).
+- **Łańcuch narzędzi i platformy:** Zbudowano dla Blood `0.0.26`; zweryfikowano natywnie na macOS (Apple Silicon), Linuxie (`x86_64` / `aarch64`), w maszynie wirtualnej Blood VM oraz dla mechanicznie potwierdzonego celu `wasm32-unknown-unknown` bez żadnych importów (`341,523` B / budżet `360,000` B poprzez `./scripts/verify-wasm.sh`).
 - **Zgodność ze standardami:** Zweryfikowano mechanicznie offline na oficjalnych zestawach testów Unicode MF2 WG (`LDML48.2`, **450/450** testów nie-NFC zdanych; 11 przypadków NFC udokumentowano) oraz Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** głównych, **1,174/1,174** porządkowych, **441/441** zakresów, **166/166** walut ISO 4217, **37/37** symboli liczbowych, **452/452** bazowych `likelySubtags`); zobacz [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Bezpieczeństwo i limity DoS:** Wymusza ścisłe limity bajtów wejściowych, głębokości zagnieżdżenia, gałęzi, deklaracji, kluczy katalogu, `MAX_DATA_BLOB_BYTES` oraz `std.SecureMap` `capacity_bytes` z arytmetyką odporną na przepełnienie (`a > limit || b > limit - a`); zobacz [SECURITY.md](../../SECURITY.md).
 - **Zestaw weryfikacyjny:**

@@ -77,7 +77,7 @@ priv fn operand_to_message_arg(msg: CompiledMessage, op: CompiledOperand, args: 
     }
 }
 
-priv fn build_compiled_custom_ctx(msg: CompiledMessage, locale: Locale, fn_name: str, raw_src: CompiledOperand, spec: CompiledFormatSpec, args: [ArgEntry]) -> Mf2FunctionContext needs { Mf2Functions } {
+priv fn build_compiled_custom_ctx(msg: CompiledMessage, locale: Locale, fn_name: str, raw_src: CompiledOperand, spec: CompiledFormatSpec, args: [ArgEntry]) -> Mf2FunctionContext needs { DataProvider, Mf2Functions } {
     let opts: Vec<TagAttr> = Vec.with_capacity<TagAttr>(spec.custom_opt_len.to_u64())
     let os = spec.custom_opt_start.to_u64()
     let oe = os + spec.custom_opt_len.to_u64()
@@ -143,7 +143,7 @@ priv fn emit_operand_raw_str_into(
     }
 }
 
-priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: CompiledOperand, args: [ArgEntry]) -> str needs { Mf2Functions } {
+priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: CompiledOperand, args: [ArgEntry]) -> str needs { DataProvider, Mf2Functions } {
     match op {
         .Empty => ""
         .Literal { start, len } => pool_slice(msg, start, len).to_owned()
@@ -161,7 +161,7 @@ priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: Compil
     }
 }
 
-priv fn select_compiled_variant(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> u64 needs { Mf2Functions } {
+priv fn select_compiled_variant(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> u64 needs { DataProvider, Mf2Functions } {
     let best_idx = 0u64
     let best_ranks = [0u8; 8]
     let found_any = false
@@ -212,7 +212,7 @@ priv fn score_compiled_key(
     sel: CompiledOperand,
     key: CompiledMatchKey,
     args: [ArgEntry],
-) -> u8 needs { Mf2Functions } {
+) -> u8 needs { DataProvider, Mf2Functions } {
     if key.is_wildcard { return 1u8 }
     let (raw_src, base_spec, is_local_decl, decl_id_opt): (CompiledOperand, CompiledFormatSpec, bool, Option<u16>) = match sel {
         .Decl(di) => {
@@ -245,7 +245,7 @@ priv fn score_compiled_key(
         let .Some((dec, op)) = compiled_selector_dec_op(msg, locale, raw_src, spec, args) else { return 0u8 }
         if key.has_exact && key.exact_dec == dec { return 3u8 }
         if spec.select_mode != 2u8 && key.has_plural {
-            let got = if is_ord { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
+            let got = if is_ord { DataProvider.plural_ordinal(locale, op) } else { DataProvider.plural_cardinal(locale, op) }
             if got == key.plural_cat { return 2u8 }
         }
         return 0u8
@@ -285,7 +285,7 @@ priv fn compiled_selector_dec_op(
     raw_src: CompiledOperand,
     spec: CompiledFormatSpec,
     args: [ArgEntry],
-) -> Option<(decimal.Decimal, PluralOperands)> {
+) -> Option<(decimal.Decimal, PluralOperands)> needs { DataProvider } {
     let .Some(dec) = operand_to_decimal(msg, raw_src, args) else { return .None }
     match spec.kind {
         .Compact => {
@@ -335,7 +335,7 @@ priv fn select_compiled_icu_branch(
     locale: Locale,
     node: CompiledIcuNode,
     args: [ArgEntry],
-) -> u64 {
+) -> u64 needs { DataProvider } {
     let start = node.branch_start.to_u64()
     let end = start + node.branch_len.to_u64()
     if node.kind == .Select {
@@ -357,7 +357,7 @@ priv fn select_compiled_icu_branch(
             i = i + 1u64
         }
     }
-    let cat = if node.kind == .SelectOrdinal { plural_ordinal(locale, op) } else { plural_cardinal(locale, op) }
+    let cat = if node.kind == .SelectOrdinal { DataProvider.plural_ordinal(locale, op) } else { DataProvider.plural_cardinal(locale, op) }
     let i = start
     while i < end {
         let br = msg.icu_branches[i]
@@ -372,7 +372,7 @@ priv fn resolve_compiled_tag_attrs(
     locale: Locale,
     tag: CompiledTag,
     args: [ArgEntry],
-) -> Vec<TagAttr> needs { Mf2Functions } {
+) -> Vec<TagAttr> needs { DataProvider, Mf2Functions } {
     let attrs: Vec<TagAttr> = []
     let start = tag.attr_start.to_u64()
     let end = start + tag.attr_len.to_u64()
@@ -394,7 +394,7 @@ priv fn emit_compiled_open_tag_html(
     tag: CompiledTag,
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
+) needs { DataProvider, Mf2Functions } {
     if tag.html_tag == .None { return }
     if tag.attr_len == 0u16 {
         out.push_str(html_open_tag_literal(tag.html_tag))

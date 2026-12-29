@@ -128,7 +128,7 @@ priv fn eval_mf2_expr_core(
     options: Mf2Options,
     in_decl: bool,
     mut errors: Vec<FormatError>,
-) -> EvalExprOut needs { Mf2Functions } {
+) -> EvalExprOut needs { DataProvider, Mf2Functions } {
     let fb = mf2_fallback_str(expr)
     let prev_opt: Option<Mf2Binding> = match expr.operand {
         .Var(vn) => lookup_binding(vn, env)
@@ -198,7 +198,7 @@ priv fn eval_mf2_expr_core(
                 }
                 match lookup_arg(vn, args) {
                     .Some(_) => {
-                        let s = format_arg_or(locale, vn, args, fb)
+                        let s = format_arg_or_with_provider(locale, vn, args, fb)
                         return EvalExprOut {
                             text: move s, failed: false, resolved_dec: .None,
                             bidi_dir, has_explicit_dir: has_exp_dir, is_auto_expr: true,
@@ -373,7 +373,7 @@ priv fn eval_mf2_decls_diag(
     args: [ArgEntry],
     options: Mf2Options,
     mut errors: Vec<FormatError>,
-) -> Vec<Mf2Binding> needs { Mf2Functions } {
+) -> Vec<Mf2Binding> needs { DataProvider, Mf2Functions } {
     let env: Vec<Mf2Binding> = []
     for d in decls {
         let raw_arg = resolve_expr_raw_arg(d.expr.operand, env.view_of(), args)

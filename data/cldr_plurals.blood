@@ -13,6 +13,23 @@ priv const CLDR_ORDINAL_MASKS: [u8; 25] = b"\x20\x22\x30\x2e\x3e\x3e\x30\x3a\x28
 priv fn cldr_plural_lookup(lang: Language) -> (u8, u8, u8) {
     let key: u32 = ((lang.raw >> 40u64) & 0xFFFFFFu64).to_u32()
     if (lang.raw & 0xFFFFFFFFFFu64) != 0u64 { return (0xFFu8, 0u8, 0xFFu8) }
+    match key {
+        0x617200u32 => return (11u8, 0u8, 3u8), 0x626700u32 | 0x6E6200u32 => return (0u8, 0u8, 1u8)
+        0x626E00u32 => return (3u8, 4u8, 0u8), 0x637300u32 | 0x736B00u32 => return (12u8, 0u8, 0u8)
+        0x646100u32 => return (20u8, 0u8, 0u8), 0x646500u32 | 0x6E6C00u32 => return (2u8, 0u8, 0u8)
+        0x656C00u32 | 0x747200u32 => return (0u8, 0u8, 0u8), 0x656E00u32 => return (2u8, 12u8, 1u8)
+        0x657300u32 => return (21u8, 0u8, 1u8), 0x666100u32 => return (3u8, 0u8, 2u8)
+        0x666900u32 | 0x757200u32 => return (2u8, 0u8, 1u8), 0x667200u32 => return (22u8, 1u8, 0u8)
+        0x686500u32 => return (26u8, 0u8, 4u8), 0x686900u32 => return (3u8, 5u8, 0u8)
+        0x687200u32 | 0x737200u32 => return (7u8, 0u8, 0u8), 0x687500u32 => return (0u8, 14u8, 0u8)
+        0x696400u32 | 0x6A6100u32 | 0x6B6F00u32 | 0x746800u32 | 0x7A6800u32 => return (1u8, 0u8, 0u8), 0x697400u32 => return (6u8, 2u8, 0u8)
+        0x6C7400u32 => return (30u8, 0u8, 0u8), 0x6C7600u32 => return (14u8, 0u8, 6u8)
+        0x706C00u32 => return (33u8, 0u8, 0u8), 0x707400u32 => return (34u8, 0u8, 0u8)
+        0x726F00u32 => return (15u8, 1u8, 8u8), 0x727500u32 => return (16u8, 0u8, 0u8)
+        0x736C00u32 => return (38u8, 0u8, 9u8), 0x737600u32 => return (2u8, 22u8, 1u8)
+        0x756B00u32 => return (16u8, 24u8, 0u8), 0x766900u32 => return (1u8, 1u8, 0u8)
+        _ => ()
+    }
     let lo = 0u64
     let hi = CLDR_PLURAL_LOCALE_COUNT
     while lo < hi {

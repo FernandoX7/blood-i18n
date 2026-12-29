@@ -47,8 +47,38 @@ priv fn cldr_currency_str_field(idx: u8, field: u64) -> str {
     cldr_pool_str(CLDR_CURRENCY_STRS, off, len)
 }
 
+priv fn cldr_fast_currency_meta(code: CurrencyCode) -> Option<CurrencyMeta> {
+    match code {
+        .USD => .Some(CurrencyMeta { code: .USD, iso: "USD", minor_units: 2u8, symbol: "US$$", narrow_symbol: "$$" })
+        .EUR => .Some(CurrencyMeta { code: .EUR, iso: "EUR", minor_units: 2u8, symbol: "€", narrow_symbol: "€" })
+        .GBP => .Some(CurrencyMeta { code: .GBP, iso: "GBP", minor_units: 2u8, symbol: "£", narrow_symbol: "£" })
+        .JPY => .Some(CurrencyMeta { code: .JPY, iso: "JPY", minor_units: 0u8, symbol: "JP¥", narrow_symbol: "¥" })
+        .CNY => .Some(CurrencyMeta { code: .CNY, iso: "CNY", minor_units: 2u8, symbol: "CN¥", narrow_symbol: "¥" })
+        .CHF => .Some(CurrencyMeta { code: .CHF, iso: "CHF", minor_units: 2u8, symbol: "CHF", narrow_symbol: "CHF" })
+        .CAD => .Some(CurrencyMeta { code: .CAD, iso: "CAD", minor_units: 2u8, symbol: "CA$$", narrow_symbol: "$$" })
+        .AUD => .Some(CurrencyMeta { code: .AUD, iso: "AUD", minor_units: 2u8, symbol: "A$$", narrow_symbol: "$$" })
+        .INR => .Some(CurrencyMeta { code: .INR, iso: "INR", minor_units: 2u8, symbol: "₹", narrow_symbol: "₹" })
+        .BRL => .Some(CurrencyMeta { code: .BRL, iso: "BRL", minor_units: 2u8, symbol: "R$$", narrow_symbol: "R$$" })
+        _ => .None
+    }
+}
+
 priv fn cldr_default_currency_index(reg: Region) -> u8 {
     let key = reg.raw
+    match key {
+        0x42520000u32 => return 18u8
+        0x434E0000u32 => return 31u8
+        0x44450000u32 | 0x45530000u32 | 0x46520000u32 | 0x49540000u32 | 0x4E4C0000u32 => return 45u8
+        0x47420000u32 => return 48u8
+        0x494E0000u32 => return 62u8
+        0x4A500000u32 => return 68u8
+        0x4D580000u32 => return 95u8
+        0x504C0000u32 => return 111u8
+        0x52550000u32 => return 116u8
+        0x53410000u32 => return 118u8
+        0x55530000u32 => return 143u8
+        _ => ()
+    }
     let lo = 0u64; let hi = 255u64
     while lo < hi {
         let mid = lo + (hi - lo) / 2u64
@@ -399,53 +429,39 @@ pub enum CurrencyCode {
 
 priv fn currency_code_to_index(c: CurrencyCode) -> u8 {
     match c {
-        .AED => 0u8, .AFN => 1u8, .ALL => 2u8, .AMD => 3u8, .AOA => 4u8, .ARS => 5u8, .AUD => 6u8, .AWG => 7u8
-        .AZN => 8u8, .BAM => 9u8, .BBD => 10u8, .BDT => 11u8, .BHD => 12u8, .BIF => 13u8, .BMD => 14u8, .BND => 15u8
-        .BOB => 16u8, .BOV => 17u8, .BRL => 18u8, .BSD => 19u8, .BTN => 20u8, .BWP => 21u8, .BYN => 22u8, .BZD => 23u8
-        .CAD => 24u8, .CDF => 25u8, .CHE => 26u8, .CHF => 27u8, .CHW => 28u8, .CLF => 29u8, .CLP => 30u8, .CNY => 31u8
-        .COP => 32u8, .COU => 33u8, .CRC => 34u8, .CUP => 35u8, .CVE => 36u8, .CZK => 37u8, .DJF => 38u8, .DKK => 39u8
-        .DOP => 40u8, .DZD => 41u8, .EGP => 42u8, .ERN => 43u8, .ETB => 44u8, .EUR => 45u8, .FJD => 46u8, .FKP => 47u8
-        .GBP => 48u8, .GEL => 49u8, .GHS => 50u8, .GIP => 51u8, .GMD => 52u8, .GNF => 53u8, .GTQ => 54u8, .GYD => 55u8
-        .HKD => 56u8, .HNL => 57u8, .HTG => 58u8, .HUF => 59u8, .IDR => 60u8, .ILS => 61u8, .INR => 62u8, .IQD => 63u8
-        .IRR => 64u8, .ISK => 65u8, .JMD => 66u8, .JOD => 67u8, .JPY => 68u8, .KES => 69u8, .KGS => 70u8, .KHR => 71u8
-        .KMF => 72u8, .KPW => 73u8, .KRW => 74u8, .KWD => 75u8, .KYD => 76u8, .KZT => 77u8, .LAK => 78u8, .LBP => 79u8
-        .LKR => 80u8, .LRD => 81u8, .LSL => 82u8, .LYD => 83u8, .MAD => 84u8, .MDL => 85u8, .MGA => 86u8, .MKD => 87u8
-        .MMK => 88u8, .MNT => 89u8, .MOP => 90u8, .MRU => 91u8, .MUR => 92u8, .MVR => 93u8, .MWK => 94u8, .MXN => 95u8
-        .MXV => 96u8, .MYR => 97u8, .MZN => 98u8, .NAD => 99u8, .NGN => 100u8, .NIO => 101u8, .NOK => 102u8, .NPR => 103u8
-        .NZD => 104u8, .OMR => 105u8, .PAB => 106u8, .PEN => 107u8, .PGK => 108u8, .PHP => 109u8, .PKR => 110u8, .PLN => 111u8
-        .PYG => 112u8, .QAR => 113u8, .RON => 114u8, .RSD => 115u8, .RUB => 116u8, .RWF => 117u8, .SAR => 118u8, .SBD => 119u8
-        .SCR => 120u8, .SDG => 121u8, .SEK => 122u8, .SGD => 123u8, .SHP => 124u8, .SLE => 125u8, .SOS => 126u8, .SRD => 127u8
-        .SSP => 128u8, .STN => 129u8, .SYP => 130u8, .SZL => 131u8, .THB => 132u8, .TJS => 133u8, .TMT => 134u8, .TND => 135u8
-        .TOP => 136u8, .TRY => 137u8, .TTD => 138u8, .TWD => 139u8, .TZS => 140u8, .UAH => 141u8, .UGX => 142u8, .USD => 143u8
-        .UYI => 144u8, .UYU => 145u8, .UYW => 146u8, .UZS => 147u8, .VES => 148u8, .VND => 149u8, .VUV => 150u8, .WST => 151u8
-        .XAF => 152u8, .XAG => 153u8, .XAU => 154u8, .XCD => 155u8, .XCG => 156u8, .XDR => 157u8, .XOF => 158u8, .XPD => 159u8
-        .XPF => 160u8, .XPT => 161u8, .YER => 162u8, .ZAR => 163u8, .ZMW => 164u8, .ZWG => 165u8
+        .AED => 0u8, .AFN => 1u8, .ALL => 2u8, .AMD => 3u8, .AOA => 4u8, .ARS => 5u8, .AUD => 6u8, .AWG => 7u8, .AZN => 8u8, .BAM => 9u8, .BBD => 10u8, .BDT => 11u8
+        .BHD => 12u8, .BIF => 13u8, .BMD => 14u8, .BND => 15u8, .BOB => 16u8, .BOV => 17u8, .BRL => 18u8, .BSD => 19u8, .BTN => 20u8, .BWP => 21u8, .BYN => 22u8, .BZD => 23u8
+        .CAD => 24u8, .CDF => 25u8, .CHE => 26u8, .CHF => 27u8, .CHW => 28u8, .CLF => 29u8, .CLP => 30u8, .CNY => 31u8, .COP => 32u8, .COU => 33u8, .CRC => 34u8, .CUP => 35u8
+        .CVE => 36u8, .CZK => 37u8, .DJF => 38u8, .DKK => 39u8, .DOP => 40u8, .DZD => 41u8, .EGP => 42u8, .ERN => 43u8, .ETB => 44u8, .EUR => 45u8, .FJD => 46u8, .FKP => 47u8
+        .GBP => 48u8, .GEL => 49u8, .GHS => 50u8, .GIP => 51u8, .GMD => 52u8, .GNF => 53u8, .GTQ => 54u8, .GYD => 55u8, .HKD => 56u8, .HNL => 57u8, .HTG => 58u8, .HUF => 59u8
+        .IDR => 60u8, .ILS => 61u8, .INR => 62u8, .IQD => 63u8, .IRR => 64u8, .ISK => 65u8, .JMD => 66u8, .JOD => 67u8, .JPY => 68u8, .KES => 69u8, .KGS => 70u8, .KHR => 71u8
+        .KMF => 72u8, .KPW => 73u8, .KRW => 74u8, .KWD => 75u8, .KYD => 76u8, .KZT => 77u8, .LAK => 78u8, .LBP => 79u8, .LKR => 80u8, .LRD => 81u8, .LSL => 82u8, .LYD => 83u8
+        .MAD => 84u8, .MDL => 85u8, .MGA => 86u8, .MKD => 87u8, .MMK => 88u8, .MNT => 89u8, .MOP => 90u8, .MRU => 91u8, .MUR => 92u8, .MVR => 93u8, .MWK => 94u8, .MXN => 95u8
+        .MXV => 96u8, .MYR => 97u8, .MZN => 98u8, .NAD => 99u8, .NGN => 100u8, .NIO => 101u8, .NOK => 102u8, .NPR => 103u8, .NZD => 104u8, .OMR => 105u8, .PAB => 106u8, .PEN => 107u8
+        .PGK => 108u8, .PHP => 109u8, .PKR => 110u8, .PLN => 111u8, .PYG => 112u8, .QAR => 113u8, .RON => 114u8, .RSD => 115u8, .RUB => 116u8, .RWF => 117u8, .SAR => 118u8, .SBD => 119u8
+        .SCR => 120u8, .SDG => 121u8, .SEK => 122u8, .SGD => 123u8, .SHP => 124u8, .SLE => 125u8, .SOS => 126u8, .SRD => 127u8, .SSP => 128u8, .STN => 129u8, .SYP => 130u8, .SZL => 131u8
+        .THB => 132u8, .TJS => 133u8, .TMT => 134u8, .TND => 135u8, .TOP => 136u8, .TRY => 137u8, .TTD => 138u8, .TWD => 139u8, .TZS => 140u8, .UAH => 141u8, .UGX => 142u8, .USD => 143u8
+        .UYI => 144u8, .UYU => 145u8, .UYW => 146u8, .UZS => 147u8, .VES => 148u8, .VND => 149u8, .VUV => 150u8, .WST => 151u8, .XAF => 152u8, .XAG => 153u8, .XAU => 154u8, .XCD => 155u8
+        .XCG => 156u8, .XDR => 157u8, .XOF => 158u8, .XPD => 159u8, .XPF => 160u8, .XPT => 161u8, .YER => 162u8, .ZAR => 163u8, .ZMW => 164u8, .ZWG => 165u8
     }
 }
 
 priv fn currency_code_from_index(idx: u8) -> CurrencyCode {
     match idx {
-        0u8 => .AED, 1u8 => .AFN, 2u8 => .ALL, 3u8 => .AMD, 4u8 => .AOA, 5u8 => .ARS, 6u8 => .AUD, 7u8 => .AWG
-        8u8 => .AZN, 9u8 => .BAM, 10u8 => .BBD, 11u8 => .BDT, 12u8 => .BHD, 13u8 => .BIF, 14u8 => .BMD, 15u8 => .BND
-        16u8 => .BOB, 17u8 => .BOV, 18u8 => .BRL, 19u8 => .BSD, 20u8 => .BTN, 21u8 => .BWP, 22u8 => .BYN, 23u8 => .BZD
-        24u8 => .CAD, 25u8 => .CDF, 26u8 => .CHE, 27u8 => .CHF, 28u8 => .CHW, 29u8 => .CLF, 30u8 => .CLP, 31u8 => .CNY
-        32u8 => .COP, 33u8 => .COU, 34u8 => .CRC, 35u8 => .CUP, 36u8 => .CVE, 37u8 => .CZK, 38u8 => .DJF, 39u8 => .DKK
-        40u8 => .DOP, 41u8 => .DZD, 42u8 => .EGP, 43u8 => .ERN, 44u8 => .ETB, 45u8 => .EUR, 46u8 => .FJD, 47u8 => .FKP
-        48u8 => .GBP, 49u8 => .GEL, 50u8 => .GHS, 51u8 => .GIP, 52u8 => .GMD, 53u8 => .GNF, 54u8 => .GTQ, 55u8 => .GYD
-        56u8 => .HKD, 57u8 => .HNL, 58u8 => .HTG, 59u8 => .HUF, 60u8 => .IDR, 61u8 => .ILS, 62u8 => .INR, 63u8 => .IQD
-        64u8 => .IRR, 65u8 => .ISK, 66u8 => .JMD, 67u8 => .JOD, 68u8 => .JPY, 69u8 => .KES, 70u8 => .KGS, 71u8 => .KHR
-        72u8 => .KMF, 73u8 => .KPW, 74u8 => .KRW, 75u8 => .KWD, 76u8 => .KYD, 77u8 => .KZT, 78u8 => .LAK, 79u8 => .LBP
-        80u8 => .LKR, 81u8 => .LRD, 82u8 => .LSL, 83u8 => .LYD, 84u8 => .MAD, 85u8 => .MDL, 86u8 => .MGA, 87u8 => .MKD
-        88u8 => .MMK, 89u8 => .MNT, 90u8 => .MOP, 91u8 => .MRU, 92u8 => .MUR, 93u8 => .MVR, 94u8 => .MWK, 95u8 => .MXN
-        96u8 => .MXV, 97u8 => .MYR, 98u8 => .MZN, 99u8 => .NAD, 100u8 => .NGN, 101u8 => .NIO, 102u8 => .NOK, 103u8 => .NPR
-        104u8 => .NZD, 105u8 => .OMR, 106u8 => .PAB, 107u8 => .PEN, 108u8 => .PGK, 109u8 => .PHP, 110u8 => .PKR, 111u8 => .PLN
-        112u8 => .PYG, 113u8 => .QAR, 114u8 => .RON, 115u8 => .RSD, 116u8 => .RUB, 117u8 => .RWF, 118u8 => .SAR, 119u8 => .SBD
-        120u8 => .SCR, 121u8 => .SDG, 122u8 => .SEK, 123u8 => .SGD, 124u8 => .SHP, 125u8 => .SLE, 126u8 => .SOS, 127u8 => .SRD
-        128u8 => .SSP, 129u8 => .STN, 130u8 => .SYP, 131u8 => .SZL, 132u8 => .THB, 133u8 => .TJS, 134u8 => .TMT, 135u8 => .TND
-        136u8 => .TOP, 137u8 => .TRY, 138u8 => .TTD, 139u8 => .TWD, 140u8 => .TZS, 141u8 => .UAH, 142u8 => .UGX, 143u8 => .USD
-        144u8 => .UYI, 145u8 => .UYU, 146u8 => .UYW, 147u8 => .UZS, 148u8 => .VES, 149u8 => .VND, 150u8 => .VUV, 151u8 => .WST
-        152u8 => .XAF, 153u8 => .XAG, 154u8 => .XAU, 155u8 => .XCD, 156u8 => .XCG, 157u8 => .XDR, 158u8 => .XOF, 159u8 => .XPD
-        160u8 => .XPF, 161u8 => .XPT, 162u8 => .YER, 163u8 => .ZAR, 164u8 => .ZMW, 165u8 => .ZWG
+        0u8 => .AED, 1u8 => .AFN, 2u8 => .ALL, 3u8 => .AMD, 4u8 => .AOA, 5u8 => .ARS, 6u8 => .AUD, 7u8 => .AWG, 8u8 => .AZN, 9u8 => .BAM, 10u8 => .BBD, 11u8 => .BDT
+        12u8 => .BHD, 13u8 => .BIF, 14u8 => .BMD, 15u8 => .BND, 16u8 => .BOB, 17u8 => .BOV, 18u8 => .BRL, 19u8 => .BSD, 20u8 => .BTN, 21u8 => .BWP, 22u8 => .BYN, 23u8 => .BZD
+        24u8 => .CAD, 25u8 => .CDF, 26u8 => .CHE, 27u8 => .CHF, 28u8 => .CHW, 29u8 => .CLF, 30u8 => .CLP, 31u8 => .CNY, 32u8 => .COP, 33u8 => .COU, 34u8 => .CRC, 35u8 => .CUP
+        36u8 => .CVE, 37u8 => .CZK, 38u8 => .DJF, 39u8 => .DKK, 40u8 => .DOP, 41u8 => .DZD, 42u8 => .EGP, 43u8 => .ERN, 44u8 => .ETB, 45u8 => .EUR, 46u8 => .FJD, 47u8 => .FKP
+        48u8 => .GBP, 49u8 => .GEL, 50u8 => .GHS, 51u8 => .GIP, 52u8 => .GMD, 53u8 => .GNF, 54u8 => .GTQ, 55u8 => .GYD, 56u8 => .HKD, 57u8 => .HNL, 58u8 => .HTG, 59u8 => .HUF
+        60u8 => .IDR, 61u8 => .ILS, 62u8 => .INR, 63u8 => .IQD, 64u8 => .IRR, 65u8 => .ISK, 66u8 => .JMD, 67u8 => .JOD, 68u8 => .JPY, 69u8 => .KES, 70u8 => .KGS, 71u8 => .KHR
+        72u8 => .KMF, 73u8 => .KPW, 74u8 => .KRW, 75u8 => .KWD, 76u8 => .KYD, 77u8 => .KZT, 78u8 => .LAK, 79u8 => .LBP, 80u8 => .LKR, 81u8 => .LRD, 82u8 => .LSL, 83u8 => .LYD
+        84u8 => .MAD, 85u8 => .MDL, 86u8 => .MGA, 87u8 => .MKD, 88u8 => .MMK, 89u8 => .MNT, 90u8 => .MOP, 91u8 => .MRU, 92u8 => .MUR, 93u8 => .MVR, 94u8 => .MWK, 95u8 => .MXN
+        96u8 => .MXV, 97u8 => .MYR, 98u8 => .MZN, 99u8 => .NAD, 100u8 => .NGN, 101u8 => .NIO, 102u8 => .NOK, 103u8 => .NPR, 104u8 => .NZD, 105u8 => .OMR, 106u8 => .PAB, 107u8 => .PEN
+        108u8 => .PGK, 109u8 => .PHP, 110u8 => .PKR, 111u8 => .PLN, 112u8 => .PYG, 113u8 => .QAR, 114u8 => .RON, 115u8 => .RSD, 116u8 => .RUB, 117u8 => .RWF, 118u8 => .SAR, 119u8 => .SBD
+        120u8 => .SCR, 121u8 => .SDG, 122u8 => .SEK, 123u8 => .SGD, 124u8 => .SHP, 125u8 => .SLE, 126u8 => .SOS, 127u8 => .SRD, 128u8 => .SSP, 129u8 => .STN, 130u8 => .SYP, 131u8 => .SZL
+        132u8 => .THB, 133u8 => .TJS, 134u8 => .TMT, 135u8 => .TND, 136u8 => .TOP, 137u8 => .TRY, 138u8 => .TTD, 139u8 => .TWD, 140u8 => .TZS, 141u8 => .UAH, 142u8 => .UGX, 143u8 => .USD
+        144u8 => .UYI, 145u8 => .UYU, 146u8 => .UYW, 147u8 => .UZS, 148u8 => .VES, 149u8 => .VND, 150u8 => .VUV, 151u8 => .WST, 152u8 => .XAF, 153u8 => .XAG, 154u8 => .XAU, 155u8 => .XCD
+        156u8 => .XCG, 157u8 => .XDR, 158u8 => .XOF, 159u8 => .XPD, 160u8 => .XPF, 161u8 => .XPT, 162u8 => .YER, 163u8 => .ZAR, 164u8 => .ZMW, 165u8 => .ZWG
         _ => .USD
     }
 }
