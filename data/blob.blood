@@ -1,0 +1,492 @@
+/// Bounds-checked, zero-copy `BDAT` v1 binary CLDR v48 data pack reader (`BlobProvider`)
+/// backed by `std.bytes.Bytes` (`caps: []`, zero FFI, overflow-safe, fuzz-hardened).
+namespace i18n
+
+priv const BDAT_HEADER_SIZE: u64 = 64u64
+priv const BDAT_SECTION_COUNT: u64 = 12u64
+priv const BDAT_DIR_END: u64 = 256u64 // 64 + 12 * 16
+priv const BDAT_VERSION: u16 = 1u16
+
+@derive(Copy, Eq, Show)
+priv struct BlobSection {
+    off: u64
+    len: u64
+    count: u64
+}
+
+@derive(Eq, Show)
+priv struct BlobHeader {
+    flags: u16
+    ver_off: u64
+    ver_len: u64
+    sections: [BlobSection; 12]
+}
+
+/// Bounds-checked, zero-copy CLDR v48 binary data pack (`.bdat`) provider backed by
+/// `std.bytes.Bytes`. Validates magic, format version, section bounds, FNV-1a 64-bit
+/// integrity checksum, and string-pool UTF-8 up front in `BlobProvider.from_bytes`.
+pub struct BlobProvider {
+    priv data: std.bytes.Bytes
+    priv header: BlobHeader
+}
+
+impl Show for BlobProvider {
+    fn show(x: BlobProvider, mut s: str) {
+        let n = x.data.len()
+        s.push("BlobProvider($n bytes)")
+    }
+}
+
+/// Parses and validates a binary `.bdat` CLDR v48 pack with zero payload copying.
+/// Fails with `Error.InputTooLong` when `raw.len() > MAX_DATA_BLOB_BYTES` and
+/// `Error.InvalidDataBlob` on bad magic, version, checksum, bounds, or UTF-8.
+pub fn BlobProvider.from_bytes(move raw: std.bytes.Bytes) -> BlobProvider fails { Error } {
+    let total = raw.len()
+    if total > MAX_DATA_BLOB_BYTES { fail Error.InputTooLong { len: total, limit: MAX_DATA_BLOB_BYTES } }
+    if total < BDAT_DIR_END { fail Error.InvalidDataBlob { at: 0u64, detail: "truncated BDAT header or directory" } }
+    let slice = raw.view_of()
+    if slice[0u64] != 66u8 || slice[1u64] != 68u8 || slice[2u64] != 65u8 || slice[3u64] != 84u8 {
+        fail Error.InvalidDataBlob { at: 0u64, detail: "invalid BDAT magic" }
+    }
+    if read_u16_le(slice, 4u64) != BDAT_VERSION { fail Error.InvalidDataBlob { at: 4u64, detail: "unsupported BDAT version" } }
+    let flags = read_u16_le(slice, 6u64)
+    if read_u32_le(slice, 8u64).to_u64() != total { fail Error.InvalidDataBlob { at: 8u64, detail: "declared BDAT byte length mismatch" } }
+    if read_u32_le(slice, 12u64).to_u64() != BDAT_SECTION_COUNT { fail Error.InvalidDataBlob { at: 12u64, detail: "unexpected BDAT section count" } }
+    if blob_fnv1a_64(slice[24u64..total]) != read_u64_le(slice, 16u64) {
+        fail Error.InvalidDataBlob { at: 16u64, detail: "BDAT integrity checksum mismatch" }
+    }
+    let ver_off = read_u32_le(slice, 24u64).to_u64()
+    let ver_len = read_u32_le(slice, 28u64).to_u64()
+    let ri = 32u64
+    while ri < BDAT_HEADER_SIZE {
+        if slice[ri] != 0u8 { fail Error.InvalidDataBlob { at: ri, detail: "non-zero reserved BDAT header byte" } }
+        ri = ri + 1u64
+    }
+
+    let empty_sec = BlobSection { off: 0u64, len: 0u64, count: 0u64 }
+    let sections = [empty_sec; 12]
+    let rec_sizes: [u64; 12] = [1u64, 16u64, 32u64, 32u64, 8u64, 48u64, 24u64, 24u64, 32u64, 24u64, 24u64, 24u64]
+    let i = 0u64
+    while i < BDAT_SECTION_COUNT {
+        let doff = BDAT_HEADER_SIZE + i * 16u64
+        let sid = read_u32_le(slice, doff).to_u64()
+        let soff = read_u32_le(slice, doff + 4u64).to_u64()
+        let slen = read_u32_le(slice, doff + 8u64).to_u64()
+        let scnt = read_u32_le(slice, doff + 12u64).to_u64()
+        if sid != i {
+            fail Error.InvalidDataBlob { at: doff, detail: "out-of-order BDAT section id" }
+        }
+        if soff < BDAT_DIR_END || soff > total || slen > total - soff {
+            fail Error.InvalidDataBlob { at: doff + 4u64, detail: "BDAT section out of bounds" }
+        }
+        let rsz = rec_sizes[i]
+        if scnt > slen / rsz || scnt * rsz != slen {
+            fail Error.InvalidDataBlob { at: doff + 12u64, detail: "BDAT section record count mismatch" }
+        }
+        sections[i] = BlobSection { off: soff, len: slen, count: scnt }
+        i = i + 1u64
+    }
+
+    // Validate UTF-8 across the entire string pool (Section 0) and the CLDR version string ref.
+    let pool = sections[0u64]
+    if (try std.bytes.to_str(slice[pool.off..(pool.off + pool.len)])).is_err() {
+        fail Error.InvalidDataBlob { at: pool.off, detail: "BDAT string pool contains invalid UTF-8" }
+    }
+    if ver_off > pool.len || ver_len > pool.len - ver_off {
+        fail Error.InvalidDataBlob { at: 24u64, detail: "BDAT cldr_version ref out of bounds" }
+    }
+    let v_abs = pool.off + ver_off
+    if (try std.bytes.to_str(slice[v_abs..(v_abs + ver_len)])).is_err() {
+        fail Error.InvalidDataBlob { at: 24u64, detail: "BDAT cldr_version ref splits UTF-8 codepoint" }
+    }
+
+    let header = BlobHeader { flags, ver_off, ver_len, sections }
+    BlobProvider { data: move raw, header: move header }
+}
+
+/// Returns the CLDR release version string recorded inside this `.bdat` pack (e.g. `"48.2.3"`).
+pub fn BlobProvider.cldr_version(provider: BlobProvider) -> str {
+    blob_str(provider, provider.header.ver_off, provider.header.ver_len) ?? CLDR_VERSION
+}
+
+/// Returns the total byte length of the backing `.bdat` pack.
+pub fn BlobProvider.len_bytes(provider: BlobProvider) -> u64 {
+    provider.data.len()
+}
+
+/// Returns the entry count of section `section_id` (`0..12`), or `0` if out of range.
+pub fn BlobProvider.section_count(provider: BlobProvider, section_id: u32) -> u64 {
+    let idx = section_id.to_u64()
+    if idx < BDAT_SECTION_COUNT { provider.header.sections[idx].count } else { 0u64 }
+}
+
+/// Returns the profile flags bitmask stored in the `.bdat` header (`1=core`, `2=full`, `4=subset`).
+pub fn BlobProvider.profile_flags(provider: BlobProvider) -> u16 {
+    provider.header.flags
+}
+
+priv fn blob_fnv1a_64(bytes: [u8]) -> u64 {
+    let h: u64 = 0xCBF29CE484222325u64
+    let i = 0u64
+    while i < bytes.len() {
+        h = (h ^ bytes[i].to_u64()).wrapping_mul(0x00000100000001B3u64)
+        i = i + 1u64
+    }
+    h
+}
+
+priv fn blob_str(provider: BlobProvider, off: u64, len: u64) -> Option<str> {
+    let pool = provider.header.sections[0u64]
+    if off > pool.len || len > pool.len - off {
+        return .None
+    }
+    let abs_off = pool.off + off
+    (try provider.data.to_str_range(abs_off, abs_off + len)).ok()
+}
+
+priv fn blob_plural_entry(provider: BlobProvider, lang_raw: u64, qual_raw: u32) -> Option<(u8, u8, u8)> {
+    let sec = provider.header.sections[1u64]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 16u64
+        let cl = read_u64_le(buf, off)
+        let cq = read_u32_le(buf, off + 8u64)
+        if cl == lang_raw && cq == qual_raw {
+            return .Some((buf[off + 12u64], buf[off + 13u64], buf[off + 14u64]))
+        }
+        if cl < lang_raw || (cl == lang_raw && cq < qual_raw) { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_likely_exact(
+    provider: BlobProvider,
+    kl: u64,
+    ks: u32,
+    kr: u32,
+) -> Option<(u64, u32, u32)> {
+    let sec = provider.header.sections[2u64]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 32u64
+        let cl = read_u64_le(buf, off)
+        let cs = read_u32_le(buf, off + 8u64)
+        let cr = read_u32_le(buf, off + 12u64)
+        if cl == kl && cs == ks && cr == kr {
+            return .Some((read_u64_le(buf, off + 16u64), read_u32_le(buf, off + 24u64), read_u32_le(buf, off + 28u64)))
+        }
+        let less = cl < kl || (cl == kl && (cs < ks || (cs == ks && cr < kr)))
+        if less { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_likely_subtags(
+    provider: BlobProvider,
+    lang: Language,
+    script: Option<Script>,
+    reg: Option<Region>,
+) -> Option<(Option<Script>, Option<Region>)> {
+    if script.is_none() {
+        if reg is .Some(r) {
+            if blob_likely_exact(provider, lang.raw, 0u32, r.raw) is .Some(v) {
+                return .Some((.Some(Script { raw: v.1 }), .Some(r)))
+            }
+        }
+    }
+    if reg.is_none() {
+        if script is .Some(s) {
+            if blob_likely_exact(provider, lang.raw, s.raw, 0u32) is .Some(v) {
+                return .Some((.Some(s), .Some(Region { raw: v.2 })))
+            }
+        }
+    }
+    if blob_likely_exact(provider, lang.raw, 0u32, 0u32) is .Some(v) {
+        let out_s: Option<Script> = match script { .Some(s) => .Some(s), .None => .Some(Script { raw: v.1 }) }
+        let out_r: Option<Region> = match reg { .Some(r) => .Some(r), .None => .Some(Region { raw: v.2 }) }
+        return .Some((out_s, out_r))
+    }
+    .None
+}
+
+priv fn blob_currency_meta(provider: BlobProvider, code: CurrencyCode) -> Option<CurrencyMeta> {
+    let sec = provider.header.sections[3u64]
+    if sec.count == 0u64 { return .None }
+    let iso = code.as_str()
+    let ib: [u8] = iso
+    if ib.len() != 3u64 { return .None }
+    let key: u32 = (ib[0u64].to_u32() << 24u32) | (ib[1u64].to_u32() << 16u32) | (ib[2u64].to_u32() << 8u32)
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 32u64
+        let cur = read_u32_le(buf, off)
+        if cur == key {
+            let minor = buf[off + 5u64]
+            let sym = blob_str(provider, read_u32_le(buf, off + 8u64).to_u64(), read_u16_le(buf, off + 12u64).to_u64()) ?? iso
+            let narrow = blob_str(provider, read_u32_le(buf, off + 16u64).to_u64(), read_u16_le(buf, off + 20u64).to_u64()) ?? sym
+            return .Some(CurrencyMeta { code, iso, minor_units: minor, symbol: sym, narrow_symbol: narrow })
+        }
+        if cur < key { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_default_currency(provider: BlobProvider, reg: Region) -> Option<CurrencyCode> {
+    let sec = provider.header.sections[4u64]
+    if sec.count == 0u64 { return .None }
+    let key = reg.raw
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 8u64
+        let cur = read_u32_le(buf, off)
+        if cur == key {
+            let idx = buf[off + 4u64]
+            if idx.to_u64() < CLDR_CURRENCY_COUNT { return .Some(currency_code_from_index(idx)) }
+            return .None
+        }
+        if cur < key { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_num_sym_exact(
+    provider: BlobProvider,
+    lang_raw: u64,
+    qual_raw: u32,
+    ns_id: u8,
+) -> Option<NumberSymbols> {
+    let sec = provider.header.sections[5u64]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 48u64
+        let cl = read_u64_le(buf, off)
+        let cq = read_u32_le(buf, off + 8u64)
+        let cn = buf[off + 12u64]
+        if cl == lang_raw && cq == qual_raw && cn == ns_id {
+            let pp: PercentPlacement = match buf[off + 14u64] { 1u8 => .SuffixSpaced, 2u8 => .Prefix, _ => .Suffix }
+            let grp = GroupingSpec { primary: buf[off + 15u64], secondary: buf[off + 16u64], min_digits: buf[off + 17u64] }
+            let dec = blob_str(provider, read_u32_le(buf, off + 20u64).to_u64(), read_u16_le(buf, off + 18u64).to_u64()) ?? "."
+            let gsep = blob_str(provider, read_u32_le(buf, off + 24u64).to_u64(), read_u16_le(buf, off + 28u64).to_u64()) ?? ","
+            let min_s = blob_str(provider, read_u32_le(buf, off + 32u64).to_u64(), read_u16_le(buf, off + 30u64).to_u64()) ?? "-"
+            let pct_s = blob_str(provider, read_u32_le(buf, off + 36u64).to_u64(), read_u16_le(buf, off + 40u64).to_u64()) ?? "%"
+            let psep = blob_str(provider, read_u32_le(buf, off + 44u64).to_u64(), read_u16_le(buf, off + 42u64).to_u64()) ?? ""
+            return .Some(NumberSymbols {
+                decimal_sep: dec, group_sep: gsep, minus_sign: min_s,
+                percent_sign: pct_s, percent_placement: pp, percent_sep: psep,
+                grouping: grp, numbering_system: numbering_system_from_id(ns_id),
+            })
+        }
+        let less = cl < lang_raw || (cl == lang_raw && (cq < qual_raw || (cq == qual_raw && cn < ns_id)))
+        if less { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_compact_range(provider: BlobProvider, lang_raw: u64, qual_raw: u32) -> (u64, u64) {
+    let sec = provider.header.sections[6u64]
+    if sec.count == 0u64 { return (0u64, 0u64) }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 24u64
+        let cl = read_u64_le(buf, off)
+        let cq = read_u32_le(buf, off + 8u64)
+        if cl < lang_raw || (cl == lang_raw && cq < qual_raw) { lo = mid + 1u64 } else { hi = mid }
+    }
+    let start = lo
+    let end = start
+    while end < sec.count {
+        let off = end * 24u64
+        if read_u64_le(buf, off) != lang_raw || read_u32_le(buf, off + 8u64) != qual_raw { break }
+        end = end + 1u64
+    }
+    (start, end)
+}
+
+priv fn blob_compact_exps_and_suffix(
+    provider: BlobProvider,
+    locale: Locale,
+    value: decimal.Decimal,
+) -> Option<str> {
+    let (r_start, r_end) = if locale.r#region is .Some(r) {
+        let p = blob_compact_range(provider, locale.language.raw, r.raw)
+        if p.0 < p.1 { p } else { (0u64, 0u64) }
+    } else {
+        (0u64, 0u64)
+    }
+    let (r_start2, r_end2) = if r_start < r_end {
+        (r_start, r_end)
+    } else if locale.script is .Some(s) {
+        let p = blob_compact_range(provider, locale.language.raw, s.raw)
+        if p.0 < p.1 { p } else { blob_compact_range(provider, locale.language.raw, 0u32) }
+    } else {
+        blob_compact_range(provider, locale.language.raw, 0u32)
+    }
+    if r_start2 >= r_end2 { return .None }
+
+    let sec = provider.header.sections[6u64]
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let exps = [0u8; 8]
+    let tier_count = 0u64
+    let last_exp = 0u8
+    let ri = r_end2
+    while ri > r_start2 && tier_count < 8u64 {
+        ri = ri - 1u64
+        let exp = buf[ri * 24u64 + 12u64]
+        if exp >= 3u8 && exp <= 12u8 && exp != last_exp {
+            exps[tier_count] = exp
+            tier_count = tier_count + 1u64
+            last_exp = exp
+        }
+    }
+    if tier_count == 0u64 { return .None }
+
+    let syms = blob_resolve_num_symbols(provider, locale) ?? number_symbols(locale)
+    let neg = value.is_negative()
+    let mag = value.abs()
+    let chosen_idx: Option<u64> = .None
+    let idx = 0u64
+    while idx < tier_count {
+        if mag.ge(decimal.Decimal.from_u64(exp10_u64(exps[idx]))) {
+            chosen_idx = .Some(idx)
+            break
+        }
+        idx = idx + 1u64
+    }
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    let .Some(mut_idx) = chosen_idx else {
+        let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: 1u8, use_grouping: true, rounding: .HalfEven }
+        format_decimal_with_symbols_into(value.normalize(), opts, syms, mut out)
+        return (try out.into_str()).ok()
+    }
+    let tier_idx = mut_idx
+    let scaled = decimal.Decimal.ZERO
+    let chosen_dp = 0u8
+    loop {
+        let divisor = exp10_u64(exps[tier_idx])
+        let dp: u8 = if mag.lt(decimal.Decimal.from_u64(divisor * 100u64)) { 1u8 } else { 0u8 }
+        let cand = (try mag.div_rounded(decimal.Decimal.from_u64(divisor), dp, .HalfEven)).ok() ?? mag
+        if tier_idx > 0u64 {
+            let ratio = exp10_u64(exps[tier_idx - 1u64]) / divisor
+            if cand.ge(decimal.Decimal.from_u64(ratio)) { tier_idx = tier_idx - 1u64; continue }
+        }
+        scaled = cand; chosen_dp = dp; break ()
+    }
+    let norm = (if neg && !scaled.is_zero() { scaled.neg() } else { scaled }).normalize()
+    let exp_v = exps[tier_idx]
+    let cat = plural_cardinal(locale, PluralOperands.from_decimal(norm))
+    let want_cat = plural_category_index(cat).to_u8()
+    let suffix = ""
+    let fi = r_start2
+    while fi < r_end2 {
+        let off = fi * 24u64
+        if buf[off + 12u64] == exp_v {
+            let pc = buf[off + 13u64]
+            let s_opt = blob_str(provider, read_u32_le(buf, off + 16u64).to_u64(), read_u16_le(buf, off + 14u64).to_u64())
+            if pc == want_cat || pc == 0xFFu8 {
+                suffix = s_opt ?? ""
+                break
+            }
+            if pc == 5u8 { suffix = s_opt ?? "" }
+        }
+        fi = fi + 1u64
+    }
+    let opts = NumberOptions { min_fraction_digits: 0u8, max_fraction_digits: chosen_dp, use_grouping: true, rounding: .HalfEven }
+    format_decimal_with_symbols_into(norm, opts, syms, mut out)
+    out.push_str(suffix)
+    (try out.into_str()).ok()
+}
+
+priv fn blob_date_symbol_exact(
+    provider: BlobProvider,
+    lang_raw: u64,
+    qual_raw: u32,
+    kind: u8,
+    idx: u8,
+) -> Option<str> {
+    let sec = provider.header.sections[7u64]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 24u64
+        let cl = read_u64_le(buf, off)
+        let cq = read_u32_le(buf, off + 8u64)
+        let ck = buf[off + 12u64]
+        let ci = buf[off + 13u64]
+        if cl == lang_raw && cq == qual_raw && ck == kind && ci == idx {
+            return blob_str(provider, read_u32_le(buf, off + 16u64).to_u64(), read_u16_le(buf, off + 14u64).to_u64())
+        }
+        let less = cl < lang_raw || (cl == lang_raw && (cq < qual_raw || (cq == qual_raw && (ck < kind || (ck == kind && ci < idx)))))
+        if less { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_display_lang_exact(
+    provider: BlobProvider,
+    dl: u64,
+    dq: u32,
+    tl: u64,
+    ts: u32,
+) -> Option<str> {
+    let sec = provider.header.sections[8u64]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 32u64
+        let cdl = read_u64_le(buf, off)
+        let cdq = read_u32_le(buf, off + 8u64)
+        let ctl = read_u64_le(buf, off + 12u64)
+        let cts = read_u32_le(buf, off + 20u64)
+        if cdl == dl && cdq == dq && ctl == tl && cts == ts {
+            return blob_str(provider, read_u32_le(buf, off + 24u64).to_u64(), read_u16_le(buf, off + 28u64).to_u64())
+        }
+        let less = cdl < dl || (cdl == dl && (cdq < dq || (cdq == dq && (ctl < tl || (ctl == tl && cts < ts)))))
+        if less { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+priv fn blob_display_u32_exact(
+    provider: BlobProvider,
+    sec_idx: u64,
+    dl: u64,
+    dq: u32,
+    key: u32,
+) -> Option<str> {
+    let sec = provider.header.sections[sec_idx]
+    if sec.count == 0u64 { return .None }
+    let buf = provider.data.view_range(sec.off, sec.off + sec.len)
+    let lo = 0u64; let hi = sec.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let off = mid * 24u64
+        let cdl = read_u64_le(buf, off)
+        let cdq = read_u32_le(buf, off + 8u64)
+        let ck = read_u32_le(buf, off + 12u64)
+        if cdl == dl && cdq == dq && ck == key {
+            return blob_str(provider, read_u32_le(buf, off + 16u64).to_u64(), read_u16_le(buf, off + 20u64).to_u64())
+        }
+        let less = cdl < dl || (cdl == dl && (cdq < dq || (cdq == dq && ck < key)))
+        if less { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
