@@ -66,7 +66,7 @@ test "language_name, region_name, and currency_name localize across display loca
     assert region_name(ja, "JP") == .Some("日本")
     assert region_name(zh, "CN") == .Some("中国")
     assert region_name(Locale.parse("zh-Hant")?, "US") == .Some("美國")
-    assert region_name(en, "BU") == .Some("Myanmar")
+    assert region_name(en, "BU") == .Some("Myanmar (Burma)")
     assert region_name(ru, "DE") == .Some("Германия")
     assert region_name(ar, "SA") == .Some("المملكة العربية السعودية")
     assert region_name(en, "ZZ").is_none()

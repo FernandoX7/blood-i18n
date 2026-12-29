@@ -7,19 +7,20 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
 
 ## 1. Locale, Negotiation & Plural Standards
 
-- **BCP 47 / RFC 5646 (`locale/locale.blood`, `locale/locale_tables.blood`):** Preserve strict canonicalization, deprecated subtag aliasing, Chinese implied script rules, CLDR likely subtags, RTL directionality (`Locale.direction()`, `Locale.is_rtl()`), and `MAX_LOCALE_TAG_LEN` / `MAX_VARIANT_COUNT` caps.
+- **BCP 47 / RFC 5646 (`locale/locale.blood`, `locale/locale_tables.blood`, `data/cldr_locale.blood`):** Preserve strict canonicalization, CLDR v48 deprecated subtag/script/region aliasing, Chinese implied script rules, CLDR likely subtags, 37-script RTL directionality (`Locale.direction()`, `Locale.is_rtl()`), and `MAX_LOCALE_TAG_LEN` / `MAX_VARIANT_COUNT` caps.
 - **RFC 9110 / RFC 4647 (`locale/negotiate.blood`):** Keep exact integer `q` thousandths (`0..=1000`), `;q=0` exclusions, script/region affinity, and `MAX_ACCEPT_LANGUAGE_LEN` / `MAX_ACCEPT_LANGUAGE_ITEMS` caps.
-- **CLDR v48 Plurals (`plural.blood`, `plural_operands.blood`):** Verify all 6 categories (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) on exact `PluralOperands` (`i, v, w, f, t, c`) across cardinal and ordinal rules, keeping `required_plural_categories` synchronized with the rule evaluators.
+- **CLDR v48 Plurals (`plural.blood`, `plural_operands.blood`, `data/cldr_plurals.blood`):** Verify all 6 categories (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) on exact `PluralOperands` (`i, v, w, f, t, c`) across all ~224 cardinal, ~108 ordinal, and ~91 `plural_range` rules, keeping `required_plural_categories` synchronized with the rule evaluators.
 
-## 2. Exact Numeric, Currency, Unit, Date & Display Standards
+## 2. Exact Numeric, Currency, Unit, Date, Display & DataProvider Standards
 
-- **Numbers & Parsing (`number/number.blood`, `number/number_parse.blood`, `locale/locale_data.blood`):**
+- **Numbers & Parsing (`number/number.blood`, `number/number_parse.blood`, `locale/locale_data.blood`, `data/cldr_numbers.blood`):**
   - Build all formatting and parsing on exact `decimal.Decimal` and `std.i64.unsigned_abs` with zero float drift; verify Western `3,3` vs Indian `3,2` grouping and `MAX_NUMBER_PARSE_LEN`.
-  - Keep explicit CLDR v48 `number_symbols` and `compact_tiers` for Arabic (`ar`, Maghreb `,`/`.` in `ar-MA`/`DZ`/`TN`/`LY`/`LB`/`MR`, `ar-SA`/`ar-SO` `٪`), Hebrew (`he`), Persian (`fa`), and Urdu (`ur` South Asian `ہزار`/`لاکھ`/`کروڑ`/`ارب`/`کھرب` scales).
-- **Currencies & Units (`number/currency.blood`, `units.blood`):** Preserve ISO 4217 0/2/3 minor-unit precision, `Standard` vs `Accounting` negative styles, SI/IEC byte tiers, and `\u{00A0}` non-breaking space glue.
-- **Dates, Relative Time, Lists & DisplayNames (`datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names*.blood`):**
-  - Keep proleptic Gregorian calendar math on `std.time`, distinguishing `MonthForm.Format` (used by `format_date`, e.g. Polish `"15 stycznia 2026"`, Russian `"15 января 2026"`, Finnish `"15. tammikuuta 2026"`) from `MonthForm.Standalone` (default of `month_name`, e.g. `"styczeń"`, `"январь"`, `"січень"`, `"leden"`, `"tammikuu"`, `"Tháng 1"`, plus Russian/German/Vietnamese short standalone forms).
-  - Preserve CLDR-pluralized `RelativeStyle.Always` / `Auto`, CLDR `Conjunction`/`Disjunction`/`Unit` lists (including Hebrew conjunction hyphenation), and `Intl.DisplayNames` lookups.
+  - Keep CLDR v48 numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`) wired to `-u-nu-*` and `parse_decimal` digit normalization, locale-specific Unicode minus (`U+2212`), and pluralized compact patterns for `ar`/`he`/`fa`/`ur` and all core locales.
+- **Currencies & Units (`number/currency.blood`, `data/cldr_currencies.blood`, `units.blood`):** Preserve all 166 active ISO 4217 currencies (0/2/3/4 minor-unit precision) + 255 region defaults, `Standard` vs `Accounting` negative styles, SI/IEC byte tiers, and `\u{00A0}` non-breaking space glue.
+- **Dates, Relative Time, Lists & DisplayNames (`datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood`, `data/cldr_dates.blood`, `data/cldr_display.blood`):**
+  - Keep proleptic Gregorian calendar math on `std.time`, distinguishing `MonthForm.Format`/`CalendarForm.Format` from `Standalone` across months, weekdays, quarters, plus `era_name` and `day_period_name`.
+  - Preserve CLDR-pluralized `RelativeStyle.Always` / `Auto`, CLDR `Conjunction`/`Disjunction`/`Unit` lists (including Hebrew conjunction hyphenation), and `Intl.DisplayNames` (`language_name`, `script_name`, `region_name`, `currency_name`).
+- **Pure `service DataProvider` (`data/provider.blood`, `data/blob.blood`):** Keep `DataProvider.Baked` and zero-copy `DataProvider.Blob` (`BlobProvider.from_bytes` with `MAX_DATA_BLOB_BYTES` and FNV-1a checksum) strictly `caps: []` with zero host service leaks.
 
 ## 3. Unicode MessageFormat 2.0 (LDML Part 9), Rich Markup & CatalogAudit
 

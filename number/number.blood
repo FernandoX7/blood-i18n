@@ -1,4 +1,6 @@
-/// Locale-aware integer, fixed-point, exact `decimal.Decimal`, percent, and compact formatting.
+/// Locale-aware integer, fixed-point, exact `decimal.Decimal`, percent, and pluralized
+/// CLDR compact formatting with localized numbering system digits (`latn`, `arab`,
+/// `arabext`, `deva`, `beng`) and zero-allocation `*_into` writers.
 namespace i18n
 
 /// Options controlling decimal precision, grouping, and rounding for number formatting.
@@ -25,16 +27,16 @@ pub fn NumberOptions.fixed(dp: u8) -> NumberOptions {
     }
 }
 
-/// Formats an unsigned 64-bit integer with locale grouping.
+/// Formats an unsigned 64-bit integer with locale grouping and numbering system digits.
 pub fn format_u64(locale: Locale, value: u64) -> str {
-    let out = std.bytes.Bytes.with_capacity(32u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_u64_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
 }
 
 /// Formats a signed 64-bit integer with locale grouping (overflow-safe for `i64.MIN`).
 pub fn format_i64(locale: Locale, value: i64) -> str {
-    let out = std.bytes.Bytes.with_capacity(32u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_i64_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -68,7 +70,7 @@ pub fn format_fixed(locale: Locale, scaled_value: i64, scale: u8) -> str {
 
 /// Formats an exact `decimal.Decimal` using locale symbols and `options` with zero float drift.
 pub fn format_decimal(locale: Locale, value: decimal.Decimal, options: NumberOptions) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
+    let out = std.bytes.Bytes.with_capacity(64u64)
     format_decimal_into(locale, value, options, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -92,7 +94,7 @@ pub fn format_percent_i64(locale: Locale, percent: i64) -> str {
 /// Formats a percentage value already in `0..100` scale (e.g. `78.5` with `1` dp -> `"78.5%"`).
 /// Rounds before sign evaluation so negative values rounding to zero format as `"0%"` (never `"-0%"`).
 pub fn format_percent_decimal(locale: Locale, percent: decimal.Decimal, fraction_digits: u8) -> str {
-    let out = std.bytes.Bytes.with_capacity(40u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_percent_decimal_into(locale, percent, fraction_digits, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -160,7 +162,7 @@ priv fn format_percent_decimal_range(
     min_dp_in: u8,
     max_dp_in: u8,
 ) -> str {
-    let out = std.bytes.Bytes.with_capacity(40u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_percent_decimal_range_into(locale, percent, min_dp_in, max_dp_in, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -172,7 +174,8 @@ pub fn format_percent_ratio(locale: Locale, ratio: decimal.Decimal, fraction_dig
     format_percent_decimal(locale, scaled, dp)
 }
 
-/// Formats a signed integer in CLDR compact notation (`1.2K`, `1,2\u{00A0}Mio.`, `1.2万`, `1.2만`).
+/// Formats a signed integer in pluralized CLDR compact notation
+/// (`1.2K`, `1,2\u{00A0}Mio.`, `1.2万`, `3\u{00A0}آلاف`, `1.2\u{00A0}ألف`).
 pub fn format_compact(locale: Locale, value: i64) -> str {
     format_compact_decimal(locale, decimal.Decimal.from_i64(value))
 }
@@ -185,26 +188,17 @@ priv struct CompactResolved {
     suffix: str
 }
 
-priv fn divisor_exp10(divisor: u64) -> u32 {
-    let e = 0u32
-    let d = divisor
-    while d >= 10u64 {
-        d = d / 10u64
-        e = e + 1u32
-    }
-    e
-}
-
 priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> CompactResolved {
-    let (tiers, tier_count) = compact_tiers(locale)
+    let (r_start, r_end) = compact_range_for_locale(locale)
+    let exps = [0u8; 8]
+    let tier_count = cldr_compact_exps_for(r_start, r_end, mut exps)
     let neg = value.is_negative()
     let mag = value.abs()
 
-    // Find highest tier where mag >= tier.divisor (tiers are ordered descending).
     let chosen_idx: Option<u64> = .None
     let idx = 0u64
     while idx < tier_count {
-        let div_dec = decimal.Decimal.from_u64(tiers[idx].divisor)
+        let div_dec = decimal.Decimal.from_u64(exp10_u64(exps[idx]))
         if mag.ge(div_dec) {
             chosen_idx = .Some(idx)
             break
@@ -212,7 +206,6 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
         idx = idx + 1u64
     }
 
-    // If below the smallest compact tier, check whether 1-dp rounding crosses into it (e.g. 999.96 -> 1K).
     if chosen_idx.is_none() && tier_count > 0u64 {
         let last_idx = tier_count - 1u64
         let rounded_plain = if mag.scale() > 1u8 {
@@ -220,7 +213,7 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
         } else {
             mag
         }
-        if rounded_plain.ge(decimal.Decimal.from_u64(tiers[last_idx].divisor)) {
+        if rounded_plain.ge(decimal.Decimal.from_u64(exp10_u64(exps[last_idx]))) {
             chosen_idx = .Some(last_idx)
         }
     }
@@ -235,19 +228,16 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
         return CompactResolved { scaled: norm, exact: norm, max_dp: 1u8, exp_c: 0u32, suffix: "" }
     }
 
-    // Single-pass rounding + promotion loop: choose 1 dp below 100, 0 dp at 100+,
-    // promoting directly from `mag` whenever rounding reaches the next tier's threshold.
     let tier_idx = mut_idx
     let scaled = decimal.Decimal.ZERO
     let chosen_dp = 0u8
     loop {
-        let divisor = tiers[tier_idx].divisor
+        let divisor = exp10_u64(exps[tier_idx])
         let div_dec = decimal.Decimal.from_u64(divisor)
-        // divisor <= 10^12, so divisor * 100 <= 10^14 (cannot overflow u64).
         let dp: u8 = if mag.lt(decimal.Decimal.from_u64(divisor * 100u64)) { 1u8 } else { 0u8 }
         let candidate = (try mag.div_rounded(div_dec, dp, .HalfEven)).ok() ?? mag
         if tier_idx > 0u64 {
-            let ratio = tiers[tier_idx - 1u64].divisor / divisor
+            let ratio = exp10_u64(exps[tier_idx - 1u64]) / divisor
             if candidate.ge(decimal.Decimal.from_u64(ratio)) {
                 tier_idx = tier_idx - 1u64
                 continue
@@ -260,18 +250,21 @@ priv fn resolve_compact_decimal(locale: Locale, value: decimal.Decimal) -> Compa
 
     let signed_scaled = if neg && !scaled.is_zero() { scaled.neg() } else { scaled }
     let norm_scaled = signed_scaled.normalize()
-    let divisor = tiers[tier_idx].divisor
+    let chosen_exp = exps[tier_idx]
+    let divisor = exp10_u64(chosen_exp)
     let exact = (try norm_scaled.checked_mul(decimal.Decimal.from_u64(divisor))).ok() ?? value
+    let cat = plural_cardinal(locale, PluralOperands.from_decimal(norm_scaled))
+    let suffix = cldr_compact_suffix_at(r_start, r_end, chosen_exp, cat)
     CompactResolved {
         scaled: norm_scaled
         exact
         max_dp: chosen_dp
-        exp_c: divisor_exp10(divisor)
-        suffix: tiers[tier_idx].suffix.clone()
+        exp_c: chosen_exp.to_u32()
+        suffix
     }
 }
 
-/// Zero-allocation buffer writer for CLDR compact notation when `out` has sufficient capacity.
+/// Zero-allocation buffer writer for pluralized CLDR compact notation when `out` has capacity.
 pub fn format_compact_decimal_into(locale: Locale, value: decimal.Decimal, mut out: std.bytes.Bytes) {
     let syms = number_symbols(locale)
     let c = resolve_compact_decimal(locale, value)
@@ -280,12 +273,37 @@ pub fn format_compact_decimal_into(locale: Locale, value: decimal.Decimal, mut o
     out.push_str(c.suffix)
 }
 
-/// Formats an exact `decimal.Decimal` in CLDR compact notation with single-pass
+/// Formats an exact `decimal.Decimal` in pluralized CLDR compact notation with single-pass
 /// rounding and automatic tier promotion (preventing double-rounding and `"1,000K"`).
 pub fn format_compact_decimal(locale: Locale, value: decimal.Decimal) -> str {
-    let out = std.bytes.Bytes.with_capacity(40u64)
+    let out = std.bytes.Bytes.with_capacity(48u64)
     format_compact_decimal_into(locale, value, mut out)
     (try out.into_str()).ok() ?? ""
+}
+
+priv fn push_localized_digit_into(ascii_digit: u8, ns: NumberingSystem, mut out: std.bytes.Bytes) {
+    let d = ascii_digit - 48u8
+    match ns {
+        .Latn => out.push_byte(ascii_digit)
+        .Arab => {
+            out.push_byte(0xD9u8)
+            out.push_byte(0xA0u8 + d)
+        }
+        .ArabExt => {
+            out.push_byte(0xDBu8)
+            out.push_byte(0xB0u8 + d)
+        }
+        .Deva => {
+            out.push_byte(0xE0u8)
+            out.push_byte(0xA5u8)
+            out.push_byte(0xA6u8 + d)
+        }
+        .Beng => {
+            out.push_byte(0xE0u8)
+            out.push_byte(0xA7u8)
+            out.push_byte(0xA6u8 + d)
+        }
+    }
 }
 
 priv fn format_decimal_with_symbols_into(
@@ -306,7 +324,7 @@ priv fn format_decimal_with_symbols_into(
     let buf = [0u8; 64]
     let len = (try rounded.format_into(mut buf)).ok() ?? 0u64
     if len == 0u64 {
-        out.push_byte(48u8)
+        push_localized_digit_into(48u8, syms.numbering_system, mut out)
         return
     }
 
@@ -326,7 +344,6 @@ priv fn format_decimal_with_symbols_into(
     let raw_frac_start = if dot < len { dot + 1u64 } else { len }
     let raw_frac_end = len
 
-    // Trim trailing fractional zeros down to `min_dp`.
     let keep_end = raw_frac_end
     while keep_end > raw_frac_start && (keep_end - raw_frac_start) > min_dp.to_u64() && buf[keep_end - 1u64] == 48u8 {
         keep_end = keep_end - 1u64
@@ -334,7 +351,6 @@ priv fn format_decimal_with_symbols_into(
     let have_frac = keep_end - raw_frac_start
     let pad_zeros = if have_frac < min_dp.to_u64() { min_dp.to_u64() - have_frac } else { 0u64 }
 
-    // Canonicalize -0.00 to non-negative if all emitted digits are zero.
     let all_zero = is_all_zero_ascii(int_slice) && is_all_zero_ascii(buf[raw_frac_start..keep_end])
     let emit_neg = neg && !all_zero
 
@@ -345,7 +361,7 @@ priv fn format_decimal_with_symbols_into(
         }
         let z = 0u64
         while z < pad_zeros {
-            out.push_byte(48u8)
+            push_localized_digit_into(48u8, syms.numbering_system, mut out)
             z = z + 1u64
         }
     }
@@ -367,10 +383,11 @@ priv fn format_digits_grouped_into(
     let sec = if syms.grouping.secondary > 0u8 { syms.grouping.secondary.to_u64() } else { prim }
     let min_g = syms.grouping.min_digits.to_u64()
     let do_group = use_grouping && prim > 0u64 && n >= prim + min_g
+    let ns = syms.numbering_system
 
     let i = 0u64
     while i < n {
-        out.push_byte(int_digits[i])
+        push_localized_digit_into(int_digits[i], ns, mut out)
         if do_group {
             let rem_after = n - 1u64 - i
             if rem_after > 0u64 {
@@ -384,7 +401,15 @@ priv fn format_digits_grouped_into(
 
     if !frac_digits.is_empty() {
         out.push_str(syms.decimal_sep)
-        out.push_bytes(frac_digits)
+        if ns == .Latn {
+            out.push_bytes(frac_digits)
+        } else {
+            let fi = 0u64
+            while fi < frac_digits.len() {
+                push_localized_digit_into(frac_digits[fi], ns, mut out)
+                fi = fi + 1u64
+            }
+        }
     }
 }
 

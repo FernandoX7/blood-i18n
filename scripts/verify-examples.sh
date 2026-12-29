@@ -15,7 +15,7 @@ import pathlib, shutil, sys
 
 root = pathlib.Path(sys.argv[1])
 dst = pathlib.Path(sys.argv[2])
-skip_dirs = {"tests", "examples", ".git", ".blood", "dist"}
+skip_dirs = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 for src in sorted(root.rglob("*.blood")):
     rel = src.relative_to(root)
     if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):

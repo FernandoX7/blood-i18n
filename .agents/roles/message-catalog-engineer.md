@@ -14,6 +14,7 @@ reads:
   - package.lock
   - blood-lint.json
   - i18n.blood
+  - data/
   - locale/
   - plural.blood
   - number/
@@ -24,6 +25,8 @@ reads:
   - tests/AGENTS.md
 forbidden:
   - i18n.blood
+  - data/
+  - tools/
   - locale/
   - plural.blood
   - plural_operands.blood
@@ -31,7 +34,6 @@ forbidden:
   - units.blood
   - datetime/
   - display_names.blood
-  - display_names_data.blood
   - list.blood
   - README.md
   - docs/

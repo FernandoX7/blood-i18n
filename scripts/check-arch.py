@@ -14,7 +14,7 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from arch_localizer import check_localizer_purity  # noqa: E402
+from arch_localizer import check_pure_services  # noqa: E402
 from blood_lexer import (  # noqa: E402
     extract_balanced_parens,
     iter_preceding_attrs,
@@ -26,16 +26,16 @@ from blood_lexer import (  # noqa: E402
 )
 
 ROOT = SCRIPT_DIR.parent
-SKIP_LIB_DIRS = {"tests", "examples", ".git", ".blood", "dist"}
+SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 
 CORE_MODULES = {
-    "i18n.blood",
-    "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood", "locale/negotiate.blood",
-    "plural.blood", "plural_operands.blood",
+    "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "display_names.blood", "list.blood",
+    "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood",
+    "data/cldr_dates.blood", "data/cldr_display.blood", "data/blob.blood", "data/provider.blood",
+    "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood",
+    "locale/locale_data.blood", "locale/negotiate.blood",
     "number/number.blood", "number/number_parse.blood", "number/currency.blood",
-    "units.blood",
     "datetime/datetime.blood", "datetime/datetime_data.blood", "datetime/relative_time.blood",
-    "display_names.blood", "display_names_data.blood", "list.blood",
 }
 MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",
@@ -73,7 +73,7 @@ REQUIRED_DOS_CONSTANTS = (
     "MAX_TEMPLATE_LEN", "MAX_TEMPLATE_DEPTH", "MAX_TEMPLATE_BRANCHES",
     "MAX_MF2_DECLS", "MAX_MF2_SELECTORS", "MAX_VARIANT_COUNT", "MAX_NUMBER_PARSE_LEN",
     "MAX_JSON_CATALOG_LEN", "MAX_JSON_CATALOG_DEPTH", "MAX_JSON_CATALOG_KEYS",
-    "MAX_CATALOG_MAP_BYTES",
+    "MAX_CATALOG_MAP_BYTES", "MAX_DATA_BLOB_BYTES",
 )
 
 TEST_DECL_RE = re.compile(
@@ -277,6 +277,8 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         stext = "\n".join(ln for ln in sp.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#"))
         if not re.search(r'"blood"\s*,\s*"lint"\s*,\s*"--json"|blood\s+lint\s+--json', stext):
             errors.append(f"{sp.relative_to(root).as_posix()}: missing `blood lint --json` lexicon zero-findings check")
+        if sp.name == "gate.sh" and "tools/cldrgen/cldrgen.py --check" not in stext:
+            errors.append("scripts/gate.sh: missing `tools/cldrgen/cldrgen.py --check` determinism gate")
 
     gate_entries = gate_lint[0]
     if len(gate_entries) != len(set(gate_entries)):
@@ -371,7 +373,7 @@ def main(root: pathlib.Path = ROOT) -> int:
     errors: list[str] = []
     check_manifest_contracts(errors, root)
     check_library_purity_and_layering(errors, root)
-    check_localizer_purity(errors, root)
+    check_pure_services(errors, root)
     check_benchmarks_and_lint_sync(errors, root)
     check_fuzz_tags(errors, root)
     check_examples_coverage(errors, root)
@@ -382,8 +384,8 @@ def main(root: pathlib.Path = ROOT) -> int:
         return 1
 
     print(
-        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, subfolder core layering, '
-        'WASM budget, bench --entry sync, @tag("fuzz"), examples isolation)'
+        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, pure services Localizer+DataProvider, '
+        'subfolder core layering, WASM budget, bench --entry sync, @tag("fuzz"), examples isolation)'
     )
     return 0
 

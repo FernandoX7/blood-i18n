@@ -1,49 +1,7 @@
-/// ISO 4217 currency metadata and exact money formatting built on `decimal.Decimal`.
+/// ISO 4217 currency metadata and exact money formatting built on `decimal.Decimal`
+/// and CLDR v48 generated currency tables (`data/cldr_currencies.blood`, all 166 active
+/// ISO 4217 currencies and 255 territory-to-currency mappings).
 namespace i18n
-
-/// Supported ISO 4217 currency codes covering 0-, 2-, and 3-minor-unit currencies.
-@derive(Copy, Eq, Ord, Hash, Show)
-pub enum CurrencyCode {
-    USD
-    EUR
-    GBP
-    JPY
-    CNY
-    INR
-    BRL
-    KRW
-    PLN
-    RUB
-    TRY
-    IDR
-    VND
-    CAD
-    AUD
-    CHF
-    MXN
-    SEK
-    DKK
-    NOK
-    CZK
-    RON
-    UAH
-    THB
-    SGD
-    HKD
-    TWD
-    NZD
-    ZAR
-    SAR
-    AED
-    ILS
-    CLP
-    ISK
-    KWD
-    BHD
-    OMR
-    JOD
-    TND
-}
 
 /// ISO 4217 metadata for a currency code.
 @derive(Eq, Show)
@@ -58,15 +16,20 @@ pub struct CurrencyMeta {
 /// Negative formatting style for currency values.
 @derive(Copy, Eq, Show)
 pub enum CurrencyStyle {
+    /// Leading locale minus sign (e.g. `"-$19.99"`, `"−19,99\u{00A0}kr"`).
     Standard
+    /// Accounting notation using parentheses where CLDR specifies (e.g. `"($19.99)"`).
     Accounting
 }
 
 /// Display representation for the currency indicator.
 @derive(Copy, Eq, Show)
 pub enum CurrencyDisplay {
+    /// Standard disambiguated symbol (e.g. `"US$"` when foreign, `"$"` when home).
     Symbol
+    /// Narrow currency symbol (e.g. `"$"`, `"€"`, `"¥"`).
     NarrowSymbol
+    /// Canonical 3-letter ISO 4217 code (e.g. `"USD"`, `"EUR"`).
     Code
 }
 
@@ -84,156 +47,49 @@ pub fn CurrencyOptions.default() -> CurrencyOptions {
     CurrencyOptions {}
 }
 
-/// Parses an ISO 4217 3-letter currency code (ASCII case-insensitive).
+impl Show for CurrencyCode {
+    fn show(x: CurrencyCode, mut s: str) {
+        s.push(x.as_str())
+    }
+}
+
+/// Parses any of the 166 active ISO 4217 3-letter currency codes (ASCII case-insensitive).
 pub fn CurrencyCode.parse(code: str) -> CurrencyCode fails { Error } {
-    if code.len() != 3u64 {
+    let raw: [u8] = code
+    if raw.len() != 3u64 {
         fail Error.InvalidCurrency { code: code.clone() }
     }
-    match std.text.ascii_upper_str(code) {
-        "USD" => .USD
-        "EUR" => .EUR
-        "GBP" => .GBP
-        "JPY" => .JPY
-        "CNY" => .CNY
-        "INR" => .INR
-        "BRL" => .BRL
-        "KRW" => .KRW
-        "PLN" => .PLN
-        "RUB" => .RUB
-        "TRY" => .TRY
-        "IDR" => .IDR
-        "VND" => .VND
-        "CAD" => .CAD
-        "AUD" => .AUD
-        "CHF" => .CHF
-        "MXN" => .MXN
-        "SEK" => .SEK
-        "DKK" => .DKK
-        "NOK" => .NOK
-        "CZK" => .CZK
-        "RON" => .RON
-        "UAH" => .UAH
-        "THB" => .THB
-        "SGD" => .SGD
-        "HKD" => .HKD
-        "TWD" => .TWD
-        "NZD" => .NZD
-        "ZAR" => .ZAR
-        "SAR" => .SAR
-        "AED" => .AED
-        "ILS" => .ILS
-        "CLP" => .CLP
-        "ISK" => .ISK
-        "KWD" => .KWD
-        "BHD" => .BHD
-        "OMR" => .OMR
-        "JOD" => .JOD
-        "TND" => .TND
-        _ => fail Error.InvalidCurrency { code: code.clone() }
+    let b0 = std.text.ascii_upper(raw[0u64])
+    let b1 = std.text.ascii_upper(raw[1u64])
+    let b2 = std.text.ascii_upper(raw[2u64])
+    match cldr_currency_find_index(b0, b1, b2) {
+        .Some(idx) => currency_code_from_index(idx)
+        .None => fail Error.InvalidCurrency { code: code.clone() }
     }
 }
 
 /// Returns the canonical 3-letter uppercase ISO 4217 code string.
 pub fn CurrencyCode.as_str(c: CurrencyCode) -> str {
-    currency_meta(c).iso
+    cldr_currency_iso_by_index(currency_code_to_index(c))
 }
 
 /// Returns ISO 4217 metadata (minor unit digits, symbol, narrow symbol) for `code`.
 pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta {
-    match code {
-        // 0 minor units.
-        .JPY => CurrencyMeta { code, iso: "JPY", minor_units: 0u8, symbol: "JP¥", narrow_symbol: "¥" }
-        .KRW => CurrencyMeta { code, iso: "KRW", minor_units: 0u8, symbol: "₩", narrow_symbol: "₩" }
-        .VND => CurrencyMeta { code, iso: "VND", minor_units: 0u8, symbol: "₫", narrow_symbol: "₫" }
-        .CLP => CurrencyMeta { code, iso: "CLP", minor_units: 0u8, symbol: "CLP$", narrow_symbol: "$" }
-        .ISK => CurrencyMeta { code, iso: "ISK", minor_units: 0u8, symbol: "kr", narrow_symbol: "kr" }
-        // 3 minor units.
-        .KWD => CurrencyMeta { code, iso: "KWD", minor_units: 3u8, symbol: "KWD", narrow_symbol: "KD" }
-        .BHD => CurrencyMeta { code, iso: "BHD", minor_units: 3u8, symbol: "BHD", narrow_symbol: "BD" }
-        .OMR => CurrencyMeta { code, iso: "OMR", minor_units: 3u8, symbol: "OMR", narrow_symbol: "OMR" }
-        .JOD => CurrencyMeta { code, iso: "JOD", minor_units: 3u8, symbol: "JOD", narrow_symbol: "JD" }
-        .TND => CurrencyMeta { code, iso: "TND", minor_units: 3u8, symbol: "TND", narrow_symbol: "DT" }
-        // 2 minor units.
-        .USD => CurrencyMeta { code, iso: "USD", minor_units: 2u8, symbol: "US$", narrow_symbol: "$" }
-        .EUR => CurrencyMeta { code, iso: "EUR", minor_units: 2u8, symbol: "€", narrow_symbol: "€" }
-        .GBP => CurrencyMeta { code, iso: "GBP", minor_units: 2u8, symbol: "£", narrow_symbol: "£" }
-        .CNY => CurrencyMeta { code, iso: "CNY", minor_units: 2u8, symbol: "CN¥", narrow_symbol: "¥" }
-        .INR => CurrencyMeta { code, iso: "INR", minor_units: 2u8, symbol: "₹", narrow_symbol: "₹" }
-        .BRL => CurrencyMeta { code, iso: "BRL", minor_units: 2u8, symbol: "R$", narrow_symbol: "R$" }
-        .PLN => CurrencyMeta { code, iso: "PLN", minor_units: 2u8, symbol: "zł", narrow_symbol: "zł" }
-        .RUB => CurrencyMeta { code, iso: "RUB", minor_units: 2u8, symbol: "₽", narrow_symbol: "₽" }
-        .TRY => CurrencyMeta { code, iso: "TRY", minor_units: 2u8, symbol: "₺", narrow_symbol: "₺" }
-        .IDR => CurrencyMeta { code, iso: "IDR", minor_units: 2u8, symbol: "Rp", narrow_symbol: "Rp" }
-        .CAD => CurrencyMeta { code, iso: "CAD", minor_units: 2u8, symbol: "CA$", narrow_symbol: "$" }
-        .AUD => CurrencyMeta { code, iso: "AUD", minor_units: 2u8, symbol: "A$", narrow_symbol: "$" }
-        .CHF => CurrencyMeta { code, iso: "CHF", minor_units: 2u8, symbol: "CHF", narrow_symbol: "CHF" }
-        .MXN => CurrencyMeta { code, iso: "MXN", minor_units: 2u8, symbol: "MX$", narrow_symbol: "$" }
-        .SEK => CurrencyMeta { code, iso: "SEK", minor_units: 2u8, symbol: "kr", narrow_symbol: "kr" }
-        .DKK => CurrencyMeta { code, iso: "DKK", minor_units: 2u8, symbol: "kr.", narrow_symbol: "kr" }
-        .NOK => CurrencyMeta { code, iso: "NOK", minor_units: 2u8, symbol: "kr", narrow_symbol: "kr" }
-        .CZK => CurrencyMeta { code, iso: "CZK", minor_units: 2u8, symbol: "Kč", narrow_symbol: "Kč" }
-        .RON => CurrencyMeta { code, iso: "RON", minor_units: 2u8, symbol: "RON", narrow_symbol: "lei" }
-        .UAH => CurrencyMeta { code, iso: "UAH", minor_units: 2u8, symbol: "₴", narrow_symbol: "₴" }
-        .THB => CurrencyMeta { code, iso: "THB", minor_units: 2u8, symbol: "฿", narrow_symbol: "฿" }
-        .SGD => CurrencyMeta { code, iso: "SGD", minor_units: 2u8, symbol: "S$", narrow_symbol: "$" }
-        .HKD => CurrencyMeta { code, iso: "HKD", minor_units: 2u8, symbol: "HK$", narrow_symbol: "$" }
-        .TWD => CurrencyMeta { code, iso: "TWD", minor_units: 2u8, symbol: "NT$", narrow_symbol: "$" }
-        .NZD => CurrencyMeta { code, iso: "NZD", minor_units: 2u8, symbol: "NZ$", narrow_symbol: "$" }
-        .ZAR => CurrencyMeta { code, iso: "ZAR", minor_units: 2u8, symbol: "R", narrow_symbol: "R" }
-        .SAR => CurrencyMeta { code, iso: "SAR", minor_units: 2u8, symbol: "SAR", narrow_symbol: "SR" }
-        .AED => CurrencyMeta { code, iso: "AED", minor_units: 2u8, symbol: "AED", narrow_symbol: "DH" }
-        .ILS => CurrencyMeta { code, iso: "ILS", minor_units: 2u8, symbol: "₪", narrow_symbol: "₪" }
+    let idx = currency_code_to_index(code)
+    CurrencyMeta {
+        code
+        iso: cldr_currency_iso_by_index(idx)
+        minor_units: cldr_currency_minor_by_index(idx)
+        symbol: cldr_currency_str_field(idx, 0u64)
+        narrow_symbol: cldr_currency_str_field(idx, 1u64)
     }
 }
 
-/// Returns the default ISO 4217 currency for `locale`'s effective region. Zero heap allocs.
+/// Returns the default ISO 4217 currency for `locale`'s effective region (255 territories).
+/// Zero heap allocations.
 pub fn default_currency(locale: Locale) -> CurrencyCode {
     let .Some(reg) = effective_region_subtag(locale) else { return .USD }
-    match reg.raw {
-        0x55530000u32 => .USD // US
-        0x47420000u32 => .GBP // GB
-        0x44450000u32 | 0x46520000u32 | 0x45530000u32 | 0x49540000u32 | 0x4E4C0000u32
-        | 0x46490000u32 | 0x41540000u32 | 0x42450000u32 | 0x49450000u32 | 0x50540000u32
-        | 0x47520000u32 | 0x45450000u32 | 0x4C560000u32 | 0x4C540000u32 | 0x534B0000u32
-        | 0x53490000u32 | 0x48520000u32 => .EUR
-        0x4A500000u32 => .JPY // JP
-        0x434E0000u32 => .CNY // CN
-        0x494E0000u32 => .INR // IN
-        0x42520000u32 => .BRL // BR
-        0x4B520000u32 => .KRW // KR
-        0x504C0000u32 => .PLN // PL
-        0x52550000u32 => .RUB // RU
-        0x54520000u32 => .TRY // TR
-        0x49440000u32 => .IDR // ID
-        0x564E0000u32 => .VND // VN
-        0x43410000u32 => .CAD // CA
-        0x41550000u32 => .AUD // AU
-        0x43480000u32 => .CHF // CH
-        0x4D580000u32 => .MXN // MX
-        0x53450000u32 => .SEK // SE
-        0x444B0000u32 => .DKK // DK
-        0x4E4F0000u32 => .NOK // NO
-        0x435A0000u32 => .CZK // CZ
-        0x524F0000u32 => .RON // RO
-        0x55410000u32 => .UAH // UA
-        0x54480000u32 => .THB // TH
-        0x53470000u32 => .SGD // SG
-        0x484B0000u32 => .HKD // HK
-        0x54570000u32 => .TWD // TW
-        0x4E5A0000u32 => .NZD // NZ
-        0x5A410000u32 => .ZAR // ZA
-        0x53410000u32 => .SAR // SA
-        0x41450000u32 => .AED // AE
-        0x494C0000u32 => .ILS // IL
-        0x434C0000u32 => .CLP // CL
-        0x49530000u32 => .ISK // IS
-        0x4B570000u32 => .KWD // KW
-        0x42480000u32 => .BHD // BH
-        0x4F4D0000u32 => .OMR // OM
-        0x4A4F0000u32 => .JOD // JO
-        0x544E0000u32 => .TND // TN
-        _ => .USD
-    }
+    currency_code_from_index(cldr_default_currency_index(reg))
 }
 
 /// Formats an exact `decimal.Decimal` amount in `currency` according to `locale` and `options`.
@@ -243,7 +99,7 @@ pub fn format_currency(
     currency: CurrencyCode,
     options: CurrencyOptions,
 ) -> str {
-    let out = std.bytes.Bytes.with_capacity(48u64)
+    let out = std.bytes.Bytes.with_capacity(64u64)
     format_currency_into(locale, amount, currency, options, mut out)
     (try out.into_str()).ok() ?? ""
 }
@@ -353,20 +209,18 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
     let reg = locale.r#region
 
     if reg is .Some(r) {
-        // Swiss German / Italian place CHF/currency prefix with space and signed accounting.
         if r == REG_CH && (lang == LANG_DE || lang == LANG_IT) {
             return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
         }
-        // Latin American Spanish regional overrides matching CLDR / ICU 78.3.
         if lang == LANG_ES {
             match r.raw {
-                0x41520000u32 | 0x55590000u32 => { // AR, UY
+                0x41520000u32 | 0x55590000u32 => {
                     return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: true }
                 }
-                0x434F0000u32 | 0x50450000u32 => { // CO, PE
+                0x434F0000u32 | 0x50450000u32 => {
                     return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
                 }
-                0x444F0000u32 => { // DO
+                0x444F0000u32 => {
                     return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
                 }
                 0x4D580000u32 | 0x55530000u32 | 0x34313900u32 | 0x47540000u32
@@ -376,39 +230,33 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
                 _ => ()
             }
         }
-        // European Portuguese (pt-PT) places currency as suffix with parenthesized accounting.
         if lang == LANG_PT && r == REG_PT {
             return CurrencyLayout { prefix: false, sep: NBSP, accounting_parens: true }
         }
     }
 
     match lang.raw {
-        // Prefix tight, parenthesized accounting (en, ja, zh, ko, th).
         0x656E000000000000u64 | 0x6A61000000000000u64 | 0x7A68000000000000u64
         | 0x6B6F000000000000u64 | 0x7468000000000000u64 => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: true
         }
-        // Prefix tight, signed accounting (hi, tr, id).
         0x6869000000000000u64 | 0x7472000000000000u64 | 0x6964000000000000u64 => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: false
         }
-        // Prefix with NBSP, parenthesized accounting (nl).
         0x6E6C000000000000u64 => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: true
         }
-        // Prefix with NBSP, signed accounting (pt-BR).
         0x7074000000000000u64 => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: false
         }
-        // Suffix with NBSP, parenthesized accounting (fr, pl, ro, sk, nb, no, nn).
         0x6672000000000000u64 | 0x706C000000000000u64 | 0x726F000000000000u64
         | 0x736B000000000000u64 | 0x6E62000000000000u64 | 0x6E6F000000000000u64
         | 0x6E6E000000000000u64 => CurrencyLayout {
@@ -416,7 +264,6 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
             sep: NBSP
             accounting_parens: true
         }
-        // Suffix with NBSP, signed accounting (de, es, it, ru, uk, vi, cs, sv, da, fi).
         0x6465000000000000u64 | 0x6573000000000000u64 | 0x6974000000000000u64
         | 0x7275000000000000u64 | 0x756B000000000000u64 | 0x7669000000000000u64
         | 0x6373000000000000u64 | 0x7376000000000000u64 | 0x6461000000000000u64

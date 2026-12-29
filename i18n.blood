@@ -10,6 +10,9 @@ namespace i18n
 /// Semantic version string of the `i18n` library.
 pub const VERSION: str = "0.3.0"
 
+/// Pinned Unicode CLDR release compiled into the built-in data tables.
+pub const CLDR_VERSION: str = "48.2.3"
+
 /// Maximum accepted byte length of a single BCP 47 locale tag.
 pub const MAX_LOCALE_TAG_LEN: u64 = 128u64
 
@@ -52,17 +55,30 @@ pub const MAX_JSON_CATALOG_KEYS: u64 = 65536u64
 /// Maximum logical `std.SecureMap` backing-table bytes permitted per `Catalog` / `CompiledCatalog` (16 MiB).
 pub const MAX_CATALOG_MAP_BYTES: u64 = 16_777_216u64
 
-/// Typed recoverable failure raised by parsers, formatters, and validators.
+/// Maximum accepted byte length for a binary `.bdat` CLDR data pack loaded by `BlobProvider` (32 MiB).
+pub const MAX_DATA_BLOB_BYTES: u64 = 33_554_432u64
+
+/// Typed recoverable failure raised by parsers, formatters, validators, and data providers.
 @derive(Eq, Show)
 pub enum Error {
+    /// Malformed or unsupported BCP 47 locale tag.
     InvalidLocale { input: str }
+    /// Input exceeded an explicit DoS length limit.
     InputTooLong { len: u64, limit: u64 }
+    /// Unknown or malformed ISO 4217 currency code.
     InvalidCurrency { code: str }
+    /// Malformed locale-formatted decimal string.
     InvalidNumber { input: str }
+    /// Malformed JSON catalog payload.
     InvalidJson { at: u64, detail: str }
+    /// Malformed ICU1 or MessageFormat 2.0 template.
     InvalidTemplate { at: u64, detail: str }
+    /// Template nesting exceeded `MAX_TEMPLATE_DEPTH`.
     TemplateDepthExceeded { max_depth: u64 }
+    /// Requested translation key was not found in the catalog or fallback chain.
     MissingKey { locale: str, key: str }
+    /// Corrupt, truncated, or invalid binary `.bdat` CLDR data pack.
+    InvalidDataBlob { at: u64, detail: str }
 }
 
 /// Library version string.

@@ -1,4 +1,4 @@
-"""Adversarial regression tests for `arch_localizer.py` and `service Localizer` rules."""
+"""Adversarial regression tests for `arch_localizer.py` and pure `Localizer` + `DataProvider` rules."""
 
 from __future__ import annotations
 
@@ -12,7 +12,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from arch_localizer import check_localizer_purity  # noqa: E402
+from arch_localizer import (  # noqa: E402
+    check_data_provider_purity,
+    check_localizer_purity,
+    check_pure_services,
+)
 
 
 def _load_module(name: str, path: Path):
@@ -45,9 +49,22 @@ VALID_LOCALIZER_SRC = (
     "}\n"
 )
 
+VALID_DATA_PROVIDER_SRC = (
+    "namespace i18n\n"
+    "pub service DataProvider {\n"
+    "    fn cldr_version() -> str;\n"
+    "}\n"
+    "pub layer DataProvider.Baked: DataProvider {\n"
+    "    fn cldr_version() -> str { CLDR_VERSION }\n"
+    "}\n"
+    "pub layer DataProvider.Blob(provider: BlobProvider): DataProvider {\n"
+    "    fn cldr_version() -> str { provider.cldr_version() }\n"
+    "}\n"
+)
 
-def _make_localizer_repo(tmp: Path) -> Path:
-    for d in ("tests", "examples", "scripts", ".githooks", "locale", "catalog"):
+
+def _make_pure_services_repo(tmp: Path) -> Path:
+    for d in ("tests", "examples", "scripts", ".githooks", "locale", "catalog", "data", "tools"):
         (tmp / d).mkdir()
     consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
     lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n"
@@ -62,8 +79,9 @@ def _make_localizer_repo(tmp: Path) -> Path:
         "locale/locale.blood": "namespace i18n\npub fn ok() -> u64 { 1u64 }\n",
         "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
         "catalog/localizer.blood": VALID_LOCALIZER_SRC,
+        "data/provider.blood": VALID_DATA_PROVIDER_SRC,
         "tests/bench_tests.blood": "namespace i18n\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\n{lint_cmd}",
+        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n{lint_cmd}",
         ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
         "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
@@ -77,18 +95,19 @@ def _make_localizer_repo(tmp: Path) -> Path:
     return tmp
 
 
-class LocalizerSensorTests(unittest.TestCase):
+class PureServicesSensorTests(unittest.TestCase):
     def test_positive_control_passes_purity_and_main(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = _make_localizer_repo(Path(td))
-            errs: list[str] = []
-            check_localizer_purity(errs, root)
-            self.assertEqual(errs, [])
+            root = _make_pure_services_repo(Path(td))
+            for fn in (check_localizer_purity, check_data_provider_purity, check_pure_services):
+                errs: list[str] = []
+                fn(errs, root)
+                self.assertEqual(errs, [], fn.__name__)
             self.assertEqual(ARCH.main(root), 0)
 
-    def test_rejects_layer_with_host_service_leak(self) -> None:
+    def test_rejects_localizer_host_service_leaks(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = _make_localizer_repo(Path(td))
+            root = _make_pure_services_repo(Path(td))
             (root / "catalog" / "pseudo.blood").write_text(
                 "namespace i18n\n"
                 "pub layer Localizer.Bad: Localizer needs { std.sys.Fs } {\n"
@@ -100,46 +119,128 @@ class LocalizerSensorTests(unittest.TestCase):
             check_localizer_purity(errs, root)
             self.assertTrue(any("std.sys.Fs" in e and "Localizer.Bad" in e for e in errs), errs)
 
-    def test_rejects_service_localizer_op_with_host_service_leak(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = _make_localizer_repo(Path(td))
             bad_src = VALID_LOCALIZER_SRC.replace(
                 "fn locale() -> Locale;",
                 "fn locale() -> Locale needs { std.sys.Clock };",
                 1,
             )
             (root / "catalog" / "localizer.blood").write_text(bad_src, encoding="utf-8")
-            errs: list[str] = []
+            errs = []
             check_localizer_purity(errs, root)
             self.assertTrue(any("std.sys.Clock" in e for e in errs), errs)
 
-    def test_rejects_core_module_referencing_localizer_or_pseudo(self) -> None:
+    def test_localizer_may_use_data_provider_but_data_provider_cannot_use_localizer_or_host(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = _make_localizer_repo(Path(td))
+            root = _make_pure_services_repo(Path(td))
+            (root / "catalog" / "pseudo.blood").write_text(
+                "namespace i18n\n"
+                "pub layer Localizer.WithData: Localizer needs { Localizer, DataProvider } {\n"
+                "    fn locale() -> Locale { Localizer.locale() }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ok_errs: list[str] = []
+            check_pure_services(ok_errs, root)
+            self.assertEqual(ok_errs, [])
+
+            for leak_svc in ("std.sys.Fs", "std.sys.Net", "Localizer"):
+                bad_dp = VALID_DATA_PROVIDER_SRC.replace(
+                    "pub layer DataProvider.Blob(provider: BlobProvider): DataProvider {",
+                    f"pub layer DataProvider.Blob(provider: BlobProvider): DataProvider needs {{ {leak_svc} }} {{",
+                    1,
+                )
+                (root / "data" / "provider.blood").write_text(bad_dp, encoding="utf-8")
+                errs: list[str] = []
+                check_data_provider_purity(errs, root)
+                self.assertTrue(any(leak_svc in e and "DataProvider.Blob" in e for e in errs), (leak_svc, errs))
+
+            bad_op = VALID_DATA_PROVIDER_SRC.replace(
+                "fn cldr_version() -> str;",
+                "fn cldr_version() -> str needs { std.sys.Clock };",
+                1,
+            )
+            (root / "data" / "provider.blood").write_text(bad_op, encoding="utf-8")
+            errs = []
+            check_data_provider_purity(errs, root)
+            self.assertTrue(any("std.sys.Clock" in e for e in errs), errs)
+
+    def test_rejects_missing_data_provider_layers_and_unexpected_services(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = _make_pure_services_repo(Path(td))
+            (root / "data" / "provider.blood").write_text(
+                "namespace i18n\npub service DataProvider { fn cldr_version() -> str; }\n",
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            check_data_provider_purity(errs, root)
+            self.assertTrue(any("DataProvider.Baked" in e for e in errs), errs)
+            self.assertTrue(any("DataProvider.Blob" in e for e in errs), errs)
+
+            (root / "data" / "provider.blood").write_text(
+                VALID_DATA_PROVIDER_SRC
+                + "pub service Sneaky { fn x() -> u64; }\n"
+                + "pub layer BadHost: std.sys.Fs { fn x() -> u64 { 0u64 } }\n",
+                encoding="utf-8",
+            )
+            errs = []
+            check_pure_services(errs, root)
+            self.assertTrue(any("unexpected library service `Sneaky`" in e for e in errs), errs)
+            self.assertTrue(any("forbidden non-library service `std.sys.Fs`" in e for e in errs), errs)
+
+    def test_tools_dir_excluded_and_core_modules_and_blob_cap_enforced(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = _make_pure_services_repo(Path(td))
+            # Stray .blood file under tools/ must NOT be scanned as a library module.
+            (root / "tools" / "scratch.blood").write_text(
+                "namespace scratch\npub service HostOnly { fn f() needs { std.sys.Fs }; }\n",
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            ARCH.check_library_purity_and_layering(errs, root)
+            check_pure_services(errs, root)
+            self.assertEqual(errs, [])
+
+            # Core modules (including data/provider.blood) cannot reference Localizer or PseudoMode.
             for leak in (
                 "pub fn bad() needs { Localizer } {}",
                 "pub fn bad(m: PseudoMode) -> str { pseudolocalize(m, \"hi\") }",
             ):
-                (root / "locale" / "locale.blood").write_text(
-                    f"namespace i18n\n{leak}\n", encoding="utf-8"
-                )
-                errs: list[str] = []
+                (root / "locale" / "locale.blood").write_text(f"namespace i18n\n{leak}\n", encoding="utf-8")
+                errs = []
                 ARCH.check_library_purity_and_layering(errs, root)
                 self.assertTrue(any("core-layer violation" in e for e in errs), (leak, errs))
+            (root / "locale" / "locale.blood").write_text("namespace i18n\npub fn ok() -> u64 { 1u64 }\n", encoding="utf-8")
 
-    def test_requires_localizer_modules_classified_and_rejects_unclassified(self) -> None:
+            # Missing MAX_DATA_BLOB_BYTES or cldrgen --check in gate.sh must fail.
+            i18n_orig = (root / "i18n.blood").read_text(encoding="utf-8")
+            (root / "i18n.blood").write_text(i18n_orig.replace("MAX_DATA_BLOB_BYTES", "MAX_OTHER"), encoding="utf-8")
+            errs = []
+            ARCH.check_library_purity_and_layering(errs, root)
+            self.assertTrue(any("MAX_DATA_BLOB_BYTES" in e for e in errs), errs)
+
+            gate_p = root / "scripts" / "gate.sh"
+            gate_p.write_text(gate_p.read_text(encoding="utf-8").replace("tools/cldrgen/cldrgen.py --check", "true"), encoding="utf-8")
+            errs = []
+            ARCH.check_benchmarks_and_lint_sync(errs, root)
+            self.assertTrue(any("cldrgen.py --check" in e for e in errs), errs)
+
+    def test_requires_data_and_localizer_modules_classified(self) -> None:
         for mod in ("catalog/localizer.blood", "catalog/pseudo.blood", "catalog/audit_report.blood"):
             self.assertIn(mod, ARCH.MESSAGE_MODULES)
+        for mod in (
+            "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood",
+            "data/cldr_numbers.blood", "data/cldr_dates.blood", "data/cldr_display.blood",
+            "data/blob.blood", "data/provider.blood",
+        ):
+            self.assertIn(mod, ARCH.CORE_MODULES)
+        self.assertNotIn("display_names_data.blood", ARCH.CORE_MODULES)
         with tempfile.TemporaryDirectory() as td:
-            root = _make_localizer_repo(Path(td))
-            orig = ARCH.MESSAGE_MODULES
+            root = _make_pure_services_repo(Path(td))
+            orig = ARCH.CORE_MODULES
             try:
-                ARCH.MESSAGE_MODULES = orig - {"catalog/localizer.blood"}
+                ARCH.CORE_MODULES = orig - {"data/provider.blood"}
                 errs: list[str] = []
                 ARCH.check_library_purity_and_layering(errs, root)
-                self.assertTrue(
-                    any("catalog/localizer.blood: unclassified library module" in e for e in errs),
-                    errs,
-                )
+                self.assertTrue(any("data/provider.blood: unclassified library module" in e for e in errs), errs)
             finally:
-                ARCH.MESSAGE_MODULES = orig
+                ARCH.CORE_MODULES = orig

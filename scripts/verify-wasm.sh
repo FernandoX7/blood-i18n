@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=338229
+WASM_BASELINE_BYTES=339186
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -54,7 +54,7 @@ import pathlib, shutil, sys
 
 root = pathlib.Path(sys.argv[1])
 dst = pathlib.Path(sys.argv[2])
-skip_dirs = {"tests", "examples", ".git", ".blood", "dist"}
+skip_dirs = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 for src in sorted(root.rglob("*.blood")):
     rel = src.relative_to(root)
     if rel.as_posix() == "package.blood" or any(part in skip_dirs for part in rel.parts):
@@ -139,7 +139,16 @@ pub fn i18n_wasm_smoke() -> u32 {
     let .Some(pl) = (try i18n.Locale.parse("pl-PL")).ok() else { return 14u32 }
     if i18n.month_name(pl, std.time.Month(1u8), false) != "styczeń" { return 15u32 }
     if i18n.month_name_with(pl, std.time.Month(1u8), false, .Format) != "stycznia" { return 16u32 }
-    if i18n.format_compact(ar, 1_200i64) != "1.2\u{00A0}ألف" { return 17u32 }
+    if i18n.format_compact(ar, 1_200i64) != "١٫٢\u{00A0}ألف" { return 17u32 }
+    let .Some(ar_base) = (try i18n.Locale.parse("ar")).ok() else { return 26u32 }
+    if i18n.format_compact(ar_base, 3_000i64) != "3\u{00A0}آلاف" { return 27u32 }
+    let prov_ok = provide { i18n.DataProvider.Baked } {
+        i18n.DataProvider.plural_range(ar_base, .Zero, .One) == .Zero
+            && i18n.DataProvider.cldr_version() == i18n.CLDR_VERSION
+    }
+    if !prov_ok { return 28u32 }
+    let bad_blob = std.bytes.Bytes.new()
+    if (try i18n.BlobProvider.from_bytes(move bad_blob)).is_ok() { return 29u32 }
 
     0x18100200u32
 }

@@ -22,3 +22,6 @@ re:(?<![0-9.])0\.0\.2[0-5](?![0-9.])
 # Dropped in Blood 0.0.26: `blood daemon` / `BLOOD_DAEMON*` (#9314) and `std.bytes.Writer` (#8654)
 re:(?i)\b(?:blood\s+daemon|BLOOD_DAEMON\w*)\b
 re:\bstd\.bytes\.Writer\b
+
+# Retired handwritten table module replaced by offline CLDR v48 generator (data/cldr_display.blood)
+display_names_data.blood

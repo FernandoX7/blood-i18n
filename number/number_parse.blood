@@ -1,15 +1,17 @@
 /// Locale-aware exact decimal number parser (`parse_decimal`) built on `decimal.Decimal`.
-/// Validates locale decimal/grouping separators, supports whitespace grouping equivalence
-/// (` `, `\u{00A0}`, `\u{202F}`), Western `3,3` and Indian `3,2` grouping widths,
-/// Unicode minus `−` (`U+2212`), and strict DoS bounds with zero heap allocations on valid input.
+/// Validates locale decimal/grouping separators, normalizes digits across all 5 supported
+/// CLDR numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`), supports whitespace
+/// grouping equivalence (` `, `\u{00A0}`, `\u{202F}`), Western `3,3` and Indian `3,2`
+/// grouping widths, Unicode minus `−` (`U+2212`), and strict DoS bounds with zero heap allocs.
 namespace i18n
 
-/// Parses a locale-formatted number string (e.g. `"1.234,56"` in `de-DE`, `"1 234,56"` or
-/// `"1\u{202F}234,56"` in `fr-FR`, `"12,34,567.89"` in `hi-IN`, `"1,234.56"` in `en-US`)
-/// into an exact `decimal.Decimal`.
+/// Parses a locale-formatted number string (e.g. `"1.234,56"` in `de-DE`, `"1\u{202F}234,56"`
+/// in `fr-FR`, `"12,34,567.89"` in `hi-IN`, `"١٬٢٣٤٫٥٦"` in `ar-SA`, `"−۱٬۲۳۴٫۵۶"` in `fa-IR`,
+/// `"१२,३४,५६७.८९"` in `hi-IN-u-nu-deva`, `"১২,৩৪,৫৬৭.৮৯"` in `bn-BD`) into an exact
+/// `decimal.Decimal`.
 ///
-/// Fails with `Error.InputTooLong` when `input.len() > MAX_NUMBER_PARSE_LEN` and
-/// `Error.InvalidNumber` on malformed syntax, invalid grouping widths, or overflow.
+/// Rejects mixed non-Latin digit scripts within a single number, invalid grouping widths,
+/// malformed syntax, and inputs exceeding `MAX_NUMBER_PARSE_LEN`.
 pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Error } {
     let raw_len = input.len()
     if raw_len > MAX_NUMBER_PARSE_LEN {
@@ -45,7 +47,6 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
     let ws_group = syms.group_sep == NBSP || syms.group_sep == NNBSP
     let apos_group = syms.group_sep == "'"
 
-    // Canonical ASCII decimal buffer: optional '-' + integer digits + optional '.' + frac digits.
     let canon = [0u8; 160]
     let ci = 0u64
     if neg {
@@ -60,14 +61,21 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
     let saw_decimal = false
     let int_digits = 0u64
     let frac_digits = 0u64
+    let non_latn_script = 0u8 // 0=none, 1=arab, 2=arabext, 3=deva, 4=beng
 
     while pos < end {
-        let b = raw[pos]
-        if is_ascii_digit(b) {
+        let (d_val, d_step, d_ns) = match_digit_at(raw, pos, end)
+        if d_step > 0u64 {
+            if d_ns != 0u8 {
+                if non_latn_script != 0u8 && non_latn_script != d_ns {
+                    fail Error.InvalidNumber { input: input.clone() }
+                }
+                non_latn_script = d_ns
+            }
             if ci >= 158u64 {
                 fail Error.InvalidNumber { input: input.clone() }
             }
-            canon[ci] = b
+            canon[ci] = 48u8 + d_val
             ci = ci + 1u64
             if saw_decimal {
                 frac_digits = frac_digits + 1u64
@@ -77,17 +85,12 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
                     cur_group_len = cur_group_len + 1u8
                 }
             }
-            pos = pos + 1u64
+            pos = pos + d_step
             continue
         }
 
-        // Check locale decimal separator first.
         if !syms.decimal_sep.is_empty() && slice_matches_at(raw, pos, end, syms.decimal_sep) {
-            if saw_decimal {
-                fail Error.InvalidNumber { input: input.clone() }
-            }
-            // Cannot have a group separator immediately before the decimal point.
-            if saw_group && cur_group_len == 0u8 {
+            if saw_decimal || (saw_group && cur_group_len == 0u8) {
                 fail Error.InvalidNumber { input: input.clone() }
             }
             if saw_group {
@@ -98,16 +101,11 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
                 group_count = group_count + 1u64
             }
             if int_digits == 0u64 {
-                // Support leading decimal like ".5" or ",5" by normalizing to "0.5".
-                if ci >= 158u64 {
-                    fail Error.InvalidNumber { input: input.clone() }
-                }
+                if ci >= 158u64 { fail Error.InvalidNumber { input: input.clone() } }
                 canon[ci] = 48u8
                 ci = ci + 1u64
             }
-            if ci >= 158u64 {
-                fail Error.InvalidNumber { input: input.clone() }
-            }
+            if ci >= 158u64 { fail Error.InvalidNumber { input: input.clone() } }
             canon[ci] = 46u8
             ci = ci + 1u64
             saw_decimal = true
@@ -115,7 +113,6 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
             continue
         }
 
-        // Check locale grouping separator (integer part only).
         let g_step = match_group_sep_at(raw, pos, end, syms.group_sep, ws_group, apos_group)
         if g_step > 0u64 {
             if saw_decimal || cur_group_len == 0u8 || group_count >= 64u64 {
@@ -132,15 +129,10 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
         fail Error.InvalidNumber { input: input.clone() }
     }
 
-    // Reject trailing decimal point ("12.", ".") or empty digit bodies.
-    if saw_decimal && frac_digits == 0u64 {
-        fail Error.InvalidNumber { input: input.clone() }
-    }
-    if int_digits == 0u64 && frac_digits == 0u64 {
+    if (saw_decimal && frac_digits == 0u64) || (int_digits == 0u64 && frac_digits == 0u64) {
         fail Error.InvalidNumber { input: input.clone() }
     }
 
-    // Finalize and validate integer grouping widths when group separators were present.
     if saw_group {
         if !saw_decimal {
             if cur_group_len == 0u8 || group_count >= 64u64 {
@@ -161,30 +153,42 @@ pub fn parse_decimal(locale: Locale, input: str) -> decimal.Decimal fails { Erro
     }
 }
 
-priv fn validate_group_widths(lens: [u8; 64], count: u64, spec: GroupingSpec) -> bool {
-    if count < 2u64 {
-        return false
+/// Decodes an ASCII, Arab (`٠..٩`), ArabExt (`۰..۹`), Deva (`०..९`), or Beng (`০..৯`)
+/// decimal digit at `raw[pos..end]`, returning `(digit 0..9, byte_len, ns_tag)` with
+/// `byte_len == 0` when `raw[pos]` is not a supported decimal digit.
+priv fn match_digit_at(raw: [u8], pos: u64, end: u64) -> (u8, u64, u8) {
+    let b0 = raw[pos]
+    if b0 >= 48u8 && b0 <= 57u8 {
+        return (b0 - 48u8, 1u64, 0u8)
     }
+    if b0 == 0xD9u8 && pos + 1u64 < end {
+        let b1 = raw[pos + 1u64]
+        if b1 >= 0xA0u8 && b1 <= 0xA9u8 { return (b1 - 0xA0u8, 2u64, 1u8) }
+    }
+    if b0 == 0xDBu8 && pos + 1u64 < end {
+        let b1 = raw[pos + 1u64]
+        if b1 >= 0xB0u8 && b1 <= 0xB9u8 { return (b1 - 0xB0u8, 2u64, 2u8) }
+    }
+    if b0 == 0xE0u8 && pos + 2u64 < end {
+        let b1 = raw[pos + 1u64]
+        let b2 = raw[pos + 2u64]
+        if b1 == 0xA5u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 3u8) }
+        if b1 == 0xA7u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 4u8) }
+    }
+    (0u8, 0u64, 0u8)
+}
+
+priv fn validate_group_widths(lens: [u8; 64], count: u64, spec: GroupingSpec) -> bool {
+    if count < 2u64 { return false }
     let prim = spec.primary
     let sec = if spec.secondary > 0u8 { spec.secondary } else { prim }
-    if prim == 0u8 || sec == 0u8 {
-        return false
-    }
-    // Rightmost group must match primary width (3).
-    if lens[count - 1u64] != prim {
-        return false
-    }
-    // Leading group must be 1..=sec (1..=3 Western, 1..=2 Indian).
+    if prim == 0u8 || sec == 0u8 { return false }
+    if lens[count - 1u64] != prim { return false }
     let first = lens[0u64]
-    if first == 0u8 || first > sec {
-        return false
-    }
-    // All middle groups must match secondary width (3 Western, 2 Indian).
+    if first == 0u8 || first > sec { return false }
     let i = 1u64
     while i + 1u64 < count {
-        if lens[i] != sec {
-            return false
-        }
+        if lens[i] != sec { return false }
         i = i + 1u64
     }
     true
@@ -206,7 +210,6 @@ priv fn match_group_sep_at(
     }
     if apos_group {
         if raw[pos] == 39u8 { return 1u64 }
-        // Accept typographic right single quote U+2019 (0xE2 0x80 0x99) as Swiss grouping alias.
         if pos + 2u64 < end && raw[pos] == 0xE2u8 && raw[pos + 1u64] == 0x80u8 && raw[pos + 2u64] == 0x99u8 { return 3u64 }
         return 0u64
     }
