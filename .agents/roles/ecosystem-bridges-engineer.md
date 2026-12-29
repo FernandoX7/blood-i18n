@@ -48,4 +48,4 @@ Own `blood-i18n`'s four first-party ecosystem companion packages (`pkg/i18n_time
 ## Operating Rules
 1. Query live `blood map --sig` and `blood guide` before modifying companion APIs bridging `time`, `http`, `ui`, `ui.tokens`, `tui`, or `html`.
 2. Never introduce `std.Unsafe`, `ffi:`, `extern service`, `std.perf.Bencher`, or unauthorized `std.sys.*` services into any companion package.
-3. Keep every companion package at `version: "0.6.0"`, `0` lexicon findings, `0` dead-code findings, and passing all unit/guard/fuzz tests.
+3. Keep every companion package at `version: "1.0.0"`, `0` lexicon findings, `0` dead-code findings, and passing all unit/guard/fuzz tests.

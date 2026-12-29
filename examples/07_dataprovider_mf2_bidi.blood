@@ -37,7 +37,7 @@ pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.sys.IoError }
     cat.add_locale(en, [("release.note", tpl)])
     let compiled = cat.compile()?
     let args = [
-        i18n.arg_str("role", "v0.4.1"),
+        i18n.arg_str("role", "v1.0.0"),
         i18n.arg_str("user", "יוסי"),
         i18n.arg_datetime("when", dt),
         i18n.arg_unit("rate", speed, "MP/s"),

@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=346887
+WASM_BASELINE_BYTES=346917
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -76,7 +76,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "0.6.0"
+    version: "1.0.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }

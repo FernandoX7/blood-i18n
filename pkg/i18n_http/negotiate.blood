@@ -4,20 +4,31 @@ namespace i18n.http
 /// Source that determined the resolved locale for an HTTP request.
 @derive(Copy, Eq, Hash, Show)
 pub enum LocaleSource {
+    /// Locale was matched from a leading URL path segment (e.g. `"/de/pricing"`).
     UrlPrefix
+    /// Locale was matched from a configured HTTP cookie (e.g. `locale=fr`).
     Cookie
+    /// Locale was negotiated from the HTTP `Accept-Language` request header.
     AcceptLanguage
+    /// No request signal matched; fell back to `NegotiateOptions.default_locale`.
     Default
 }
 
 /// Configuration controlling HTTP request locale detection and `Vary` response behavior.
 pub struct NegotiateOptions {
+    /// Ordered list of supported application locales.
     pub supported: Vec<i18n.Locale>
+    /// Fallback locale returned when no request signal matches `supported`.
     pub default_locale: i18n.Locale
+    /// Cookie name checked when `enable_cookie` is `true` (default `"locale"`).
     pub cookie_name: str = "locale"
+    /// Enable URL path prefix detection (e.g. `"/es/docs"`), rejecting `"//"` open redirects.
     pub enable_url_prefix: bool = true
+    /// Enable cookie-based locale detection.
     pub enable_cookie: bool = true
+    /// Enable RFC 9110 / RFC 4647 `Accept-Language` header negotiation.
     pub enable_accept_language: bool = true
+    /// Merge `Accept-Language` into the HTTP `Vary` response header when applying locale headers.
     pub vary_accept_language: bool = true
 }
 
@@ -327,6 +338,10 @@ pub fn detect_locale_from_parts(
 
 /// Resolves the request locale from an owned `http.Request` using `req.path()`, `Cookie`,
 /// and `Accept-Language`.
+///
+/// ```blood
+/// let detected = i18n.http.detect_request_locale(req, options)
+/// ```
 pub fn detect_request_locale(req: http.Request, options: NegotiateOptions) -> RequestLocale {
     let path_str = (try std.bytes.to_str(req.path())).ok() ?? "/"
     let cookie_hdr = req.header("Cookie")

@@ -1,6 +1,6 @@
 # `pkg/i18n_time` Agent Map
 
-Companion package `i18n.time` (`namespace i18n.time`, `version: "0.6.0"`, `caps: [.Fs]`) bridging `i18n` with `pkg/time` (TZif zones) and `std.time`.
+Companion package `i18n.time` (`namespace i18n.time`, `version: "1.0.0"`, `caps: [.Fs]`) bridging `i18n` with `pkg/time` (TZif zones) and `std.time`.
 
 ## Non-Discoverable Invariants
 

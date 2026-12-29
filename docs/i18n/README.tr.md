@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Yerel hedefler ve WebAssembly için saf Blood uluslararasılaştırma ve Unicode MessageFormat 2.0</b><br>
-  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · Çoğul 10,56 ns</i>
+  <i>FFI Yok · <code>std.Unsafe</code> Yok · <code>caps: []</code> · Tam 96-bit Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · Çoğul 14,09 ns</i>
 </p>
 
 <p align="center">
@@ -16,6 +16,8 @@
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT Lisansı"></a>
   <a href="https://hol.org/registry/blood-lang/awesome-blood-i18n/trust?utm_source=hol_marketplace&amp;utm_medium=blood_badge&amp;utm_campaign=blood&amp;utm_content=awesome-blood-i18n&amp;utm_term=awesome_blood"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-i18n&amp;style=flat" alt="HOL Blood taraması"></a>
   <br>
+  <a href="../GUIDE.md">Kılavuz</a> ·
+  <a href="../ARCHITECTURE.md">Mimari</a> ·
   <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 ve MF2"></a>
   <a href="#features"><img src="https://img.shields.io/badge/Decimal-Exact%2096--bit-059669?style=flat" alt="Tam 96-bit Decimal"></a>
   <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Conformance-Verified-0284C7?style=flat" alt="Standart Uyumluluğu Doğrulandı"></a>
@@ -55,7 +57,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.26 · <code>std.Unsafe</code> Yok</sub></td>
-    <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub><code>346,887</code> B / <code>360,000</code> B bütçe</sub></td>
+    <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub><code>346,917</code> B / <code>360,000</code> B bütçe</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · %100</b><br><sub>224 çoğul · 166 para birimi · 48 birim</sub></td>
     <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · %100 Harf/Bölme/UCA</sub></td>
   </tr>
@@ -78,7 +80,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n" }
         }
     ]
 }
@@ -87,10 +89,10 @@ Package {
 İsteğe bağlı birinci taraf eşlikçi paketler aynı çalışma alanında `pkg/i18n_*` altında yer alır. `.Git` üzerinden `i18n.time`, `i18n.http`, `i18n.ui` veya `i18n.tui` içe aktaran tüketiciler eşlikçi ve geçişli yetenek/FFI sınırlarını kök `grants:` içinde yetkilendirir (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`); çekirdek `i18n` ise sıfır `caps` ve sıfır `grants` gerektirir:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.6.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Bir `Catalog` nesnesini bir kez derleyin ve `Localizer.Catalog` ile `service i18n.Localizer` kapsamını sağlayın (veya `Translator.from_compiled` ile ödünç alın); böylece katalog klonlamadan otomatik `<bdi>` yalıtımlı MF2 zengin HTML, tam para birimleri, bayt birimleri ve RTL denetimlerini biçimlendirin:
@@ -168,40 +170,40 @@ Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalı
 <a id="benchmarks"></a>
 ## Ölçülen Performans
 
-Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
+Apple Silicon üzerinde ölçüldü (`blood bench --samples 10`, Blood `0.0.26`, `-O3`):
 
 | Kıyaslama | İş Yükü | Medyan (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
-| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `10.56` | `11.02` |
-| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `11.26` | `11.76` |
-| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII hızlı yolu (0 ayırma) | `11.85` | `12.80` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 ayırma) | `25.95` | `27.24` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` çoğul + aralık + para birimi + ay | `26.95` | `29.50` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `36.65` | `37.13` |
-| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `39.39` | `42.71` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `41.75` | `45.66` |
-| `i18n.bench_parse_decimal_arab` | Doğu Arap rakamı (`ar-SA`) normalleştirme + `parse_decimal` | `44.62` | `45.74` |
-| `i18n.bench_compiled_message_plural_html` | Önceden derlenmiş ICU1 çoğul + XSS güvenli HTML `*_into` (0 ayırma) | `76.68` | `78.77` |
-| `i18n.bench_locale_parse` | 3 BCP 47 etiketinin kurallılaştırılması (`Copy` alt etiketler) | `83.24` | `88.84` |
-| `i18n.bench_translator_from_compiled` | Klonlamasız `Translator.from_compiled` + `html_into` | `99.10` | `102.6` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Önceden derlenmiş MF2 `:datetime` + otomatik `<bdi>` `html_into` | `150.2` | `155.9` |
-| `i18n.bench_format_measure_into` | `format_measure_into` basit + bileşik `Per` birimleri (0 ayırma) | `151.3` | `158.5` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` geri dönüşü (`es-MX` -> `es`) + `html_into` | `152.0` | `154.8` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `159.3` | `164.1` |
-| `i18n.bench_compiled_mf2_match_markup` | Önceden derlenmiş MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `177.2` | `182.4` |
-| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `193.2` | `197.3` |
-| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` stilleri (0 ayırma) | `254.9` | `270.9` |
-| `i18n.bench_case_map_locale_into` | Yerel ayara duyarlı `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `285.8` | `310.1` |
-| `i18n.bench_format_ranges_into` | Yerelleştirilmiş para + tarih + birim `*_range_into` (0 ayırma) | `324.1` | `373.2` |
-| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `335.4` | `366.2` |
-| `i18n.bench_format_message_plural_html` | Yorumlanan ICU1 çoğul + XSS güvenli `html.Html` | `355.6` | `386.3` |
-| `i18n.bench_catalog_from_json` | İç içe JSON ayrıştırma ve `SecureMap` düzleştirme | `500.8` | `516.3` |
-| `i18n.bench_catalog_from_arb` | ARB katalog ayrıştırma + `@key` meta veri çıkarımı | `942.0` | `1,005.6` |
-| `i18n.bench_mf2_match_markup` | Yorumlanan MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,290.1` | `1,332.1` |
-| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + uyarlama, 0 ayırma) | `1,393.1` | `1,427.2` |
-| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po` katalog ayrıştırma | `1,478.1` | `1,529.3` |
-| `i18n.bench_segmenter_word_sentence` | Sıfır kopyalamalı UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,523.2` | `1,762.0` |
-| `i18n.bench_i18n_gen_codegen` | Uçtan uca `i18n.gen` ARB/XLIFF/PO çözümleme ve kod üretimi | `13,459` | `16,235` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII hızlı yolu (0 ayırma) | `14.09` | `14.63` |
+| `i18n.bench_plural_arabic_slovenian` | 6 biçimli Arapça + Slovence + Litvanca çoğullar (0 ayırma) | `14.09` | `16.11` |
+| `i18n.bench_plural_cardinal` | Lehçe + Rusça + Fransızca asıl sayı çoğulları (0 ayırma) | `15.94` | `17.96` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 ayırma) | `26.80` | `30.11` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` çoğul + aralık + para birimi + ay | `29.43` | `33.44` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Hint `3,2` gruplama (0 ayırma) | `37.29` | `39.82` |
+| `i18n.bench_parse_decimal_de` | `de-DE` içinde `"1.234.567,89"` üzerinde `parse_decimal` (0 ayırma) | `41.91` | `46.53` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 ayırma) | `43.78` | `49.02` |
+| `i18n.bench_parse_decimal_arab` | Doğu Arap rakamı (`ar-SA`) normalleştirme + `parse_decimal` | `49.61` | `52.98` |
+| `i18n.bench_compiled_message_plural_html` | Önceden derlenmiş ICU1 çoğul + XSS güvenli HTML `*_into` (0 ayırma) | `83.19` | `90.87` |
+| `i18n.bench_locale_parse` | 3 BCP 47 etiketinin kurallılaştırılması (`Copy` alt etiketler) | `87.99` | `100.4` |
+| `i18n.bench_translator_from_compiled` | Klonlamasız `Translator.from_compiled` + `html_into` | `108.8` | `115.2` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Önceden derlenmiş MF2 `:datetime` + otomatik `<bdi>` `html_into` | `156.1` | `176.7` |
+| `i18n.bench_format_measure_into` | `format_measure_into` basit + bileşik `Per` birimleri (0 ayırma) | `178.8` | `193.7` |
+| `i18n.bench_compiled_mf2_match_markup` | Önceden derlenmiş MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `183.3` | `199.6` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `186.7` | `217.0` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` geri dönüşü (`es-MX` -> `es`) + `html_into` | `197.9` | `227.4` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `210.3` | `221.3` |
+| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` stilleri (0 ayırma) | `285.2` | `298.7` |
+| `i18n.bench_case_map_locale_into` | Yerel ayara duyarlı `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `311.5` | `353.7` |
+| `i18n.bench_format_ranges_into` | Yerelleştirilmiş para + tarih + birim `*_range_into` (0 ayırma) | `353.5` | `374.8` |
+| `i18n.bench_negotiate_lookup` | 15 dil arasında 5 girdili `Accept-Language` | `380.3` | `421.2` |
+| `i18n.bench_format_message_plural_html` | Yorumlanan ICU1 çoğul + XSS güvenli `html.Html` | `384.6` | `411.2` |
+| `i18n.bench_catalog_from_json` | İç içe JSON ayrıştırma ve `SecureMap` düzleştirme | `589.5` | `672.1` |
+| `i18n.bench_catalog_from_arb` | ARB katalog ayrıştırma + `@key` meta veri çıkarımı | `911.5` | `1,038.5` |
+| `i18n.bench_mf2_match_markup` | Yorumlanan MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,411.9` | `1,578.3` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + uyarlama, 0 ayırma) | `1,618.6` | `1,926.0` |
+| `i18n.bench_segmenter_word_sentence` | Sıfır kopyalamalı UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,735.9` | `1,784.9` |
+| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po` katalog ayrıştırma | `1,827.5` | `1,883.5` |
+| `i18n.bench_i18n_gen_codegen` | Uçtan uca `i18n.gen` ARB/XLIFF/PO çözümleme ve kod üretimi | `14,121` | `14,943` |
 
 ---
 
@@ -215,34 +217,34 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 5`, Blood `0.0.26`, 
 <a id="compatibility"></a>
 ## Uyumluluk ve Doğrulama
 
-- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`346,887` B / `360,000` B bütçesi, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
+- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0 içe aktarmalı `wasm32-unknown-unknown` (`346,917` B / `360,000` B bütçesi, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
 - **Standart Uyumluluğu:** Resmi Unicode MF2 WG test paketi (`LDML48.2`, NFC dışı **450/450** başarılı; 11 NFC durumu belgeli), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** asıl, **1,174/1,174** sıra, **441/441** çoğul aralığı, **166/166** ISO 4217 para birimi, **37/37** temel sayı sembolü, **452/452** temel `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) ve CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` içinde `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, toplam `434,107/434,107`) ile çevrimdışı mekanik olarak doğrulandı; bkz. [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Güvenlik ve DoS Sınırları:** Taşma güvenli aritmetik (`a > limit || b > limit - a`) kullanarak girdi baytı, iç içe geçme derinliği, dal, bildirim, katalog anahtarı, TMS/codegen, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını katı biçimde uygular, ayrıca XXE korumalı XLIFF 2.0 ayrıştırıcı ve güçlendirilmiş eşlikçi paket güvenlik denetimleri içerir; bkz. [SECURITY.md](../../SECURITY.md).
 - **Doğrulama Paketi:**
 
 ```sh
 ./scripts/gate.sh                      # Harness, mimari, sensörler, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 12 örnek, codegen, 0 içe aktarmalı wasm32
-blood test --fuzz 10s --tag fuzz       # 26 fuzz hedefinde kapsam güdümlü VM fuzzing
+blood test --fuzz 60s --tag fuzz       # 26 fuzz hedefinde kapsam güdümlü VM fuzzing
 blood test --asan --skip-tag fuzz      # Yerel AddressSanitizer paketi
-blood bench --samples 5                # İstatistiksel mikro kıyaslamalar (-O3)
+blood bench --samples 10                # İstatistiksel mikro kıyaslamalar (-O3)
 ```
 
 ---
 
 <a id="roadmap"></a>
-## Yol Haritası ve 1.0 Öncesi Durum
+## Kararlılık ve Yol Haritası (`v1.0.0`)
 
-`blood-i18n`, **birinci sınıf resmi Blood `pkg/i18n` kalitesine** (`v1.0.0`) ulaşmak için aktif olarak geliştirilmektedir: `v0.6.0`'ın `i18n.gen` derleme zamanı tip güvenli kod üretimi, ARB/XLIFF 2.0/PO TMS uyumluluğu, çalışma alanı düzeni ve 4 eşlikçi paketi (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) üzerine bir sonraki kilometre taşı SemVer `v1.0.0` API dondurma, kapsamlı doğrulama ve resmi Blood hazırlığına odaklanır.
+`blood-i18n` `v1.0.0`, **birinci sınıf resmi Blood `pkg/i18n` kalitesi** sunar: `ensures` sözleşmeleriyle dondurulmuş SemVer `1.0` genel API'leri, %100 `///` belgeleme kapsamı (`705/705` `blood map --docs`), `0` `lexicon: true` ve `--dead` bulgusu, SHA-256 ile sabitlenmiş çevrimdışı CLDR v48 + MF2 WG uyumluluğu, derleme zamanı tip güvenli `i18n.gen` kod üretimi, ARB/XLIFF 2.0/PO TMS uyumluluğu ve çekirdek `pkg/i18n` paketini kesinlikle `caps: []` ve 0 içe aktarmalı WASM tutan 4 isteğe bağlı eşlikçi paket (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).
 
 > [!NOTE]
-> Hem Blood (`0.0.x`) hem de `blood-i18n` (`0.x`) 1.0 öncesi aşamadadır ve hızla gelişmektedir. `v1.0.0` yolundaki sonraki ara sürümler kasıtlı ve geriye dönük uyumsuz API değişiklikleri içerebilir. Yaklaşan kilometre taşlarını ve tasarım hedeflerini [docs/ROADMAP.md](../ROADMAP.md) dosyasında takip edin.
+> **SemVer `1.0.0` Kararlılık Taahhüdü:** `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` ve `i18n.tui` genel API'leri tüm `1.x` sürümlerinde [Semantic Versioning](https://semver.org/) kurallarına uyar; araç zinciri sabitlemeleri Blood `0.0.x` sürümlerini izler. `1.0` sonrası yön için [docs/ROADMAP.md](../ROADMAP.md) dosyasına bakın.
 
 ---
 
 <a id="license"></a>
 ## Katkı ve Lisans
 
-Katkılarınızı bekliyoruz. Bir pull request açmadan önce lütfen [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), [docs/CONFORMANCE.md](../CONFORMANCE.md) ve [CHANGELOG.md](../../CHANGELOG.md) dosyalarını okuyun.
+Katkılarınızı bekliyoruz. Bir pull request açmadan önce lütfen [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), [docs/GUIDE.md](../GUIDE.md), [docs/ARCHITECTURE.md](../ARCHITECTURE.md), [docs/CONFORMANCE.md](../CONFORMANCE.md) ve [CHANGELOG.md](../../CHANGELOG.md) dosyalarını okuyun.
 
 `blood-i18n` Blood projenize yardımcı oluyorsa depoya yıldız verebilir veya [GitHub Sponsors üzerinden geliştirme sürecini destekleyebilirsiniz](https://github.com/sponsors/FernandoX7).
 

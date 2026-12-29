@@ -6,10 +6,15 @@ namespace i18n
 /// ISO 4217 metadata for a currency code.
 @derive(Eq, Show)
 pub struct CurrencyMeta {
+    /// Canonical `CurrencyCode` enum variant.
     pub code: CurrencyCode
+    /// Three-letter uppercase ISO 4217 alphabetic code (e.g. `"USD"`, `"JPY"`).
     pub iso: str
+    /// Standard fractional minor-unit digits (`0`, `2`, `3`, or `4`).
     pub minor_units: u8
+    /// Standard disambiguated currency symbol (e.g. `"US$"`, `"€"`, `"¥"`).
     pub symbol: str
+    /// Narrow currency symbol (e.g. `"$"`, `"€"`, `"¥"`).
     pub narrow_symbol: str
 }
 
@@ -36,9 +41,13 @@ pub enum CurrencyDisplay {
 /// Options controlling currency formatting.
 @derive(Copy, Eq, Show)
 pub struct CurrencyOptions {
+    /// Negative formatting style (`Standard` minus sign or `Accounting` parentheses).
     pub style: CurrencyStyle = .Standard
+    /// Currency indicator style (`Symbol`, `NarrowSymbol`, or 3-letter `Code`).
     pub display: CurrencyDisplay = .NarrowSymbol
+    /// Rounding mode applied when truncating excess decimal precision (`HalfEven` default).
     pub rounding: decimal.Rounding = .HalfEven
+    /// Optional explicit fraction-digit override (defaults to ISO 4217 `minor_units` when `.None`).
     pub fraction_digits: Option<u8> = .None
 }
 
@@ -74,7 +83,9 @@ pub fn CurrencyCode.as_str(c: CurrencyCode) -> str {
 }
 
 /// Returns ISO 4217 metadata (minor unit digits, symbol, narrow symbol) for `code`.
-pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta {
+pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta
+    ensures { r => r.code == code && r.minor_units <= 4u8 }
+{
     if cldr_fast_currency_meta(code) is .Some(fast) { return fast }
     let idx = currency_code_to_index(code)
     CurrencyMeta {

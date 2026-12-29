@@ -1,9 +1,9 @@
-# blood-i18n Roadmap to `v1.0.0`
+# blood-i18n Roadmap (`v1.0.0` Stable)
 
-`blood-i18n` is actively evolving toward **first-class, official Blood standard-package quality** (`Dep { name: "i18n", source: .Blood }`): ICU4X-grade zero-allocation performance, full Unicode CLDR v48 and MessageFormat 2.0 conformance, Blood-native algebraic effects (`service` / `provide`), compile-time type-safe message code generation (`i18n.gen`), and turnkey ecosystem bridges, while keeping the core `i18n` package strictly pure (`caps: []`, zero FFI, zero `std.Unsafe`, 0-import `wasm32-unknown-unknown`).
+`blood-i18n` delivers **first-class, official Blood standard-package quality** (`Dep { name: "i18n", source: .Blood }`): ICU4X-grade zero-allocation performance, full Unicode CLDR v48 and MessageFormat 2.0 conformance, Blood-native algebraic effects (`service` / `provide`), compile-time type-safe message code generation (`i18n.gen`), and turnkey ecosystem bridges, while keeping the core `i18n` package strictly pure (`caps: []`, zero FFI, zero `std.Unsafe`, 0-import `wasm32-unknown-unknown`).
 
 > [!NOTE]
-> **Pre-1.0 Breaking Changes Notice:** Both Blood (`0.0.x`) and `blood-i18n` (`0.x`) are pre-1.0 and evolve rapidly. Minor releases between `v0.7.0` and `v0.9.x` may introduce intentional breaking API changes as we align with Blood's official Lexicon, new compiler features, and Unicode standards. All breaking changes and migration notes are documented in [CHANGELOG.md](../CHANGELOG.md).
+> **SemVer `1.0.0` Stability Commitment:** `blood-i18n` `v1.0.0` freezes the public `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui`, and `i18n.tui` APIs under [Semantic Versioning](https://semver.org/). Patch and minor `1.x` releases remain backward-compatible; toolchain pins track Blood `0.0.x` releases as documented in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
@@ -51,14 +51,14 @@
   - `i18n.http`: `pkg/http` middleware (`Accept-Language` + cookie + URL prefix negotiation, `Content-Language`, `Vary`, `hreflang`, per-request `provide { i18n.Localizer }`).
   - `i18n.ui` & `i18n.tui`: Direct `MessagePart` rich-text, RTL layout, and terminal-hazard-safe ANSI renderers for `pkg/ui` and `pkg/tui`.
 
-### `v1.0.0` -- API Freeze & Official `pkg/i18n` Readiness
+### `v1.0.0` (Shipped) -- SemVer `1.0.0` Stable API Freeze & Official `pkg/i18n` Readiness
 
-- **SemVer 1.0 API Freeze:** Final stability review of all exported types, functions, `requires`/`ensures` contracts, dependency boundaries, and `blood map 'i18n.*' --docs` documentation coverage.
-- **Verification & Hardening Bar:** Extended coverage-guided VM fuzzing across all parsers, AddressSanitizer and UndefinedBehaviorSanitizer suites, zero-allocation budget verification, statistical `-O3` benchmarks, and 0-import WASM size budgets.
-- **Documentation & Upstream Proposal:** Comprehensive developer guide, architecture reference, live conformance scorecards, 15-language README parity, and upstream RFC for official `pkg/i18n` inclusion in `anomalyco/blood`.
+- **SemVer 1.0 API & Dependency Freeze:** Final stability audit of all exported types, functions, `ensures` contracts, dependency boundaries (retaining pure `caps: []` `html` in core `pkg/i18n` with mechanically enforced zero-`html` core layering and `85,988` B minimal LTO WASM), `0` `blood-lint.json` (`{"lexicon": true}`) & `--dead` findings, and `100%` `///` docstring coverage across all `pub` items, fields, enum variants, and service operations in all 5 workspace members.
+- **Marathon Verification & Hardening:** 60-second-per-target coverage-guided VM fuzzing across all 26 parser/formatter fuzz targets, native AddressSanitizer (`--asan`), UndefinedBehaviorSanitizer (`--ubsan`), and `--release --guard` sweeps, 24 `@budget(max_heap_allocs: 0)` zero-allocation guards, statistical `-O3` benchmarks (`--samples 10`), and 0-import `wasm32-unknown-unknown` size verification (minimal vs full default profile).
+- **Complete Documentation Suite:** Shipped [docs/GUIDE.md](GUIDE.md), [docs/ARCHITECTURE.md](ARCHITECTURE.md), finalized [docs/CONFORMANCE.md](CONFORMANCE.md), `SECURITY.md`, 12 isolated runnable examples, `i18n.gen` golden E2E proof, and 15-language README parity.
 
 ---
 
-## Release Cadence & Feedback
+## Post-`1.0` Direction & Feedback
 
-Releases are cut at cohesive minor milestones (`v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v1.0.0`) with live benchmarks, updated examples, full verification gates, and 15-language README updates. Feedback, API proposals, and standards edge cases are welcome via GitHub Issues; see [CONTRIBUTING.md](../CONTRIBUTING.md).
+Future `1.x` releases will track upcoming Unicode CLDR / MessageFormat 2.0 updates, adopt Blood `std.text` NFC normalization when available (unlocking the 11 documented MF2 WG NFC test cases for 461/461), expand optional `.bdat` tooling, and support official `pkg/i18n` upstreaming. Feedback, API proposals, and standards edge cases are welcome via GitHub Issues; see [CONTRIBUTING.md](../CONTRIBUTING.md).

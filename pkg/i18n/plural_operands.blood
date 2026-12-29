@@ -5,12 +5,19 @@ namespace i18n
 /// Exact Unicode LDML Part 3 §5.1.1 plural operands (`i`, `v`, `w`, `f`, `t`, `c`).
 @derive(Copy, Eq, Show)
 pub struct PluralOperands {
+    /// Whether the source number is negative.
     pub neg: bool
+    /// Integer digits of the absolute value (`i`).
     pub i: u64
+    /// Count of visible fraction digits including trailing zeros (`v`).
     pub v: u32
+    /// Count of visible fraction digits excluding trailing zeros (`w`).
     pub w: u32
+    /// Visible fraction digits as an integer including trailing zeros (`f`).
     pub f: u64
+    /// Visible fraction digits as an integer excluding trailing zeros (`t`).
     pub t: u64
+    /// Compact decimal exponent (`c` / `e`, e.g. `6` for `"1.2M"`).
     pub c: u32
     priv i_big: bool
     priv i_mod_1m: u64
@@ -20,7 +27,9 @@ pub struct PluralOperands {
 }
 
 /// Builds exact plural operands from a signed 64-bit integer (overflow-safe for `i64.MIN`).
-pub fn PluralOperands.from_i64(n: i64) -> PluralOperands {
+pub fn PluralOperands.from_i64(n: i64) -> PluralOperands
+    ensures { r => r.v == 0u32 && r.w == 0u32 && r.f == 0u64 && r.t == 0u64 }
+{
     let mag = n.unsigned_abs()
     PluralOperands {
         neg: n < 0i64
@@ -39,7 +48,9 @@ pub fn PluralOperands.from_i64(n: i64) -> PluralOperands {
 }
 
 /// Builds exact plural operands from an unsigned 64-bit integer.
-pub fn PluralOperands.from_u64(n: u64) -> PluralOperands {
+pub fn PluralOperands.from_u64(n: u64) -> PluralOperands
+    ensures { r => !r.neg && r.i == n && r.v == 0u32 && r.w == 0u32 }
+{
     PluralOperands {
         neg: false
         i: n

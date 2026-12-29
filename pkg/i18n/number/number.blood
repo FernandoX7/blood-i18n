@@ -6,9 +6,13 @@ namespace i18n
 /// Options controlling decimal precision, grouping, and rounding for number formatting.
 @derive(Copy, Eq, Show)
 pub struct NumberOptions {
+    /// Minimum fraction digits emitted (zero-padded when shorter).
     pub min_fraction_digits: u8 = 0u8
+    /// Maximum fraction digits emitted (rounded according to `rounding`).
     pub max_fraction_digits: u8 = 3u8
+    /// Whether locale digit grouping separators are inserted.
     pub use_grouping: bool = true
+    /// Rounding mode applied when reducing precision (`HalfEven` default).
     pub rounding: decimal.Rounding = .HalfEven
 }
 
@@ -18,7 +22,9 @@ pub fn NumberOptions.default() -> NumberOptions {
 }
 
 /// Fixed exact fraction digits (`dp` min and max).
-pub fn NumberOptions.fixed(dp: u8) -> NumberOptions {
+pub fn NumberOptions.fixed(dp: u8) -> NumberOptions
+    ensures { r => r.min_fraction_digits == dp && r.max_fraction_digits == dp }
+{
     NumberOptions {
         min_fraction_digits: dp
         max_fraction_digits: dp

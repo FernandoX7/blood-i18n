@@ -38,7 +38,7 @@ ARCH = _load_module("check_arch_mod", SCRIPT_DIR / "check-arch.py")
 
 
 def _make_minimal_arch_repo(tmp: Path) -> Path:
-    return make_full_workspace_fixture(tmp, version="0.6.0")
+    return make_full_workspace_fixture(tmp, version="1.0.0")
 
 
 class BloodLexerAndPurityTests(unittest.TestCase):
@@ -165,8 +165,8 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             wasm_p = root / "scripts" / "verify-wasm.sh"
             wasm_orig = wasm_p.read_text(encoding="utf-8")
             for bad_wasm in (
-                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.6.0"\n',
-                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.6.0"\n',
+                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "1.0.0"\n',
+                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "1.0.0"\n',
             ):
                 wasm_p.write_text(bad_wasm, encoding="utf-8")
                 m_errs = []

@@ -3,66 +3,9 @@
 /// and CLDR plural category completeness (`MissingPluralBranch`).
 namespace i18n
 
-/// Classification of a catalog localization audit defect.
-@derive(Copy, Eq, Show)
-pub enum AuditIssueKind {
-    MissingKey
-    ExtraKey
-    EmptyValue
-    InvalidTemplate
-    PlaceholderMismatch
-    UntranslatedValue
-    MissingPluralBranch
-    MarkupMismatch
-    DisallowedHtmlTag
-    TerminalHazard
-    ExcessiveExpansion
-    PlaceholderTypeMismatch
-}
-
-/// A single defect reported by `CatalogAudit.verify`.
-@derive(Eq, Show)
-pub struct AuditIssue {
-    pub locale: str
-    pub key: str
-    pub kind: AuditIssueKind
-    pub detail: str
-}
-
-/// Controls optional strictness checks in `CatalogAudit.verify`.
-pub struct AuditOptions {
-    pub check_extra_keys: bool = true
-    pub check_untranslated: bool = false
-    pub check_plural_branches: bool = false
-    pub check_markup: bool = true
-    pub check_disallowed_html_tags: bool = true
-    pub check_term_hazards: bool = true
-    pub check_placeholder_types: bool = true
-    pub max_expansion_permille: Option<u64> = .None
-    pub allow_identical_keys: Vec<str> = []
-}
-
-/// Default audit options (checks missing keys, extra keys, empty strings, template syntax,
-/// and placeholder parity across locales).
-pub fn AuditOptions.default() -> AuditOptions {
-    AuditOptions {}
-}
-
-/// Aggregated result of auditing a `Catalog`.
-@derive(Eq, Show)
-pub struct AuditReport {
-    pub checked_locales: u64
-    pub base_keys: u64
-    pub issues: Vec<AuditIssue>
-}
-
-/// Returns `true` when zero issues were found.
-pub fn AuditReport.is_clean(r: AuditReport) -> bool {
-    r.issues.is_empty()
-}
-
 /// Catalog integrity verifier for CI and test suites.
 pub struct CatalogAudit {
+    /// Active audit strictness configuration applied by `CatalogAudit.verify`.
     pub options: AuditOptions
 }
 

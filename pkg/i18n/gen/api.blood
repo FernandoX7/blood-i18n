@@ -17,6 +17,12 @@ pub fn generate_from_catalog(
 /// Loads sorted `sources` (JSON, ARB, XLIFF 2.0, and/or Gettext `.po`) into a `Catalog`,
 /// seals their SHA-256 digest, runs `CatalogAudit` fail-fast, and emits a deterministic,
 /// `blood-lint`-clean Blood module.
+///
+/// ```blood
+/// let src = i18n.gen.SourceFile { path: "en.json", source: r#"{"hi":"Hello {$name}"}"#, locale: .Some("en") }
+/// let gen = i18n.gen.generate_from_sources([src], i18n.gen.CodegenOptions.default())
+/// assert gen.file.is_some()
+/// ```
 pub fn generate_from_sources(
     sources: [SourceFile],
     options: CodegenOptions,

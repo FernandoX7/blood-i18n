@@ -27,7 +27,7 @@ def _load_module(name: str, path: Path):
 ARCH = _load_module("check_arch_ws_mod", SCRIPT_DIR / "check-arch.py")
 
 
-def make_full_workspace_fixture(tmp: Path, version: str = "0.6.0") -> Path:
+def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
     """Builds a minimal valid multi-package workspace fixture matching `blood-i18n` layout."""
     for d in (
         "pkg/i18n/locale", "pkg/i18n/catalog", "pkg/i18n/data", "pkg/i18n/mf2", "pkg/i18n/tests",
@@ -143,7 +143,7 @@ class WorkspaceIsolationTests(unittest.TestCase):
             tui_pkg = root / "pkg" / "i18n_tui" / "package.blood"
             tui_orig = tui_pkg.read_text(encoding="utf-8")
             for bad_tui in (
-                tui_orig.replace('version: "0.6.0"', 'version: "0.6.0"\n  toolchain: "0.0.26"'),
+                tui_orig.replace('version: "1.0.0"', 'version: "1.0.0"\n  toolchain: "0.0.26"'),
                 tui_orig.replace('Dep { name: "html", source: .Blood }', 'Dep { name: "terminal", source: .Blood, caps: [.Env] }'),
                 tui_orig.replace('Dep { name: "i18n" }', 'Dep { name: "i18n", allow_ffi: true }'),
             ):
@@ -189,19 +189,19 @@ class WorkspaceIsolationTests(unittest.TestCase):
             self.assertTrue(any("i18n_time/tests/bad_fuzz.blood" in e for e in f_errs), f_errs)
             fuzz_p.unlink()
 
-            # check_readme_parity must require `path: "pkg/i18n"`, `toolchain: "0.0.26"`, and `tag: "v0.6.0"`.
+            # check_readme_parity must require `path: "pkg/i18n"`, `toolchain: "0.0.26"`, and `tag: "v1.0.0"`.
             (root / "assets").mkdir()
             (root / "docs" / "i18n").mkdir(parents=True)
             (root / "assets" / "blood-i18n-mark.svg").write_text("<svg/>\n", encoding="utf-8")
             langs = ("es", "zh-hans", "hi", "fr", "de", "ja", "pt-br", "nl", "ko", "pl", "it", "ru", "tr", "id")
             all_links_root = " ".join(f"[{lg}](docs/i18n/README.{lg}.md)" for lg in langs)
-            base_body = '![mark](assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.26" tag: "v0.6.0" '
+            base_body = '![mark](assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" '
             (root / "README.md").write_text(f"{base_body}{all_links_root}\n", encoding="utf-8")
             for lg in langs:
                 others = " ".join(f"[{o}](README.{o}.md)" for o in langs if o != lg)
                 (root / "docs" / "i18n" / f"README.{lg}.md").write_text(
                     f'![mark](../../assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.26" '
-                    f'tag: "v0.6.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
+                    f'tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
                     encoding="utf-8",
                 )
             r_files = ["README.md"] + [f"docs/i18n/README.{lg}.md" for lg in langs]

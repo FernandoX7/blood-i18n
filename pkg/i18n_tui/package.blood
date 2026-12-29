@@ -1,6 +1,6 @@
 Package {
     name: "i18n.tui"
-    version: "0.6.0"
+    version: "1.0.0"
     caps: [.Env]
     deps: [
         Dep { name: "i18n" }

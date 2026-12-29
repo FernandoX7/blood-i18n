@@ -7,12 +7,19 @@ namespace i18n
 /// Time unit for localized relative-time expressions (`"2 days ago"`, `"in 5 minutes"`).
 @derive(Copy, Eq, Show)
 pub enum RelativeUnit {
+    /// Seconds (`"5 seconds ago"`, `"in 1 second"`).
     Second
+    /// Minutes (`"3 minutes ago"`, `"in 10 minutes"`).
     Minute
+    /// Hours (`"2 hours ago"`, `"in 1 hour"`).
     Hour
+    /// Days (`"yesterday"`, `"2 days ago"`, `"tomorrow"`).
     Day
+    /// Weeks (`"last week"`, `"in 3 weeks"`).
     Week
+    /// Months (`"last month"`, `"in 2 months"`).
     Month
+    /// Years (`"last year"`, `"in 5 years"`).
     Year
 }
 
@@ -20,7 +27,9 @@ pub enum RelativeUnit {
 /// `Auto`: `"yesterday"`, `"today"`, `"tomorrow"`, `"last week"`, `"next year"`).
 @derive(Copy, Eq, Show)
 pub enum RelativeStyle {
+    /// Always use numeric phrasing (e.g. `"1 day ago"`, `"in 0 days"`).
     Always
+    /// Prefer natural-language keywords when CLDR defines them (e.g. `"yesterday"`, `"today"`).
     Auto
 }
 

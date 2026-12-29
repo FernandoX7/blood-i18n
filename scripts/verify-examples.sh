@@ -93,7 +93,7 @@ run_and_assert "i18n_examples.mf2_rich_text.main" 'html: She saved <a href="http
 run_and_assert "i18n_examples.numbers_currency_dates.main" "indian: 12,34,567.89"
 run_and_assert "i18n_examples.json_catalog_audit.main" "clean_is_clean: true"
 run_and_assert "i18n_examples.localizer_service_pseudo.main" "ar_xb: [ar-XB|rtl] [!! adA rof <strong>selif 3</strong> evaS !!]"
-run_and_assert "i18n_examples.dataprovider_mf2_bidi.main" "html: [release:V0.4.1] <bdi>יוסי</bdi> shipped Dec 28, 2026, 3:30"
+run_and_assert "i18n_examples.dataprovider_mf2_bidi.main" "html: [release:V1.0.0] <bdi>יוסי</bdi> shipped Dec 28, 2026, 3:30"
 run_and_assert "i18n_examples.units_collation_casing_segments.main" "casing: tr=İSTANBUL/ığdır el=οδος nl=IJsland de=STRASSE"
 run_and_assert "i18n_examples.http_middleware.main" "prefix: /greet|LocaleSource.UrlPrefix|lang=\"de\" dir=\"ltr\"|Hallo, Ada!"
 run_and_assert "i18n_examples.zoned_datetime.main" "mf2_zoned: Deploy window: July 15, 2026, 12:30:00 Eastern Daylight Time"
