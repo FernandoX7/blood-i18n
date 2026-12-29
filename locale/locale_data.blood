@@ -1,4 +1,4 @@
-/// CLDR-accurate number symbols, grouping rules, percent placement, and compact scales.
+/// CLDR-accurate number symbols, grouping rules, percent placement, and zero-alloc compact scales.
 namespace i18n
 
 /// Unicode NO-BREAK SPACE (`U+00A0`) used for CLDR number/unit/currency glue.
@@ -53,93 +53,109 @@ pub struct NumberSymbols {
 /// Returns CLDR number formatting symbols for `locale`, honoring region overrides
 /// such as `hi-IN` / `en-IN` (Indian 3,2 grouping), `de-CH` (Swiss `'` grouping),
 /// and `es-MX` / `es-US` / `es-419` (Latin American `.` decimal and `,` grouping).
+/// Zero heap allocations.
 pub fn number_symbols(locale: Locale) -> NumberSymbols {
     let lang = locale.language
-    let reg = locale.region_code()
+    let reg = locale.r#region
 
-    // Region-specific overrides first.
-    if reg == .Some("IN") && (lang == "hi" || lang == "en" || lang == "bn" || lang == "ta") {
-        return NumberSymbols {
-            decimal_sep: "."
-            group_sep: ","
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: GroupingSpec.indian()
+    // Region-specific overrides first (single-instruction integer compares).
+    if reg is .Some(r) {
+        if r == REG_IN && (lang == LANG_HI || lang == LANG_EN || lang == LANG_BN || lang == LANG_TA) {
+            return NumberSymbols {
+                decimal_sep: "."
+                group_sep: ","
+                minus_sign: "-"
+                percent_sign: "%"
+                percent_placement: .Suffix
+                percent_sep: ""
+                grouping: GroupingSpec.indian()
+            }
         }
-    }
-    if reg == .Some("CH") && (lang == "de" || lang == "it") {
-        let grp = if lang == "it" { western_min2() } else { GroupingSpec.western() }
-        return NumberSymbols {
-            decimal_sep: "."
-            group_sep: "'"
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: grp
+        if r == REG_CH && (lang == LANG_DE || lang == LANG_IT) {
+            let grp = if lang == LANG_IT { western_min2() } else { GroupingSpec.western() }
+            return NumberSymbols {
+                decimal_sep: "."
+                group_sep: "'"
+                minus_sign: "-"
+                percent_sign: "%"
+                percent_placement: .Suffix
+                percent_sep: ""
+                grouping: grp
+            }
         }
-    }
-    if lang == "es" && (reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("DO") || reg == .Some("PA") || reg == .Some("PR") || reg == .Some("PE")) {
-        return NumberSymbols {
-            decimal_sep: "."
-            group_sep: ","
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: GroupingSpec.western()
+        if lang == LANG_ES {
+            match r.raw {
+                0x4D580000u32 | 0x55530000u32 | 0x34313900u32 | 0x47540000u32
+                | 0x444F0000u32 | 0x50410000u32 | 0x50520000u32 | 0x50450000u32 => {
+                    return NumberSymbols {
+                        decimal_sep: "."
+                        group_sep: ","
+                        minus_sign: "-"
+                        percent_sign: "%"
+                        percent_placement: .Suffix
+                        percent_sep: ""
+                        grouping: GroupingSpec.western()
+                    }
+                }
+                0x41520000u32 | 0x434F0000u32 | 0x434C0000u32 | 0x45430000u32 | 0x55590000u32 => {
+                    return NumberSymbols {
+                        decimal_sep: ","
+                        group_sep: "."
+                        minus_sign: "-"
+                        percent_sign: "%"
+                        percent_placement: .Suffix
+                        percent_sep: ""
+                        grouping: GroupingSpec.western()
+                    }
+                }
+                _ => ()
+            }
         }
-    }
-    if lang == "es" && (reg == .Some("AR") || reg == .Some("CO") || reg == .Some("CL") || reg == .Some("EC") || reg == .Some("UY")) {
-        return NumberSymbols {
-            decimal_sep: ","
-            group_sep: "."
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: GroupingSpec.western()
+        if lang == LANG_PT && r == REG_PT {
+            return NumberSymbols {
+                decimal_sep: ","
+                group_sep: NBSP
+                minus_sign: "-"
+                percent_sign: "%"
+                percent_placement: .Suffix
+                percent_sep: ""
+                grouping: western_min2()
+            }
         }
-    }
-    if lang == "pt" && reg == .Some("PT") {
-        return NumberSymbols {
-            decimal_sep: ","
-            group_sep: NBSP
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: western_min2()
-        }
-    }
-    if lang == "ar" && (reg == .Some("MA") || reg == .Some("DZ") || reg == .Some("TN") || reg == .Some("LY") || reg == .Some("LB") || reg == .Some("MR")) {
-        return NumberSymbols {
-            decimal_sep: ","
-            group_sep: "."
-            minus_sign: "-"
-            percent_sign: "%"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: GroupingSpec.western()
-        }
-    }
-    if lang == "ar" && (reg == .Some("SA") || reg == .Some("SO")) {
-        return NumberSymbols {
-            decimal_sep: "."
-            group_sep: ","
-            minus_sign: "-"
-            percent_sign: "٪"
-            percent_placement: .Suffix
-            percent_sep: ""
-            grouping: GroupingSpec.western()
+        if lang == LANG_AR {
+            match r.raw {
+                0x4D410000u32 | 0x445A0000u32 | 0x544E0000u32 | 0x4C590000u32
+                | 0x4C420000u32 | 0x4D520000u32 => {
+                    return NumberSymbols {
+                        decimal_sep: ","
+                        group_sep: "."
+                        minus_sign: "-"
+                        percent_sign: "%"
+                        percent_placement: .Suffix
+                        percent_sep: ""
+                        grouping: GroupingSpec.western()
+                    }
+                }
+                0x53410000u32 | 0x534F0000u32 => {
+                    return NumberSymbols {
+                        decimal_sep: "."
+                        group_sep: ","
+                        minus_sign: "-"
+                        percent_sign: "٪"
+                        percent_placement: .Suffix
+                        percent_sep: ""
+                        grouping: GroupingSpec.western()
+                    }
+                }
+                _ => ()
+            }
         }
     }
 
-    match lang {
-        // Dot decimal, comma thousands, suffix `%`.
-        "en" | "zh" | "ja" | "ko" | "th" | "yue" | "ms" | "fil" => NumberSymbols {
+    match lang.raw {
+        // Dot decimal, comma thousands, suffix `%` (en, zh, ja, ko, th, yue, ms, fil).
+        0x656E000000000000u64 | 0x7A68000000000000u64 | 0x6A61000000000000u64 | 0x6B6F000000000000u64
+        | 0x7468000000000000u64 | 0x7975650000000000u64 | 0x6D73000000000000u64 | 0x66696C0000000000u64 => NumberSymbols {
             decimal_sep: "."
             group_sep: ","
             minus_sign: "-"
@@ -150,7 +166,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Hindi defaults to Indian lakh/crore grouping (`12,34,567.89`).
-        "hi" => NumberSymbols {
+        0x6869000000000000u64 => NumberSymbols {
             decimal_sep: "."
             group_sep: ","
             minus_sign: "-"
@@ -161,7 +177,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // French: comma decimal, narrow NBSP thousands, NBSP before `%`.
-        "fr" => NumberSymbols {
+        0x6672000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: NNBSP
             minus_sign: "-"
@@ -172,7 +188,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // German, Danish, Romanian: comma decimal, dot thousands, NBSP before `%`.
-        "de" | "da" | "ro" => NumberSymbols {
+        0x6465000000000000u64 | 0x6461000000000000u64 | 0x726F000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -183,7 +199,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Non-LatAm Spanish (`es`, `es-ES`): comma decimal, dot thousands, min_digits 2, NBSP before `%`.
-        "es" => NumberSymbols {
+        0x6573000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -194,7 +210,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Italian: comma decimal, dot thousands, min_digits 2, suffix `%`.
-        "it" => NumberSymbols {
+        0x6974000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -205,7 +221,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Turkish: comma decimal, dot thousands, prefix `%78`.
-        "tr" => NumberSymbols {
+        0x7472000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -215,8 +231,8 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
 
-        // European / Brazilian / SEA comma-decimal, dot-thousands, suffix `%`.
-        "pt" | "nl" | "id" | "vi" => NumberSymbols {
+        // European / Brazilian / SEA comma-decimal, dot-thousands, suffix `%` (pt, nl, id, vi).
+        0x7074000000000000u64 | 0x6E6C000000000000u64 | 0x6964000000000000u64 | 0x7669000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: "."
             minus_sign: "-"
@@ -226,8 +242,9 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
             grouping: GroupingSpec.western()
         }
 
-        // Slavic / Nordic comma-decimal, NBSP thousands, NBSP before `%`.
-        "sv" | "fi" | "cs" | "sk" | "ru" | "nb" | "no" | "nn" => NumberSymbols {
+        // Slavic / Nordic comma-decimal, NBSP thousands, NBSP before `%` (sv, fi, cs, sk, ru, nb, no, nn).
+        0x7376000000000000u64 | 0x6669000000000000u64 | 0x6373000000000000u64 | 0x736B000000000000u64
+        | 0x7275000000000000u64 | 0x6E62000000000000u64 | 0x6E6F000000000000u64 | 0x6E6E000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: NBSP
             minus_sign: "-"
@@ -238,7 +255,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Ukrainian: comma decimal, NBSP thousands, suffix `%`.
-        "uk" => NumberSymbols {
+        0x756B000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: NBSP
             minus_sign: "-"
@@ -249,7 +266,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
         }
 
         // Polish: comma decimal, NBSP thousands, min_digits 2, suffix `%`.
-        "pl" => NumberSymbols {
+        0x706C000000000000u64 => NumberSymbols {
             decimal_sep: ","
             group_sep: NBSP
             minus_sign: "-"
@@ -261,7 +278,7 @@ pub fn number_symbols(locale: Locale) -> NumberSymbols {
 
         // Arabic (default Mashriq/international latn), Hebrew, Persian (latn), and Urdu:
         // dot decimal, comma thousands, suffix `%`, Western 3,3 grouping (CLDR v48).
-        "ar" | "he" | "fa" | "ur" => NumberSymbols {
+        0x6172000000000000u64 | 0x6865000000000000u64 | 0x6661000000000000u64 | 0x7572000000000000u64 => NumberSymbols {
             decimal_sep: "."
             group_sep: ","
             minus_sign: "-"
@@ -291,8 +308,16 @@ pub struct CompactStep {
     pub suffix: str
 }
 
-/// Returns the descending compact scale tiers for `locale`.
-priv fn compact_tiers(locale: Locale) -> Vec<CompactStep> {
+priv fn step3(move a: CompactStep, move b: CompactStep, move c: CompactStep) -> ([CompactStep; 5], u64) {
+    ([move a, move b, move c, CompactStep { divisor: 0u64, suffix: "" }, CompactStep { divisor: 0u64, suffix: "" }], 3u64)
+}
+
+priv fn step4(move a: CompactStep, move b: CompactStep, move c: CompactStep, move d: CompactStep) -> ([CompactStep; 5], u64) {
+    ([move a, move b, move c, move d, CompactStep { divisor: 0u64, suffix: "" }], 4u64)
+}
+
+/// Returns the descending compact scale tiers for `locale` as a stack array + count (0 heap allocs).
+priv fn compact_tiers(locale: Locale) -> ([CompactStep; 5], u64) {
     let k = 1_000u64
     let ten_k = 10_000u64
     let lakh = 100_000u64
@@ -303,168 +328,170 @@ priv fn compact_tiers(locale: Locale) -> Vec<CompactStep> {
     let kharab = 100_000_000_000u64
     let t = 1_000_000_000_000u64
 
-    match locale.language {
+    match locale.language.to_str() {
         "zh" => {
-            let is_hant = locale.effective_script() == .Some("Hant")
-            if is_hant {
-                [
-                    CompactStep { divisor: t, suffix: "兆" }
-                    CompactStep { divisor: hun_m, suffix: "億" }
-                    CompactStep { divisor: ten_k, suffix: "萬" }
-                ]
+            if effective_script_subtag(locale) == .Some(SCR_HANT) {
+                step3(
+                    CompactStep { divisor: t, suffix: "兆" },
+                    CompactStep { divisor: hun_m, suffix: "億" },
+                    CompactStep { divisor: ten_k, suffix: "萬" },
+                )
             } else {
-                [
-                    CompactStep { divisor: t, suffix: "兆" }
-                    CompactStep { divisor: hun_m, suffix: "亿" }
-                    CompactStep { divisor: ten_k, suffix: "万" }
-                ]
+                step3(
+                    CompactStep { divisor: t, suffix: "兆" },
+                    CompactStep { divisor: hun_m, suffix: "亿" },
+                    CompactStep { divisor: ten_k, suffix: "万" },
+                )
             }
         }
-        "ja" => [
-            CompactStep { divisor: t, suffix: "兆" }
-            CompactStep { divisor: hun_m, suffix: "億" }
-            CompactStep { divisor: ten_k, suffix: "万" }
-        ]
-        "ko" => [
-            CompactStep { divisor: t, suffix: "조" }
-            CompactStep { divisor: hun_m, suffix: "억" }
-            CompactStep { divisor: ten_k, suffix: "만" }
-        ]
-        "hi" => [
-            CompactStep { divisor: crore, suffix: "\u{00A0}करोड़" }
-            CompactStep { divisor: lakh, suffix: "\u{00A0}लाख" }
-            CompactStep { divisor: k, suffix: "\u{00A0}हज़ार" }
-        ]
-        "de" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}Bio." }
-            CompactStep { divisor: b, suffix: "\u{00A0}Mrd." }
-            CompactStep { divisor: m, suffix: "\u{00A0}Mio." }
-        ]
-        "fr" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}Bn" }
-            CompactStep { divisor: b, suffix: "\u{00A0}Md" }
-            CompactStep { divisor: m, suffix: "\u{00A0}M" }
-            CompactStep { divisor: k, suffix: "\u{00A0}k" }
-        ]
-        "es" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}B" }
-            CompactStep { divisor: b, suffix: "\u{00A0}mil\u{00A0}M" }
-            CompactStep { divisor: m, suffix: "\u{00A0}M" }
-            CompactStep { divisor: k, suffix: "\u{00A0}mil" }
-        ]
-        "pt" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}tri" }
-            CompactStep { divisor: b, suffix: "\u{00A0}bi" }
-            CompactStep { divisor: m, suffix: "\u{00A0}mi" }
-            CompactStep { divisor: k, suffix: "\u{00A0}mil" }
-        ]
-        "nl" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bln." }
-            CompactStep { divisor: b, suffix: "\u{00A0}mld." }
-            CompactStep { divisor: m, suffix: "\u{00A0}mln." }
-            CompactStep { divisor: k, suffix: "K" }
-        ]
-        "pl" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bln" }
-            CompactStep { divisor: b, suffix: "\u{00A0}mld" }
-            CompactStep { divisor: m, suffix: "\u{00A0}mln" }
-            CompactStep { divisor: k, suffix: "\u{00A0}tys." }
-        ]
-        "it" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}Bln" }
-            CompactStep { divisor: b, suffix: "\u{00A0}Mld" }
-            CompactStep { divisor: m, suffix: "\u{00A0}Mln" }
-        ]
-        "ru" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}трлн" }
-            CompactStep { divisor: b, suffix: "\u{00A0}млрд" }
-            CompactStep { divisor: m, suffix: "\u{00A0}млн" }
-            CompactStep { divisor: k, suffix: "\u{00A0}тыс." }
-        ]
-        "uk" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}трлн" }
-            CompactStep { divisor: b, suffix: "\u{00A0}млрд" }
-            CompactStep { divisor: m, suffix: "\u{00A0}млн" }
-            CompactStep { divisor: k, suffix: "\u{00A0}тис." }
-        ]
-        "tr" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}Tn" }
-            CompactStep { divisor: b, suffix: "\u{00A0}Mr" }
-            CompactStep { divisor: m, suffix: "\u{00A0}Mn" }
-            CompactStep { divisor: k, suffix: "\u{00A0}B" }
-        ]
-        "id" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}T" }
-            CompactStep { divisor: b, suffix: "\u{00A0}M" }
-            CompactStep { divisor: m, suffix: "\u{00A0}jt" }
-            CompactStep { divisor: k, suffix: "\u{00A0}rb" }
-        ]
-        "vi" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}NT" }
-            CompactStep { divisor: b, suffix: "\u{00A0}T" }
-            CompactStep { divisor: m, suffix: "\u{00A0}Tr" }
-            CompactStep { divisor: k, suffix: "\u{00A0}N" }
-        ]
-        "sv" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bn" }
-            CompactStep { divisor: b, suffix: "\u{00A0}md" }
-            CompactStep { divisor: m, suffix: "\u{00A0}mn" }
-            CompactStep { divisor: k, suffix: "\u{00A0}tn" }
-        ]
-        "da" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bio." }
-            CompactStep { divisor: b, suffix: "\u{00A0}mia." }
-            CompactStep { divisor: m, suffix: "\u{00A0}mio." }
-            CompactStep { divisor: k, suffix: "\u{00A0}t" }
-        ]
-        "fi" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bilj." }
-            CompactStep { divisor: b, suffix: "\u{00A0}mrd." }
-            CompactStep { divisor: m, suffix: "\u{00A0}milj." }
-            CompactStep { divisor: k, suffix: "\u{00A0}t." }
-        ]
-        "cs" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}bil." }
-            CompactStep { divisor: b, suffix: "\u{00A0}mld." }
-            CompactStep { divisor: m, suffix: "\u{00A0}mil." }
-            CompactStep { divisor: k, suffix: "\u{00A0}tis." }
-        ]
-        "ro" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}tril." }
-            CompactStep { divisor: b, suffix: "\u{00A0}mld." }
-            CompactStep { divisor: m, suffix: "\u{00A0}mil." }
-            CompactStep { divisor: k, suffix: "\u{00A0}K" }
-        ]
-        "ar" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}ترليون" }
-            CompactStep { divisor: b, suffix: "\u{00A0}مليار" }
-            CompactStep { divisor: m, suffix: "\u{00A0}مليون" }
-            CompactStep { divisor: k, suffix: "\u{00A0}ألف" }
-        ]
-        "he" => [
-            CompactStep { divisor: t, suffix: "T" }
-            CompactStep { divisor: b, suffix: "B" }
-            CompactStep { divisor: m, suffix: "M" }
-            CompactStep { divisor: k, suffix: "K" }
-        ]
-        "fa" => [
-            CompactStep { divisor: t, suffix: "\u{00A0}تریلیون" }
-            CompactStep { divisor: b, suffix: "\u{00A0}میلیارد" }
-            CompactStep { divisor: m, suffix: "\u{00A0}میلیون" }
-            CompactStep { divisor: k, suffix: "\u{00A0}هزار" }
-        ]
-        "ur" => [
-            CompactStep { divisor: kharab, suffix: "\u{00A0}کھرب" }
-            CompactStep { divisor: b, suffix: "\u{00A0}ارب" }
-            CompactStep { divisor: crore, suffix: "\u{00A0}کروڑ" }
-            CompactStep { divisor: lakh, suffix: "\u{00A0}لاکھ" }
-            CompactStep { divisor: k, suffix: "\u{00A0}ہزار" }
-        ]
-        _ => [
-            CompactStep { divisor: t, suffix: "T" }
-            CompactStep { divisor: b, suffix: "B" }
-            CompactStep { divisor: m, suffix: "M" }
-            CompactStep { divisor: k, suffix: "K" }
-        ]
+        "ja" => step3(
+            CompactStep { divisor: t, suffix: "兆" },
+            CompactStep { divisor: hun_m, suffix: "億" },
+            CompactStep { divisor: ten_k, suffix: "万" },
+        )
+        "ko" => step3(
+            CompactStep { divisor: t, suffix: "조" },
+            CompactStep { divisor: hun_m, suffix: "억" },
+            CompactStep { divisor: ten_k, suffix: "만" },
+        )
+        "hi" => step3(
+            CompactStep { divisor: crore, suffix: "\u{00A0}करोड़" },
+            CompactStep { divisor: lakh, suffix: "\u{00A0}लाख" },
+            CompactStep { divisor: k, suffix: "\u{00A0}हज़ार" },
+        )
+        "de" => step3(
+            CompactStep { divisor: t, suffix: "\u{00A0}Bio." },
+            CompactStep { divisor: b, suffix: "\u{00A0}Mrd." },
+            CompactStep { divisor: m, suffix: "\u{00A0}Mio." },
+        )
+        "fr" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}Bn" },
+            CompactStep { divisor: b, suffix: "\u{00A0}Md" },
+            CompactStep { divisor: m, suffix: "\u{00A0}M" },
+            CompactStep { divisor: k, suffix: "\u{00A0}k" },
+        )
+        "es" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}B" },
+            CompactStep { divisor: b, suffix: "\u{00A0}mil\u{00A0}M" },
+            CompactStep { divisor: m, suffix: "\u{00A0}M" },
+            CompactStep { divisor: k, suffix: "\u{00A0}mil" },
+        )
+        "pt" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}tri" },
+            CompactStep { divisor: b, suffix: "\u{00A0}bi" },
+            CompactStep { divisor: m, suffix: "\u{00A0}mi" },
+            CompactStep { divisor: k, suffix: "\u{00A0}mil" },
+        )
+        "nl" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bln." },
+            CompactStep { divisor: b, suffix: "\u{00A0}mld." },
+            CompactStep { divisor: m, suffix: "\u{00A0}mln." },
+            CompactStep { divisor: k, suffix: "K" },
+        )
+        "pl" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bln" },
+            CompactStep { divisor: b, suffix: "\u{00A0}mld" },
+            CompactStep { divisor: m, suffix: "\u{00A0}mln" },
+            CompactStep { divisor: k, suffix: "\u{00A0}tys." },
+        )
+        "it" => step3(
+            CompactStep { divisor: t, suffix: "\u{00A0}Bln" },
+            CompactStep { divisor: b, suffix: "\u{00A0}Mld" },
+            CompactStep { divisor: m, suffix: "\u{00A0}Mln" },
+        )
+        "ru" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}трлн" },
+            CompactStep { divisor: b, suffix: "\u{00A0}млрд" },
+            CompactStep { divisor: m, suffix: "\u{00A0}млн" },
+            CompactStep { divisor: k, suffix: "\u{00A0}тыс." },
+        )
+        "uk" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}трлн" },
+            CompactStep { divisor: b, suffix: "\u{00A0}млрд" },
+            CompactStep { divisor: m, suffix: "\u{00A0}млн" },
+            CompactStep { divisor: k, suffix: "\u{00A0}тис." },
+        )
+        "tr" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}Tn" },
+            CompactStep { divisor: b, suffix: "\u{00A0}Mr" },
+            CompactStep { divisor: m, suffix: "\u{00A0}Mn" },
+            CompactStep { divisor: k, suffix: "\u{00A0}B" },
+        )
+        "id" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}T" },
+            CompactStep { divisor: b, suffix: "\u{00A0}M" },
+            CompactStep { divisor: m, suffix: "\u{00A0}jt" },
+            CompactStep { divisor: k, suffix: "\u{00A0}rb" },
+        )
+        "vi" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}NT" },
+            CompactStep { divisor: b, suffix: "\u{00A0}T" },
+            CompactStep { divisor: m, suffix: "\u{00A0}Tr" },
+            CompactStep { divisor: k, suffix: "\u{00A0}N" },
+        )
+        "sv" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bn" },
+            CompactStep { divisor: b, suffix: "\u{00A0}md" },
+            CompactStep { divisor: m, suffix: "\u{00A0}mn" },
+            CompactStep { divisor: k, suffix: "\u{00A0}tn" },
+        )
+        "da" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bio." },
+            CompactStep { divisor: b, suffix: "\u{00A0}mia." },
+            CompactStep { divisor: m, suffix: "\u{00A0}mio." },
+            CompactStep { divisor: k, suffix: "\u{00A0}t" },
+        )
+        "fi" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bilj." },
+            CompactStep { divisor: b, suffix: "\u{00A0}mrd." },
+            CompactStep { divisor: m, suffix: "\u{00A0}milj." },
+            CompactStep { divisor: k, suffix: "\u{00A0}t." },
+        )
+        "cs" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}bil." },
+            CompactStep { divisor: b, suffix: "\u{00A0}mld." },
+            CompactStep { divisor: m, suffix: "\u{00A0}mil." },
+            CompactStep { divisor: k, suffix: "\u{00A0}tis." },
+        )
+        "ro" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}tril." },
+            CompactStep { divisor: b, suffix: "\u{00A0}mld." },
+            CompactStep { divisor: m, suffix: "\u{00A0}mil." },
+            CompactStep { divisor: k, suffix: "\u{00A0}K" },
+        )
+        "ar" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}ترليون" },
+            CompactStep { divisor: b, suffix: "\u{00A0}مليار" },
+            CompactStep { divisor: m, suffix: "\u{00A0}مليون" },
+            CompactStep { divisor: k, suffix: "\u{00A0}ألف" },
+        )
+        "he" => step4(
+            CompactStep { divisor: t, suffix: "T" },
+            CompactStep { divisor: b, suffix: "B" },
+            CompactStep { divisor: m, suffix: "M" },
+            CompactStep { divisor: k, suffix: "K" },
+        )
+        "fa" => step4(
+            CompactStep { divisor: t, suffix: "\u{00A0}تریلیون" },
+            CompactStep { divisor: b, suffix: "\u{00A0}میلیارد" },
+            CompactStep { divisor: m, suffix: "\u{00A0}میلیون" },
+            CompactStep { divisor: k, suffix: "\u{00A0}هزار" },
+        )
+        "ur" => (
+            [
+                CompactStep { divisor: kharab, suffix: "\u{00A0}کھرب" },
+                CompactStep { divisor: b, suffix: "\u{00A0}ارب" },
+                CompactStep { divisor: crore, suffix: "\u{00A0}کروڑ" },
+                CompactStep { divisor: lakh, suffix: "\u{00A0}لاکھ" },
+                CompactStep { divisor: k, suffix: "\u{00A0}ہزار" },
+            ],
+            5u64,
+        )
+        _ => step4(
+            CompactStep { divisor: t, suffix: "T" },
+            CompactStep { divisor: b, suffix: "B" },
+            CompactStep { divisor: m, suffix: "M" },
+            CompactStep { divisor: k, suffix: "K" },
+        )
     }
 }

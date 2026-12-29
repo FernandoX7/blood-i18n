@@ -302,3 +302,96 @@ test "MonthForm distinguishes Standalone nominative headers from Format full-dat
     assert format_date(vi, jan15, .Long) == "15 tháng 1 2026"
     assert format_date(vi, jan15, .Medium) == "15 thg 1 2026"
 }
+
+test "format_time honors BCP 47 -u-hc-* hour cycle extensions under ClockCycle.Auto" {
+    let midnight = std.time.TimeOfDay { hour: 0u8, minute: 5u8, second: 9u8, nano: 0u32 }
+    let noon = std.time.TimeOfDay { hour: 12u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    let afternoon = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 45u8, nano: 0u32 }
+
+    // h11: 0..11 (midnight = 0 AM, noon = 0 PM).
+    let en_h11 = Locale.parse("en-US-u-hc-h11")?
+    assert format_time(en_h11, midnight, .Short, .Auto) == "0:05\u{00A0}AM"
+    assert format_time(en_h11, noon, .Short, .Auto) == "0:30\u{00A0}PM"
+    assert format_time(en_h11, afternoon, .Short, .Auto) == "3:30\u{00A0}PM"
+
+    // h12: 1..12 overriding 24h default locale (de-DE).
+    let de_h12 = Locale.parse("de-DE-u-hc-h12")?
+    assert format_time(de_h12, midnight, .Short, .Auto) == "12:05\u{00A0}AM"
+    assert format_time(de_h12, noon, .Short, .Auto) == "12:30\u{00A0}PM"
+    assert format_time(de_h12, afternoon, .Short, .Auto) == "3:30\u{00A0}PM"
+
+    // h23: 00..23 overriding 12h default locale (en-US, ko-KR).
+    let en_h23 = Locale.parse("en-US-u-hc-h23")?
+    assert format_time(en_h23, midnight, .Short, .Auto) == "00:05"
+    assert format_time(en_h23, afternoon, .Medium, .Auto) == "15:30:45"
+    let ko_h23 = Locale.parse("ko-KR-u-hc-h23")?
+    assert format_time(ko_h23, afternoon, .Short, .Auto) == "15:30"
+
+    // h24: 01..24 (midnight = 24:05).
+    let de_h24 = Locale.parse("de-DE-u-hc-h24")?
+    assert format_time(de_h24, midnight, .Short, .Auto) == "24:05"
+    assert format_time(de_h24, afternoon, .Short, .Auto) == "15:30"
+
+    // Explicit ClockCycle.Hour12 / Hour24 overrides -u-hc-*.
+    assert format_time(en_h23, afternoon, .Short, .Hour12) == "3:30\u{00A0}PM"
+    assert format_time(de_h12, afternoon, .Short, .Hour24) == "15:30"
+
+    // format_datetime uses .Auto so it honors -u-hc-* too.
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    assert format_datetime(en_h23, std.time.DateTime { date: d, time: afternoon }, .Medium, .Short) == "Dec 26, 2026, 15:30"
+}
+
+test "zero-alloc *_into writers match allocating date, time, relative, list, bytes, and compact APIs" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let fr = Locale.parse("fr-FR")?
+    let pl = Locale.parse("pl-PL")?
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    let tod = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 45u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: d, time: tod }
+    let buf = std.bytes.Bytes.with_capacity(128u64)
+
+    buf.clear()
+    format_date_into(pl, d, .Full, mut buf)
+    assert (try buf.to_str()).ok() == .Some(format_date(pl, d, .Full))
+
+    buf.clear()
+    format_time_into(en, tod, .Medium, .Auto, mut buf)
+    assert (try buf.to_str()).ok() == .Some(format_time(en, tod, .Medium, .Auto))
+
+    buf.clear()
+    format_datetime_into(de, dt, .Long, .Short, mut buf)
+    assert (try buf.to_str()).ok() == .Some(format_datetime(de, dt, .Long, .Short))
+
+    buf.clear()
+    format_relative_time_into(pl, -3i64, .Day, mut buf)
+    assert (try buf.to_str()).ok() == .Some(format_relative_time(pl, -3i64, .Day))
+
+    buf.clear()
+    format_relative_time_with_into(de, -1i64, .Day, .Auto, mut buf)
+    assert (try buf.to_str()).ok() == .Some("gestern")
+
+    buf.clear()
+    format_relative_seconds_into(en, 180i64, mut buf)
+    assert (try buf.to_str()).ok() == .Some("in 3 minutes")
+
+    buf.clear()
+    format_list_into(fr, ["PNG", "JPEG", "WebP"], .Conjunction, mut buf)
+    assert (try buf.to_str()).ok() == .Some("PNG, JPEG et WebP")
+
+    buf.clear()
+    format_bytes_into(fr, 12_400_000u64, mut buf)
+    assert (try buf.to_str()).ok() == .Some("12,4\u{00A0}Mo")
+
+    buf.clear()
+    format_bytes_with_into(en, 1_048_576u64, .Binary, 2u8, mut buf)
+    assert (try buf.to_str()).ok() == .Some("1.00\u{00A0}MiB")
+
+    buf.clear()
+    format_compact_decimal_into(de, decimal.Decimal.from_i64(1_200_000i64), mut buf)
+    assert (try buf.to_str()).ok() == .Some("1,2\u{00A0}Mio.")
+
+    buf.clear()
+    format_percent_decimal_into(fr, decimal.Decimal.parse("78.5")?, 1u8, mut buf)
+    assert (try buf.to_str()).ok() == .Some("78,5\u{00A0}%")
+}

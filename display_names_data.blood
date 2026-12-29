@@ -3,14 +3,11 @@
 namespace i18n
 
 /// Endonym (native name) for a primary language (with optional script for zh-Hans / zh-Hant / sr-Latn).
-priv fn native_language_name(lang: str, script: Option<view str>) -> Option<str> {
+priv fn native_language_name(lang: str, script: Option<Script>) -> Option<str> {
     if lang == "zh" {
-        return match script {
-            .Some("Hant") => .Some("繁體中文")
-            _ => .Some("简体中文")
-        }
+        return if script == .Some(SCR_HANT) { .Some("繁體中文") } else { .Some("简体中文") }
     }
-    if lang == "sr" && script == .Some("Latn") {
+    if lang == "sr" && script == .Some(SCR_LATN) {
         return .Some("Srpski")
     }
     match lang {
@@ -74,13 +71,11 @@ priv fn native_language_name(lang: str, script: Option<view str>) -> Option<str>
 }
 
 /// English display name for a language (+ optional script for Chinese).
-priv fn english_language_name(lang: str, script: Option<view str>) -> Option<str> {
+priv fn english_language_name(lang: str, script: Option<Script>) -> Option<str> {
     if lang == "zh" {
-        return match script {
-            .Some("Hans") => .Some("Simplified Chinese")
-            .Some("Hant") => .Some("Traditional Chinese")
-            _ => .Some("Chinese")
-        }
+        if script == .Some(SCR_HANS) { return .Some("Simplified Chinese") }
+        if script == .Some(SCR_HANT) { return .Some("Traditional Chinese") }
+        return .Some("Chinese")
     }
     match lang {
         "en" => .Some("English")
@@ -143,10 +138,10 @@ priv fn english_language_name(lang: str, script: Option<view str>) -> Option<str
 }
 
 /// Localized language name in major display locales (`de`, `fr`, `es`, `pt`, `ja`, `zh`, `ru`, `ar`).
-priv fn localized_language_name(display_lang: str, target_lang: str, target_script: Option<view str>) -> Option<str> {
+priv fn localized_language_name(display_lang: str, target_lang: str, target_script: Option<Script>) -> Option<str> {
     if target_lang == "zh" {
-        let is_hans = target_script == .Some("Hans")
-        let is_hant = target_script == .Some("Hant")
+        let is_hans = target_script == .Some(SCR_HANS)
+        let is_hant = target_script == .Some(SCR_HANT)
         return match display_lang {
             "de" => .Some(if is_hans { "Chinesisch (vereinfacht)" } else if is_hant { "Chinesisch (traditionell)" } else { "Chinesisch" })
             "fr" => .Some(if is_hans { "chinois simplifié" } else if is_hant { "chinois traditionnel" } else { "chinois" })

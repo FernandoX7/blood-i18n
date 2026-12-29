@@ -23,6 +23,7 @@ owns:
   - tests/bench_tests.blood
   - tests/verify_fuzz_tests.blood
   - tests/verify_fuzz_v2_tests.blood
+  - tests/verify_fuzz_phase2_tests.blood
 reads:
   - i18n.blood
   - locale/

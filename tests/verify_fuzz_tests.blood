@@ -6,6 +6,10 @@ namespace i18n
 // Reference Oracles for Differential Testing (`verify.compare`)
 // ---------------------------------------------------------------------------
 
+priv fn fuzz_loc(tag: str) -> Locale {
+    (try Locale.parse(tag)).ok() ?? Locale { language: LANG_EN }
+}
+
 priv fn ref_polish_cardinal(n: u64) -> PluralCategory {
     if n == 1u64 { return .One }
     let d10 = n % 10u64
@@ -70,7 +74,7 @@ test "verify.property proves Locale parse/to_bcp47 idempotency and minimize/add_
                 let max_loc = loc.add_likely_subtags()
                 let min_invariant = min_loc.add_likely_subtags() == max_loc && min_loc.minimize() == min_loc && max_loc.minimize() == min_loc
                 let chain = loc.fallback_chain()
-                let chain_ok = !chain.is_empty() && chain[0u64] == loc
+                let chain_ok = chain.len() >= 1u64 && chain.first() == loc
                 idempotent && min_invariant && chain_ok
             }
         }
@@ -79,13 +83,13 @@ test "verify.property proves Locale parse/to_bcp47 idempotency and minimize/add_
 
 test "verify.property proves negotiate_lookup always returns a supported or default locale" {
     let sup = [
-        Locale { language: "en", script: .None, r#region: .None, variants: [] },
-        Locale { language: "es", script: .None, r#region: .None, variants: [] },
-        Locale { language: "zh", script: .Some("Hans"), r#region: .None, variants: [] },
-        Locale { language: "pt", script: .None, r#region: .Some("BR"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .None, variants: [] },
+        fuzz_loc("en"),
+        fuzz_loc("es"),
+        fuzz_loc("zh-Hans"),
+        fuzz_loc("pt-BR"),
+        fuzz_loc("de"),
     ]
-    let def_loc = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+    let def_loc = fuzz_loc("en")
     let tokens = ["en-US", "es-MX", "zh-CN", "zh-TW", "pt", "de-AT", "fr", "*", "en;q=0", "bad;;tag", "ja;q=0.5"]
 
     verify.property(verify.TrialOptions { seed: 202u64, trials: 150u64, name: "negotiate_closed" }) { mut t =>
@@ -104,7 +108,7 @@ test "verify.property proves negotiate_lookup always returns a supported or defa
 }
 
 test "verify.compare proves Polish cardinal plural and Indian 3,2 grouping match reference oracles" {
-    let pl = Locale { language: "pl", script: .None, r#region: .None, variants: [] }
+    let pl = fuzz_loc("pl")
     verify.compare<u64, PluralCategory>(
         verify.TrialOptions { seed: 303u64, trials: 200u64, name: "polish_plural_diff" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 250_000u64) },
@@ -112,7 +116,7 @@ test "verify.compare proves Polish cardinal plural and Indian 3,2 grouping match
         |n: u64| -> PluralCategory { ref_polish_cardinal(n) },
     )
 
-    let hi = Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] }
+    let hi = fuzz_loc("hi-IN")
     verify.compare<u64, str>(
         verify.TrialOptions { seed: 404u64, trials: 200u64, name: "indian_grouping_diff" },
         |mut t: std.Tape| -> u64 { t.draw<u64>() },
@@ -131,7 +135,7 @@ test "verify.breaks proves differential and security invariants catch injected m
         verify.TrialOptions { seed: 501u64, trials: 256u64, name: "mutant_polish_101" },
         |mut t: std.Tape| -> u64 { t.uint_span(0u64, 200u64) },
         |n: u64| -> PluralCategory {
-            let ru = Locale { language: "ru", script: .None, r#region: .None, variants: [] }
+            let ru = fuzz_loc("ru")
             plural_cardinal(ru, PluralOperands.from_u64(n))
         },
         |n: u64| -> PluralCategory { ref_polish_cardinal(n) },
@@ -142,7 +146,7 @@ test "verify.breaks proves differential and security invariants catch injected m
         verify.TrialOptions { seed: 502u64, trials: 64u64, name: "mutant_indian_western_group" },
         |mut t: std.Tape| -> u64 { t.uint_span(100_000u64, 99_999_999u64) },
         |n: u64| -> str {
-            let en = Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] }
+            let en = fuzz_loc("en-US")
             format_u64(en, n)
         },
         |n: u64| -> str { ref_indian_group_u64(n) },
@@ -150,7 +154,7 @@ test "verify.breaks proves differential and security invariants catch injected m
 
     // Mutant 3: unescaped plain message passed off as XSS-safe HTML.
     let m3 = verify.check(verify.TrialOptions { seed: 503u64, trials: 32u64, name: "mutant_unescaped_html" }) { mut t =>
-        let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+        let en = fuzz_loc("en")
         let payloads = ["<script>", "<img src=x>", "a&b"]
         let p = payloads[t.pick(payloads.len())]
         let buggy = (try format_message(en, "Hi {x}", [arg_str("x", p)])).ok() ?? ""
@@ -268,9 +272,9 @@ test "fuzz Accept-Language parser and negotiator never trap on hostile headers" 
     let hdr = draw_fuzz_utf8_str(mut t, 200u64, alpha)
     let ranges = parse_accept_language(hdr)
     assert ranges.len() <= MAX_ACCEPT_LANGUAGE_ITEMS
-    let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
-    let fr = Locale { language: "fr", script: .None, r#region: .None, variants: [] }
-    let zh = Locale { language: "zh", script: .Some("Hans"), r#region: .None, variants: [] }
+    let en = fuzz_loc("en")
+    let fr = fuzz_loc("fr")
+    let zh = fuzz_loc("zh-Hans")
     let sup = [en.clone(), fr, zh]
     let picked = negotiate_lookup(hdr, sup, en)
     assert picked == sup[0u64] || picked == sup[1u64] || picked == sup[2u64]
@@ -287,7 +291,7 @@ test "fuzz message template parser and HTML renderer never trap or leak raw HTML
         112u8, 114u8, 115u8, 116u8, 117u8, 99u8,
     ]
     let tpl = draw_fuzz_utf8_str(mut t, 128u64, alpha)
-    let en = Locale { language: "en", script: .None, r#region: .None, variants: [] }
+    let en = fuzz_loc("en")
     let args = [arg_str("a", "<script>"), arg_i64("n", 2i64), arg_i64("c", 1i64)]
     let _ = try format_message(en, tpl, args)
     match (try format_message_html(en, tpl, args)) {
@@ -306,16 +310,16 @@ test "fuzz message template parser and HTML renderer never trap or leak raw HTML
 test "fuzz number and currency formatters never trap on arbitrary signed/scaled values" (seed: u64, mut t: std.Tape) {
     let _ = seed
     let locs = [
-        Locale { language: "en", script: .None, r#region: .Some("US"), variants: [] },
-        Locale { language: "hi", script: .None, r#region: .Some("IN"), variants: [] },
-        Locale { language: "fr", script: .None, r#region: .Some("FR"), variants: [] },
-        Locale { language: "de", script: .None, r#region: .Some("CH"), variants: [] },
-        Locale { language: "tr", script: .None, r#region: .Some("TR"), variants: [] },
-        Locale { language: "ar", script: .None, r#region: .Some("SA"), variants: [] },
-        Locale { language: "ar", script: .None, r#region: .Some("MA"), variants: [] },
-        Locale { language: "he", script: .None, r#region: .Some("IL"), variants: [] },
-        Locale { language: "fa", script: .None, r#region: .Some("IR"), variants: [] },
-        Locale { language: "ur", script: .None, r#region: .Some("PK"), variants: [] },
+        fuzz_loc("en-US"),
+        fuzz_loc("hi-IN"),
+        fuzz_loc("fr-FR"),
+        fuzz_loc("de-CH"),
+        fuzz_loc("tr-TR"),
+        fuzz_loc("ar-SA"),
+        fuzz_loc("ar-MA"),
+        fuzz_loc("he-IL"),
+        fuzz_loc("fa-IR"),
+        fuzz_loc("ur-PK"),
     ]
     let curs = [CurrencyCode.USD, .EUR, .JPY, .INR, .BRL, .KWD, .IDR]
     let loc = locs[t.pick(locs.len())]

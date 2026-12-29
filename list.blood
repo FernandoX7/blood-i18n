@@ -1,4 +1,4 @@
-/// Unicode CLDR list formatting (`Conjunction`, `Disjunction`, and `Unit`).
+/// Unicode CLDR list formatting (`Conjunction`, `Disjunction`, and `Unit`) with zero-alloc `*_into`.
 namespace i18n
 
 /// Semantic list conjunction type per CLDR `listPatterns`.
@@ -16,6 +16,38 @@ priv struct ListPattern {
     end: str
 }
 
+/// Zero-allocation buffer writer for CLDR list formatting when `out` has capacity.
+pub fn format_list_into(locale: Locale, items: [str], list_type: ListType, mut out: std.bytes.Bytes) {
+    let n = items.len()
+    if n == 0u64 {
+        return
+    }
+    if n == 1u64 {
+        out.push_str(items[0u64])
+        return
+    }
+    let pat = list_pattern_for(locale, list_type, items[n - 1u64])
+    if n == 2u64 {
+        out.push_str(items[0u64])
+        out.push_str(pat.pair)
+        out.push_str(items[1u64])
+        return
+    }
+    out.push_str(items[0u64])
+    out.push_str(pat.start)
+    let i = 1u64
+    while i + 1u64 < n {
+        out.push_str(items[i])
+        if i + 2u64 < n {
+            out.push_str(pat.middle)
+        } else {
+            out.push_str(pat.end)
+        }
+        i = i + 1u64
+    }
+    out.push_str(items[n - 1u64])
+}
+
 /// Formats `items` as a locale-appropriate list (`"A, B, and C"`, `"A, B et C"`, `"A、B和C"`).
 pub fn format_list(locale: Locale, items: [str], list_type: ListType) -> str {
     let n = items.len()
@@ -25,30 +57,9 @@ pub fn format_list(locale: Locale, items: [str], list_type: ListType) -> str {
     if n == 1u64 {
         return items[0u64].clone()
     }
-    let pat = list_pattern_for(locale, list_type, items[n - 1u64])
-    if n == 2u64 {
-        let b = std.text.Builder.with_capacity(items[0u64].len() + pat.pair.len() + items[1u64].len())
-        b.push_str(items[0u64])
-        b.push_str(pat.pair)
-        b.push_str(items[1u64])
-        return b.finish()
-    }
-
-    let b = std.text.Builder.with_capacity(n * 12u64)
-    b.push_str(items[0u64])
-    b.push_str(pat.start)
-    let i = 1u64
-    while i + 1u64 < n {
-        b.push_str(items[i])
-        if i + 2u64 < n {
-            b.push_str(pat.middle)
-        } else {
-            b.push_str(pat.end)
-        }
-        i = i + 1u64
-    }
-    b.push_str(items[n - 1u64])
-    b.finish()
+    let out = std.bytes.Bytes.with_capacity(n * 12u64)
+    format_list_into(locale, items, list_type, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 /// Returns true when Hebrew `Conjunction` omits the hyphen (`ו` instead of `ו-`):
@@ -74,7 +85,7 @@ priv fn he_conjunction_omits_hyphen(s: str) -> bool {
 }
 
 priv fn list_pattern_for(locale: Locale, list_type: ListType, last_item: str) -> ListPattern {
-    let lang = locale.language
+    let lang = locale.language.to_str()
     match list_type {
         .Unit => match lang {
             "zh" | "ja" => ListPattern { pair: "", start: "", middle: "", end: "" }

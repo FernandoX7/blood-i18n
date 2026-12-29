@@ -1,0 +1,222 @@
+/// Comprehensive tests for `CompiledMessage` flat IR, `CompiledCatalog` pre-resolved
+/// script-safe fallback lookups, `std.SecureMap` + `capacity_bytes` HashDoS hardening,
+/// and zero-clone borrowed `Translator` handles.
+namespace i18n
+
+test "CompiledMessage matches ICU1 and MF2 plain, parts, HTML, and XSS outputs bit-for-bit" {
+    let args = [
+        arg_str("name", "Ada <admin>"),
+        arg_str("role", "admin"),
+        arg_str("gender", "female"),
+        arg_str("url", "https://blood-lang.org/guide?a=1&b=2"),
+        arg_str("bad_url", "javascript:alert(1)"),
+        arg_i64("count", 42i64),
+        arg_i64("rank", 23i64),
+        arg_decimal("price", decimal.Decimal.parse("1234.5")?),
+        arg_decimal("ratio", decimal.Decimal.parse("0.785")?),
+        arg_u64("size", 12_400_000u64),
+        arg_i64("dp", 2i64),
+        arg_str("cur", "EUR"),
+        arg_str("b", "binary"),
+    ]
+
+    let cases: [(str, str)] = [
+        ("en-US", "Hello {name}: {count} items ({{ok}} \\{x\\})"),
+        ("en-US", "Saved {count, plural, =0 {no items} one {# item} other {# items}} for {name}."),
+        ("en-US", "{rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}"),
+        ("en-US", "{role, select, admin {{count, plural, one {Admin # item} other {Admin # items}}} other {Guest {count}}}"),
+        ("en-US", "{count, plural, one {{role, select, admin {# admin} other {# user}}} other {# users}}"),
+        ("en-US", "{price, currency, USD} / {size, bytes} / {size, bytes, binary} / {count, number, compact}"),
+        ("de-CH", "Total: {price} and {count, plural, one {# item} other {# items}}"),
+        ("ru-RU", "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"),
+        ("en-US", r#".input {$count :number}
+.match $count
+0 {{No files}}
+one {{Saved {#bold}{$count} file{/bold}}}
+* {{Saved {#bold}{$count} files{/bold} ({$size :bytes})}}"#),
+        ("en-US", r#".input {$count :number}
+.match $gender $count
+female 0 {{No files}}
+female one {{She saved {#link href=$url target=_blank rel=external}1 file{/link}}}
+female * {{She saved {#link href=$url target=_blank rel=external}{$count} files{/link}{#br/}done}}
+* * {{Saved {$count}}}"#),
+        ("fr-FR", r#".local $fmt = {$price :currency code=$cur}
+{{Total: {$fmt} ({$ratio :percent input=ratio minFractionDigits=$dp})}}"#),
+        ("en-US", r#".local $a = {1000 :number} .local $b = {$a} .match $b 1000 {{thousand: {$b}}} * {{other}}"#),
+        ("en-US", r#"{$size :bytes base=$b decimals=$dp} {#script}alert(1){/script} {#link href=$bad_url onclick=evil}{$name}{/link}"#),
+        ("ar", r#".input {$count :number} .match $count zero {{0}} one {{1}} two {{2}} few {{few}} many {{many: {$count}}} * {{other}}"#),
+        ("de-DE", r#".input {$missing :string} .match $missing || {{empty}} * {{fallback: {$missing}}}"#),
+    ]
+
+    let buf = std.bytes.Bytes.with_capacity(128u64)
+    let i = 0u64
+    while i < cases.len() {
+        let loc = Locale.parse(cases[i].0)?
+        let tpl = cases[i].1
+        let compiled = CompiledMessage.compile(tpl)?
+
+        let want_plain = format_message(loc, tpl, args)?
+        assert compiled.format(loc, args) == want_plain
+        buf.clear()
+        compiled.format_into(loc, args, mut buf)
+        assert (try buf.to_str()).ok() == .Some(want_plain)
+
+        let want_html = format_message_html(loc, tpl, args)?.as_str().to_owned()
+        assert compiled.format_html(loc, args).as_str() == want_html
+        buf.clear()
+        compiled.format_html_into(loc, args, mut buf)
+        assert (try buf.to_str()).ok() == .Some(want_html)
+
+        let want_parts = format_message_parts(loc, tpl, args)?
+        assert compiled.format_parts(loc, args) == want_parts
+
+        let want_ph = extract_placeholders(tpl)?
+        assert compiled.placeholders() == want_ph
+        i = i + 1u64
+    }
+
+    // Fail-fast rejection on malformed ICU1 and MF2 templates.
+    for bad in [
+        "{unclosed",
+        "{count, plural, one {#}}",
+        r#"{#bold}unclosed"#,
+        r#"{$p :currency code=ZZZ}"#,
+        r#".match $x one {{a}}"#,
+        r#".local $a = {$x} .input {$x :number} {{{$a}}}"#,
+    ] {
+        assert (try CompiledMessage.compile(bad)).is_err()
+    }
+}
+
+test "CompiledCatalog fails fast on bad templates and preserves exact script-safe fallbacks" {
+    let en = Locale.parse("en")?
+    let es = Locale.parse("es")?
+    let sr_rs = Locale.parse("sr-RS")?
+    let sr = Locale.parse("sr")?
+    let sr_latn_rs = Locale.parse("sr-Latn-RS")?
+    let zh = Locale.parse("zh")?
+    let zh_hant_tw = Locale.parse("zh-Hant-TW")?
+    let pt_br = Locale.parse("pt-BR")?
+
+    // Fail-fast compilation rejects malformed template in ANY locale at load time.
+    let bad_cat = Catalog.new(en)
+    bad_cat.add_locale(en, [("ok", r#"Hello {$name}"#)])
+    bad_cat.add_locale(es, [("ok", r#"Hola {#bold}unclosed"#)])
+    assert (try bad_cat.compile()).is_err()
+
+    // Script-safe multi-locale catalog compilation & parity across registered and unregistered locales.
+    let cat = Catalog.new(en)
+    cat.add_locale(en, [
+        ("hello", r#"Hello {$name}!"#),
+        ("save", r#"Save {#bold}{$n :number}{/bold}"#),
+    ])
+    cat.add_locale(es, [("hello", r#"¡Hola {$name}!"#)])
+    cat.add_locale(sr_rs, [("hello", r#"Здраво (RS) {$name}"#)])
+    cat.add_locale(sr, [("hello", r#"Здраво {$name}"#)])
+    cat.add_locale(zh, [("save", r#"保存 {#bold}{$n :number}{/bold}"#)])
+    cat.add_locale(zh_hant_tw, [("save", r#"儲存 {#bold}{$n :number}{/bold}"#)])
+    cat.add_locale(pt_br, [("hello", r#"Olá {$name}!"#)])
+
+    let compiled = cat.compile()?
+    assert compiled.base() == en
+    assert compiled.locales().len() == 7u64
+    assert compiled.map_capacity_bytes() > 0u64
+
+    let args = [arg_str("name", "Ada"), arg_i64("n", 1200i64)]
+    // Registered and unregistered locales (including -u- extensions and variants) match Catalog identically.
+    let probes = [
+        Locale.parse("en")?,
+        Locale.parse("en-US-u-hc-h23")?,
+        Locale.parse("es-MX")?,
+        Locale.parse("pt")?,
+        Locale.parse("zh-Hans")?,
+        Locale.parse("zh-Hant")?,
+        Locale.parse("zh-TW")?,
+        Locale.parse("zh-Hant-1996")?,
+        Locale.parse("sr-Cyrl")?,
+        Locale.parse("sr-Latn")?,
+        Locale.parse("sr-Latn-RS")?,
+    ]
+    for loc in probes {
+        assert compiled.format(loc, "hello", args)? == cat.format(loc, "hello", args)?
+        assert compiled.format_html(loc, "save", args)?.as_str() == cat.format_html(loc, "save", args)?.as_str()
+    }
+    // Verify sr-Latn never leaked Cyrillic sr/sr-RS (fell back to en).
+    assert compiled.format(Locale.parse("sr-Latn")?, "hello", args)? == "Hello Ada!"
+    // Adding sr-Latn-RS resolves sr-Latn -> sr-Latn-RS.
+    cat.add_locale(sr_latn_rs, [("hello", r#"Zdravo (Latn) {$name}"#)])
+    let compiled2 = cat.compile()?
+    assert compiled2.format(Locale.parse("sr-Latn")?, "hello", args)? == "Zdravo (Latn) Ada"
+    assert compiled2.format(Locale.parse("sr-Latn-RS-ekavsk")?, "hello", args)? == "Zdravo (Latn) Ada"
+    assert compiled2.format_parts(en, "save", args)? == cat.format_parts(en, "save", args)?
+    assert compiled2.format_or_key(en, "missing.key", args) == "missing.key"
+    assert compiled2.lookup(en, "hello").is_some()
+    assert compiled2.lookup(en, "missing.key").is_none()
+}
+
+test "Catalog SecureMap keying and capacity_bytes budget enforcement stay atomic" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let custom_key = std.crypto.SipKey.from_bytes([
+        1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8,
+        9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8,
+    ])
+
+    let keyed = Catalog.from_json_with_sip_key(en, en, r#"{"a": "Hello {$x}", "b": "World"}"#, custom_key)?
+    assert keyed.map_capacity_bytes() > 0u64
+    assert keyed.format(en, "a", [arg_str("x", "Blood")])? == "Hello Blood"
+    let compiled = keyed.compile_with_sip_key(custom_key)?
+    assert compiled.format(en, "a", [arg_str("x", "Blood")])? == "Hello Blood"
+    assert compiled.map_capacity_bytes() > 0u64
+
+    // Tight capacity_bytes budget rejects merge_json atomically without adding locale bucket.
+    let tiny_budget = Catalog.with_budget(en, custom_key, 256u64)
+    let res = try tiny_budget.merge_json(de, r#"{"k1":"v1","k2":"v2","k3":"v3","k4":"v4","k5":"v5","k6":"v6","k7":"v7","k8":"v8","k9":"v9","k10":"v10"}"#)
+    assert res.is_err()
+    assert tiny_budget.locales().len() == 1u64
+}
+
+test "zero-clone Translator works with borrowed Catalog, CompiledCatalog, and *_into writers" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de")?
+    let de_de = Locale.parse("de-DE")?
+    let de_at = Locale.parse("de-AT")?
+
+    let cat = Catalog.from_json(en, en, r#"{"cta": "Save {#bold}{$n :number}{/bold} files"}"#)?
+    cat.merge_json(de, r#"{"cta": "{#bold}{$n :number}{/bold} Dateien speichern"}"#)?
+    let compiled = cat.compile()?
+
+    // Zero-clone borrowed raw Catalog + zero-clone borrowed CompiledCatalog (registered + fallback).
+    let tr_raw = Translator.new(de_de, cat)
+    let tr_comp = Translator.from_compiled(de, compiled)
+    let tr_fb = Translator.from_compiled(de_at, compiled)
+    let tr_empty = Translator.for_locale(Locale.parse("en-US-u-hc-h23")?)
+
+    let args = [arg_i64("n", 1234i64)]
+    assert tr_raw.t("cta", args)? == "1.234 Dateien speichern"
+    assert tr_comp.t("cta", args)? == "1.234 Dateien speichern"
+    assert tr_fb.t("cta", args)? == "1.234 Dateien speichern"
+    assert tr_comp.html("cta", args)?.as_str() == "<strong>1.234</strong> Dateien speichern"
+    assert tr_comp.parts("cta", args)?.len() == 4u64
+    assert tr_comp.t_or_key("absent", args) == "absent"
+    assert (try tr_empty.t("cta", args)).is_err()
+
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    tr_comp.t_into("cta", args, mut out)?
+    assert (try out.to_str()).ok() == .Some("1.234 Dateien speichern")
+    out.clear()
+    tr_comp.html_into("cta", args, mut out)?
+    assert (try out.to_str()).ok() == .Some("<strong>1.234</strong> Dateien speichern")
+    out.clear()
+    tr_empty.time_into(std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }, .Short, .Auto, mut out)
+    assert (try out.to_str()).ok() == .Some("15:05")
+    out.clear()
+    tr_comp.bytes_into(2_500_000u64, mut out)
+    assert (try out.to_str()).ok() == .Some("2,5\u{00A0}MB")
+    out.clear()
+    tr_comp.list_into(["A", "B", "C"], .Conjunction, mut out)
+    assert (try out.to_str()).ok() == .Some("A, B und C")
+    out.clear()
+    tr_comp.relative_into(-1i64, .Day, .Auto, mut out)
+    assert (try out.to_str()).ok() == .Some("gestern")
+}

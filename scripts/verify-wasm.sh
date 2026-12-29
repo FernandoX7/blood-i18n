@@ -105,9 +105,17 @@ pub fn i18n_wasm_smoke() -> u32 {
     let json = r#"{"msg":{"cta":".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold}}} * {{Save {#bold}{$n} files{/bold}}}"}}"#
     let .Some(en) = (try i18n.Locale.parse("en-US")).ok() else { return 7u32 }
     let .Some(cat) = (try i18n.Catalog.from_json(en, en, json)).ok() else { return 8u32 }
-    let tr = i18n.Translator.new(en, cat)
+    let .Some(en_hc) = (try i18n.Locale.parse("en-US-u-hc-h23")).ok() else { return 18u32 }
+    let .Some(compiled) = (try cat.compile()).ok() else { return 19u32 }
+    let tr = i18n.Translator.from_compiled(en_hc, compiled)
     let .Some(rendered) = (try tr.html("msg.cta", [i18n.arg_i64("n", 3i64)])).ok() else { return 9u32 }
     if rendered.as_str() != "Save <strong>3 files</strong>" { return 10u32 }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    if (try tr.html_into("msg.cta", [i18n.arg_i64("n", 3i64)], mut out)).is_err() { return 20u32 }
+    if (try out.to_str()).ok() != .Some("Save <strong>3 files</strong>") { return 21u32 }
+    out.clear()
+    tr.time_into(std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }, .Short, .Auto, mut out)
+    if (try out.to_str()).ok() != .Some("15:05") { return 22u32 }
 
     let .Some(pt_br) = (try i18n.Locale.parse("pt-BR")).ok() else { return 11u32 }
     if i18n.endonym(pt_br) != "Português (Brasil)" { return 12u32 }

@@ -186,49 +186,52 @@ pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta {
     }
 }
 
-/// Returns the default ISO 4217 currency for `locale`'s effective region.
+/// Returns the default ISO 4217 currency for `locale`'s effective region. Zero heap allocs.
 pub fn default_currency(locale: Locale) -> CurrencyCode {
-    let reg = locale.effective_region()
-    match reg {
-        .Some("US") => .USD
-        .Some("GB") => .GBP
-        .Some("DE") | .Some("FR") | .Some("ES") | .Some("IT") | .Some("NL") | .Some("FI") | .Some("AT") | .Some("BE") | .Some("IE") | .Some("PT") | .Some("GR") | .Some("EE") | .Some("LV") | .Some("LT") | .Some("SK") | .Some("SI") | .Some("HR") => .EUR
-        .Some("JP") => .JPY
-        .Some("CN") => .CNY
-        .Some("IN") => .INR
-        .Some("BR") => .BRL
-        .Some("KR") => .KRW
-        .Some("PL") => .PLN
-        .Some("RU") => .RUB
-        .Some("TR") => .TRY
-        .Some("ID") => .IDR
-        .Some("VN") => .VND
-        .Some("CA") => .CAD
-        .Some("AU") => .AUD
-        .Some("CH") => .CHF
-        .Some("MX") => .MXN
-        .Some("SE") => .SEK
-        .Some("DK") => .DKK
-        .Some("NO") => .NOK
-        .Some("CZ") => .CZK
-        .Some("RO") => .RON
-        .Some("UA") => .UAH
-        .Some("TH") => .THB
-        .Some("SG") => .SGD
-        .Some("HK") => .HKD
-        .Some("TW") => .TWD
-        .Some("NZ") => .NZD
-        .Some("ZA") => .ZAR
-        .Some("SA") => .SAR
-        .Some("AE") => .AED
-        .Some("IL") => .ILS
-        .Some("CL") => .CLP
-        .Some("IS") => .ISK
-        .Some("KW") => .KWD
-        .Some("BH") => .BHD
-        .Some("OM") => .OMR
-        .Some("JO") => .JOD
-        .Some("TN") => .TND
+    let .Some(reg) = effective_region_subtag(locale) else { return .USD }
+    match reg.raw {
+        0x55530000u32 => .USD // US
+        0x47420000u32 => .GBP // GB
+        0x44450000u32 | 0x46520000u32 | 0x45530000u32 | 0x49540000u32 | 0x4E4C0000u32
+        | 0x46490000u32 | 0x41540000u32 | 0x42450000u32 | 0x49450000u32 | 0x50540000u32
+        | 0x47520000u32 | 0x45450000u32 | 0x4C560000u32 | 0x4C540000u32 | 0x534B0000u32
+        | 0x53490000u32 | 0x48520000u32 => .EUR
+        0x4A500000u32 => .JPY // JP
+        0x434E0000u32 => .CNY // CN
+        0x494E0000u32 => .INR // IN
+        0x42520000u32 => .BRL // BR
+        0x4B520000u32 => .KRW // KR
+        0x504C0000u32 => .PLN // PL
+        0x52550000u32 => .RUB // RU
+        0x54520000u32 => .TRY // TR
+        0x49440000u32 => .IDR // ID
+        0x564E0000u32 => .VND // VN
+        0x43410000u32 => .CAD // CA
+        0x41550000u32 => .AUD // AU
+        0x43480000u32 => .CHF // CH
+        0x4D580000u32 => .MXN // MX
+        0x53450000u32 => .SEK // SE
+        0x444B0000u32 => .DKK // DK
+        0x4E4F0000u32 => .NOK // NO
+        0x435A0000u32 => .CZK // CZ
+        0x524F0000u32 => .RON // RO
+        0x55410000u32 => .UAH // UA
+        0x54480000u32 => .THB // TH
+        0x53470000u32 => .SGD // SG
+        0x484B0000u32 => .HKD // HK
+        0x54570000u32 => .TWD // TW
+        0x4E5A0000u32 => .NZD // NZ
+        0x5A410000u32 => .ZAR // ZA
+        0x53410000u32 => .SAR // SA
+        0x41450000u32 => .AED // AE
+        0x494C0000u32 => .ILS // IL
+        0x434C0000u32 => .CLP // CL
+        0x49530000u32 => .ISK // IS
+        0x4B570000u32 => .KWD // KW
+        0x42480000u32 => .BHD // BH
+        0x4F4D0000u32 => .OMR // OM
+        0x4A4F0000u32 => .JOD // JO
+        0x544E0000u32 => .TND // TN
         _ => .USD
     }
 }
@@ -347,65 +350,77 @@ priv struct CurrencyLayout {
 
 priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
     let lang = locale.language
-    let reg = locale.region_code()
+    let reg = locale.r#region
 
-    // Swiss German / Italian place CHF/currency prefix with space and signed accounting.
-    if reg == .Some("CH") && (lang == "de" || lang == "it") {
-        return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
-    }
-    // Latin American Spanish regional overrides matching CLDR / ICU 78.3.
-    if lang == "es" {
-        if reg == .Some("AR") || reg == .Some("UY") {
-            return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: true }
-        }
-        if reg == .Some("CO") || reg == .Some("PE") {
+    if reg is .Some(r) {
+        // Swiss German / Italian place CHF/currency prefix with space and signed accounting.
+        if r == REG_CH && (lang == LANG_DE || lang == LANG_IT) {
             return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
         }
-        if reg == .Some("DO") {
-            return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
+        // Latin American Spanish regional overrides matching CLDR / ICU 78.3.
+        if lang == LANG_ES {
+            match r.raw {
+                0x41520000u32 | 0x55590000u32 => { // AR, UY
+                    return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: true }
+                }
+                0x434F0000u32 | 0x50450000u32 => { // CO, PE
+                    return CurrencyLayout { prefix: true, sep: NBSP, accounting_parens: false }
+                }
+                0x444F0000u32 => { // DO
+                    return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: true }
+                }
+                0x4D580000u32 | 0x55530000u32 | 0x34313900u32 | 0x47540000u32
+                | 0x50410000u32 | 0x50520000u32 | 0x434C0000u32 | 0x45430000u32 => {
+                    return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: false }
+                }
+                _ => ()
+            }
         }
-        if reg == .Some("MX") || reg == .Some("US") || reg == .Some("419") || reg == .Some("GT") || reg == .Some("PA") || reg == .Some("PR") || reg == .Some("CL") || reg == .Some("EC") {
-            return CurrencyLayout { prefix: true, sep: if is_code { NBSP } else { "" }, accounting_parens: false }
+        // European Portuguese (pt-PT) places currency as suffix with parenthesized accounting.
+        if lang == LANG_PT && r == REG_PT {
+            return CurrencyLayout { prefix: false, sep: NBSP, accounting_parens: true }
         }
-    }
-    // European Portuguese (pt-PT) places currency as suffix with parenthesized accounting.
-    if lang == "pt" && reg == .Some("PT") {
-        return CurrencyLayout { prefix: false, sep: NBSP, accounting_parens: true }
     }
 
-    match lang {
-        // Prefix tight, parenthesized accounting (`($19.99)`, `(¥1,500)`, `(₩1,500)`, `(฿19.99)`).
-        "en" | "ja" | "zh" | "ko" | "th" => CurrencyLayout {
+    match lang.raw {
+        // Prefix tight, parenthesized accounting (en, ja, zh, ko, th).
+        0x656E000000000000u64 | 0x6A61000000000000u64 | 0x7A68000000000000u64
+        | 0x6B6F000000000000u64 | 0x7468000000000000u64 => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: true
         }
-        // Prefix tight, signed accounting (`-₹19.99`, `-₺19,99`, `-Rp19.990`).
-        "hi" | "tr" | "id" => CurrencyLayout {
+        // Prefix tight, signed accounting (hi, tr, id).
+        0x6869000000000000u64 | 0x7472000000000000u64 | 0x6964000000000000u64 => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: false
         }
-        // Prefix with NBSP, parenthesized accounting (`(€\u{00A0}19,99)`).
-        "nl" => CurrencyLayout {
+        // Prefix with NBSP, parenthesized accounting (nl).
+        0x6E6C000000000000u64 => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: true
         }
-        // Prefix with NBSP, signed accounting (`-R$\u{00A0}19,99` for `pt-BR`).
-        "pt" => CurrencyLayout {
+        // Prefix with NBSP, signed accounting (pt-BR).
+        0x7074000000000000u64 => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: false
         }
-        // Suffix with NBSP, parenthesized accounting (`(19,99\u{00A0}€)`, `(19,99\u{00A0}zł)`).
-        "fr" | "pl" | "ro" | "sk" | "nb" | "no" | "nn" => CurrencyLayout {
+        // Suffix with NBSP, parenthesized accounting (fr, pl, ro, sk, nb, no, nn).
+        0x6672000000000000u64 | 0x706C000000000000u64 | 0x726F000000000000u64
+        | 0x736B000000000000u64 | 0x6E62000000000000u64 | 0x6E6F000000000000u64
+        | 0x6E6E000000000000u64 => CurrencyLayout {
             prefix: false
             sep: NBSP
             accounting_parens: true
         }
-        // Suffix with NBSP, signed accounting (`-19,99\u{00A0}€`, `-19,99\u{00A0}₽`, `-20\u{00A0}₫`).
-        "de" | "es" | "it" | "ru" | "uk" | "vi" | "cs" | "sv" | "da" | "fi" => CurrencyLayout {
+        // Suffix with NBSP, signed accounting (de, es, it, ru, uk, vi, cs, sv, da, fi).
+        0x6465000000000000u64 | 0x6573000000000000u64 | 0x6974000000000000u64
+        | 0x7275000000000000u64 | 0x756B000000000000u64 | 0x7669000000000000u64
+        | 0x6373000000000000u64 | 0x7376000000000000u64 | 0x6461000000000000u64
+        | 0x6669000000000000u64 => CurrencyLayout {
             prefix: false
             sep: NBSP
             accounting_parens: false

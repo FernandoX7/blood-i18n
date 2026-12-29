@@ -7,9 +7,11 @@ test "version returns package semver" {
 
 test "Locale.parse normalizes case, underscore separators, and legacy aliases" {
     let en_us = Locale.parse("EN-us")?
-    assert en_us.language == "en"
+    assert en_us.language == Language.parse("en")?
+    assert en_us.language_code() == "en"
+    assert en_us.language.to_str() == "en"
     assert en_us.script == .None
-    assert en_us.r#region == .Some("US")
+    assert en_us.r#region == .Some(Region.parse("US")?)
     assert en_us.region_code() == .Some("US")
     assert en_us.to_bcp47() == "en-US"
 
@@ -57,9 +59,12 @@ test "Locale.parse handles UN M.49 numeric regions, variants, and BCP 47 extensi
     assert de_var.variants == ["1996"]
     assert de_var.to_bcp47() == "de-DE-1996"
 
-    // Valid extensions are validated and stripped cleanly.
-    let ext = Locale.parse("en-US-u-ca-gregory-nu-latn-x-priv-1")?
-    assert ext.to_bcp47() == "en-US"
+    // Valid -u- Unicode extensions are preserved in canonical order while -x- private use is stripped.
+    let ext = Locale.parse("en-US-u-nu-latn-ca-gregory-x-priv-1")?
+    assert ext.to_bcp47() == "en-US-u-ca-gregory-nu-latn"
+    assert ext.calendar() == .Some("gregory")
+    assert ext.numbering_system() == .Some("latn")
+    assert ext.without_extensions().to_bcp47() == "en-US"
 
     // Locale.from_parts canonicalizes equivalently and rejects misplaced subtags.
     let built = Locale.from_parts("ZH", .None, .Some("cn"), [])?
@@ -102,21 +107,23 @@ test "Locale likely subtags, minimize, og_locale, url_slug, and fallback_chain" 
     assert Locale.parse("ko")?.to_og_locale() == "ko_KR"
     assert Locale.parse("hi")?.to_og_locale() == "hi_IN"
 
-    // Fallback chains strip variants -> region -> script.
+    // Fallback chains strip -u- extensions -> variants -> region -> script (`NonEmptyVec<Locale>`).
     let zh_cn = Locale.parse("zh-CN")?
     let zh_chain = zh_cn.fallback_chain()
     assert zh_chain.len() == 3u64
-    assert zh_chain[0u64].to_bcp47() == "zh-Hans-CN"
-    assert zh_chain[1u64].to_bcp47() == "zh-Hans"
-    assert zh_chain[2u64].to_bcp47() == "zh"
+    let zh_s = zh_chain.as_slice()
+    assert zh_s[0u64].to_bcp47() == "zh-Hans-CN"
+    assert zh_s[1u64].to_bcp47() == "zh-Hans"
+    assert zh_s[2u64].to_bcp47() == "zh"
 
     let de_v = Locale.parse("de-Latn-DE-1996")?
     let de_chain = de_v.fallback_chain()
     assert de_chain.len() == 4u64
-    assert de_chain[0u64].to_bcp47() == "de-Latn-DE-1996"
-    assert de_chain[1u64].to_bcp47() == "de-Latn-DE"
-    assert de_chain[2u64].to_bcp47() == "de-Latn"
-    assert de_chain[3u64].to_bcp47() == "de"
+    let de_s = de_chain.as_slice()
+    assert de_s[0u64].to_bcp47() == "de-Latn-DE-1996"
+    assert de_s[1u64].to_bcp47() == "de-Latn-DE"
+    assert de_s[2u64].to_bcp47() == "de-Latn"
+    assert de_s[3u64].to_bcp47() == "de"
 }
 
 test "Locale.parse rejects malformed, duplicate, oversized, and non-ASCII inputs" {
@@ -206,4 +213,82 @@ test "Locale.direction and is_rtl cover RTL languages, scripts, and explicit scr
         assert loc.direction() == .Ltr
         assert !loc.is_rtl()
     }
+}
+
+test "inline Copy subtag value types support exact Ord, Eq, Show, and zero-alloc write_into" {
+    let l_ar = Language.parse("AR")?
+    let l_en = Language.parse("en")?
+    let l_fil = Language.parse("FIL")?
+    assert l_ar.to_str() == "ar" && l_ar.len() == 2u64
+    assert l_en.to_str() == "en" && l_en.len() == 2u64
+    assert l_fil.to_str() == "fil" && l_fil.len() == 3u64
+    assert l_ar < l_en && l_en < l_fil
+    assert "$l_fil" == "fil"
+
+    let s_arab = Script.parse("arab")?
+    let s_latn = Script.parse("LATN")?
+    assert s_arab.to_str() == "Arab" && s_arab.len() == 4u64
+    assert s_latn.to_str() == "Latn" && s_arab < s_latn
+    assert "$s_latn" == "Latn"
+
+    let r_419 = Region.parse("419")?
+    let r_de = Region.parse("de")?
+    let r_us = Region.parse("us")?
+    assert r_419.to_str() == "419" && r_419.len() == 3u64
+    assert r_de.to_str() == "DE" && r_de.len() == 2u64
+    assert r_419 < r_de && r_de < r_us
+    assert "$r_us" == "US"
+
+    assert (try Language.parse("e")).is_err()
+    assert (try Language.parse("12")).is_err()
+    assert (try Script.parse("lat")).is_err()
+    assert (try Region.parse("USA")).is_err()
+}
+
+test "BCP 47 -u- Unicode extensions preserve ca, co, hc, ms, nu in canonical alphabetical order" {
+    let full = Locale.parse("en-US-u-nu-arabext-ms-metric-hc-h23-co-phonebk-ca-islamic-umalqura")?
+    assert full.calendar() == .Some("islamic-umalqura")
+    assert full.collation() == .Some("phonebk")
+    assert full.hour_cycle() == .Some(.H23)
+    assert full.measurement() == .Some("metric")
+    assert full.numbering_system() == .Some("arabext")
+    assert full.to_bcp47() == "en-US-u-ca-islamic-umalqura-co-phonebk-hc-h23-ms-metric-nu-arabext"
+    assert Locale.parse(full.to_bcp47())? == full
+
+    // Duplicate -u- keys keep the first occurrence; unknown keys / boolean true are stripped cleanly.
+    let dup = Locale.parse("de-DE-u-attr1-hc-h12-hc-h24-ca-true-kf-upper-nu-latn-x-priv")?
+    assert dup.hour_cycle() == .Some(.H12)
+    assert dup.calendar().is_none()
+    assert dup.numbering_system() == .Some("latn")
+    assert dup.to_bcp47() == "de-DE-u-hc-h12-nu-latn"
+
+    // Compound calendar types (e.g. islamic-civil) and HourCycle.parse round-trip cleanly.
+    let civil = Locale.parse("ar-SA-u-ca-islamic-civil-hc-h11")?
+    assert civil.calendar() == .Some("islamic-civil")
+    assert civil.hour_cycle() == .Some(.H11)
+    assert civil.to_bcp47() == "ar-SA-u-ca-islamic-civil-hc-h11"
+    assert HourCycle.parse("H24") == .Some(.H24)
+    assert HourCycle.parse("h99").is_none()
+
+    // add_likely_subtags and minimize preserve -u- extensions.
+    let zh_ext = Locale.parse("zh-u-nu-hans-hc-h23")?
+    let zh_full = zh_ext.add_likely_subtags()
+    assert zh_full.script_code() == .Some("Hans")
+    assert full.script_code().is_none()
+    assert zh_full.to_bcp47() == "zh-Hans-CN-u-hc-h23-nu-hans"
+    assert zh_full.minimize().to_bcp47() == "zh-u-hc-h23-nu-hans"
+
+    // NonEmptyVec fallback_chain strips -u- extensions first, then variants -> region -> script.
+    let chain = Locale.parse("de-DE-1996-u-hc-h23")?.fallback_chain()
+    assert chain.len() == 4u64
+    let sl = chain.as_slice()
+    assert sl[0u64].to_bcp47() == "de-DE-1996-u-hc-h23"
+    assert sl[1u64].to_bcp47() == "de-DE-1996"
+    assert sl[2u64].to_bcp47() == "de-DE"
+    assert sl[3u64].to_bcp47() == "de"
+
+    // to_bcp47_into matches to_bcp47 exactly.
+    let buf = std.bytes.Bytes.with_capacity(64u64)
+    full.to_bcp47_into(mut buf)
+    assert (try buf.to_str()).ok() == .Some(full.to_bcp47())
 }
