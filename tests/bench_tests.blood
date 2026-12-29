@@ -344,3 +344,87 @@ pub fn bench_compiled_mf2_datetime_bidi(mut b: std.perf.Bencher) -> u64 {
     }
     acc
 }
+
+/// Benchmark zero-allocation CLDR `MeasureUnit` formatting (Slavic pluralized long + compound `Per`).
+pub fn bench_format_measure_into(mut b: std.perf.Bencher) -> u64 {
+    let pl = bench_loc("pl-PL")
+    let en = bench_loc("en-US")
+    let v5 = decimal.Decimal.from_i64(5i64)
+    let v8 = (try decimal.Decimal.parse("6.4")).ok() ?? decimal.Decimal.ZERO
+    let opts_long = MeasureOptions { width: .Long, number: NumberOptions.fixed(0u8) }
+    let opts_per = MeasureOptions { width: .Short, number: NumberOptions.fixed(1u8) }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_measure_into(pl, v5, .Length(.Kilometer), opts_long, mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        format_measure_into(en, v8, .Per(.Volume(.Liter), .Length(.Kilometer)), opts_per, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark zero-allocation `DurationFormat` (`Short` unit list + `Digital` clock).
+pub fn bench_format_duration_into(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let fi = bench_loc("fi-FI")
+    let fields = DurationFields { hours: 2i64, minutes: 15i64, seconds: 30i64 }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_duration_into(en, fields, .Short, mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        format_duration_into(fi, fields, .Digital, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark zero-allocation localized currency, pluralized measure, and CLDR date ranges.
+pub fn bench_format_ranges_into(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let pl = bench_loc("pl-PL")
+    let s10 = (try decimal.Decimal.parse("10.00")).ok() ?? decimal.Decimal.ZERO
+    let e25 = (try decimal.Decimal.parse("25.00")).ok() ?? decimal.Decimal.ZERO
+    let d1 = (try std.time.date(2026i32, 12u8, 26u8)).ok() ?? std.time.Date { year: 2026i32, month: 12u8, day: 26u8 }
+    let d2 = (try std.time.date(2026i32, 12u8, 28u8)).ok() ?? std.time.Date { year: 2026i32, month: 12u8, day: 28u8 }
+    let c_opts = CurrencyOptions.default()
+    let m_opts = MeasureOptions { width: .Long, number: NumberOptions.fixed(0u8) }
+    let out = std.bytes.Bytes.with_capacity(96u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_currency_range_into(en, s10, e25, .USD, c_opts, mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        format_measure_range_into(pl, decimal.Decimal.from_i64(1i64), decimal.Decimal.from_i64(5i64), .Length(.Kilometer), m_opts, mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        format_date_range_into(en, d1, d2, .YMMMd, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}
+
+/// Benchmark zero-allocation CLDR `DateSkeleton` (`yMMMdjm` + `yMMMM` standalone).
+pub fn bench_format_date_skeleton_into(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let pl = bench_loc("pl-PL")
+    let d = (try std.time.date(2026i32, 12u8, 26u8)).ok() ?? std.time.Date { year: 2026i32, month: 12u8, day: 26u8 }
+    let dt = std.time.DateTime { date: d, time: std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 0u8, nano: 0u32 } }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        format_datetime_skeleton_into(en, dt, .YMMMdJm, mut out)
+        acc = acc.wrapping_add(out.len())
+        out.clear()
+        format_date_skeleton_into(pl, d, .YMMMM, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}

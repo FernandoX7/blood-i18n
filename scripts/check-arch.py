@@ -29,13 +29,16 @@ ROOT = SCRIPT_DIR.parent
 SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 
 CORE_MODULES = {
-    "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "display_names.blood", "list.blood",
+    "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "measure.blood", "measure_types.blood", "display_names.blood", "list.blood",
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood",
-    "data/cldr_dates.blood", "data/cldr_display.blood", "data/blob.blood", "data/provider.blood",
+    "data/cldr_dates.blood", "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood",
+    "data/blob.blood", "data/blob_ext.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood",
     "locale/locale_data.blood", "locale/negotiate.blood", "locale/bidi.blood",
     "number/number.blood", "number/number_parse.blood", "number/currency.blood",
+    "number/number_range.blood", "number/number_parts.blood",
     "datetime/datetime.blood", "datetime/datetime_data.blood", "datetime/relative_time.blood",
+    "datetime/duration.blood", "datetime/skeleton.blood", "datetime/date_range.blood", "datetime/date_parts.blood",
 }
 MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",

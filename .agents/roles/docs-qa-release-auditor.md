@@ -32,6 +32,7 @@ owns:
   - tests/verify_fuzz_phase2_tests.blood
   - tests/verify_fuzz_phase4_tests.blood
   - tests/verify_fuzz_phase5_tests.blood
+  - tests/verify_fuzz_phase6_tests.blood
 reads:
   - i18n.blood
   - data/
@@ -40,6 +41,8 @@ reads:
   - plural.blood
   - number/
   - units.blood
+  - measure.blood
+  - measure_types.blood
   - datetime/
   - display_names.blood
   - list.blood
@@ -56,6 +59,8 @@ forbidden:
   - plural_operands.blood
   - number/
   - units.blood
+  - measure.blood
+  - measure_types.blood
   - datetime/
   - display_names.blood
   - list.blood
