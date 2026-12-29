@@ -6,7 +6,7 @@ Path-scoped rules for deterministic verification sensors, sensor regression test
 
 1. **Modular Sensor Layout (stdlib-only, `<= 400` lines enforced per `.py` module):**
    - Entrypoints: `check-harness.py`, `check-arch.py`, `test-sensors.py` (each sets `sys.dont_write_bytecode = True` before local imports).
-   - Shared helpers: `blood_lexer.py`, `yaml_frontmatter.py`, `yaml_flow.py`, `yaml_subset.py`, `ci_audit.py`, `markdown_links.py`, and test modules `sensor_tests_{arch,harness,ci}.py`.
+   - Shared helpers: `blood_lexer.py`, `arch_localizer.py`, `yaml_frontmatter.py`, `yaml_flow.py`, `yaml_subset.py`, `ci_audit.py`, `markdown_links.py`, and test modules `sensor_tests_{arch,harness,ci,localizer}.py`.
 2. **Zero-Bytecode Discipline:**
    - Never leave `__pycache__/` or `*.pyc` artifacts; shell scripts MUST export `PYTHONDONTWRITEBYTECODE=1` and invoke `python3 -B`.
 3. **Subfolder, Lexicon & WASM Budget Enforcement:**

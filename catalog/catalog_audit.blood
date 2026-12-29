@@ -13,6 +13,10 @@ pub enum AuditIssueKind {
     PlaceholderMismatch
     UntranslatedValue
     MissingPluralBranch
+    MarkupMismatch
+    DisallowedHtmlTag
+    TerminalHazard
+    ExcessiveExpansion
 }
 
 /// A single defect reported by `CatalogAudit.verify`.
@@ -29,6 +33,10 @@ pub struct AuditOptions {
     pub check_extra_keys: bool = true
     pub check_untranslated: bool = false
     pub check_plural_branches: bool = false
+    pub check_markup: bool = true
+    pub check_disallowed_html_tags: bool = true
+    pub check_term_hazards: bool = true
+    pub max_expansion_permille: Option<u64> = .None
     pub allow_identical_keys: Vec<str> = []
 }
 
@@ -49,30 +57,6 @@ pub struct AuditReport {
 /// Returns `true` when zero issues were found.
 pub fn AuditReport.is_clean(r: AuditReport) -> bool {
     r.issues.is_empty()
-}
-
-/// Formats a concise multi-line human-readable summary of all audit issues.
-pub fn AuditReport.summary(r: AuditReport) -> str {
-    let b = std.text.Builder.with_capacity(128u64)
-    b.push_str("CatalogAudit: ")
-    b.push_u64(r.checked_locales)
-    b.push_str(" locale(s), ")
-    b.push_u64(r.base_keys)
-    b.push_str(" base key(s), ")
-    b.push_u64(r.issues.len())
-    b.push_str(" issue(s)")
-    for iss in r.issues {
-        b.push_str("\n  [")
-        b.push_str(iss.locale)
-        b.push_str("] ")
-        b.push_str(iss.key)
-        b.push_str(": ")
-        b.push_show(iss.kind)
-        b.push_str(" (")
-        b.push_str(iss.detail)
-        b.push_str(")")
-    }
-    b.finish()
 }
 
 /// Catalog integrity verifier for CI and test suites.
@@ -112,6 +96,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
     }
     base_keys.sort()
     let base_placeholders: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
+    let base_markup: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
 
     let ki = 0u64
     while ki < base_keys.len() {
@@ -119,12 +104,10 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
         if base_bundle.get_view_str(k) is .Some(v) {
             let v_owned = v.to_owned()
             if v_owned.trim().is_empty() {
-                issues.push(AuditIssue {
-                    locale: base_tag.clone()
-                    key: k.clone()
-                    kind: .EmptyValue
-                    detail: "base translation is empty"
-                })
+                push_issue(mut issues, base_tag, k, .EmptyValue, "base translation is empty")
+            }
+            if options.check_term_hazards {
+                audit_terminal_hazards(base_tag, k, v_owned, mut issues)
             }
             match (try extract_placeholders(v_owned)) {
                 .Ok(ph) => {
@@ -132,13 +115,18 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                     if options.check_plural_branches {
                         audit_plural_branches(catalog.base_locale, base_tag, k, v_owned, mut issues)
                     }
+                    if options.check_markup || options.check_disallowed_html_tags {
+                        if (try extract_mf2_markup_audit(v_owned)) is .Ok((tags, disallowed)) {
+                            if options.check_disallowed_html_tags {
+                                push_disallowed_tag_issues(base_tag, k, disallowed.view_of(), mut issues)
+                            }
+                            if options.check_markup {
+                                base_markup.insert(k.clone(), move tags)
+                            }
+                        }
+                    }
                 }
-                .Err(e) => issues.push(AuditIssue {
-                    locale: base_tag.clone()
-                    key: k.clone()
-                    kind: .InvalidTemplate
-                    detail: "$e"
-                })
+                .Err(e) => push_issue(mut issues, base_tag, k, .InvalidTemplate, "$e")
             }
         }
         ki = ki + 1u64
@@ -157,57 +145,56 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
             while bi < base_keys.len() {
                 let k = base_keys[bi]
                 match target.get_view_str(k) {
-                    .None => issues.push(AuditIssue {
-                        locale: tag.clone()
-                        key: k.clone()
-                        kind: .MissingKey
-                        detail: "key present in base locale '$base_tag' is missing"
-                    })
+                    .None => push_issue(mut issues, tag, k, .MissingKey, "key present in base locale '$base_tag' is missing")
                     .Some(tv) => {
                         let tv_owned = tv.to_owned()
                         if tv_owned.trim().is_empty() {
-                            issues.push(AuditIssue {
-                                locale: tag.clone()
-                                key: k.clone()
-                                kind: .EmptyValue
-                                detail: "translation value is empty or whitespace"
-                            })
+                            push_issue(mut issues, tag, k, .EmptyValue, "translation value is empty or whitespace")
+                        }
+                        if options.check_term_hazards {
+                            audit_terminal_hazards(tag, k, tv_owned, mut issues)
+                        }
+                        if options.max_expansion_permille is .Some(limit_permille) {
+                            if base_bundle.get_view_str(k) is .Some(bv) {
+                                audit_excessive_expansion(tag, k, limit_permille, bv.to_owned(), tv_owned, mut issues)
+                            }
                         }
                         if options.check_untranslated && !options.allow_identical_keys.contains(k) {
                             if base_bundle.get_view_str(k) is .Some(bv) {
                                 let bv_owned = bv.to_owned()
                                 if tv_owned == bv_owned && has_translatable_text(bv_owned) {
-                                    issues.push(AuditIssue {
-                                        locale: tag.clone()
-                                        key: k.clone()
-                                        kind: .UntranslatedValue
-                                        detail: "value is identical to base locale '$base_tag'"
-                                    })
+                                    push_issue(mut issues, tag, k, .UntranslatedValue, "value is identical to base locale '$base_tag'")
                                 }
                             }
                         }
                         match (try extract_placeholders(tv_owned)) {
-                            .Err(e) => issues.push(AuditIssue {
-                                locale: tag.clone()
-                                key: k.clone()
-                                kind: .InvalidTemplate
-                                detail: "$e"
-                            })
+                            .Err(e) => push_issue(mut issues, tag, k, .InvalidTemplate, "$e")
                             .Ok(t_ph) => {
                                 if base_placeholders.get_view(k) is .Some(b_ph) {
                                     if t_ph.view_of() != b_ph.view_of() {
                                         let want = std.text.join(b_ph.clone(), ", ")
                                         let got = std.text.join(t_ph, ", ")
-                                        issues.push(AuditIssue {
-                                            locale: tag.clone()
-                                            key: k.clone()
-                                            kind: .PlaceholderMismatch
-                                            detail: "expected placeholders [$want], found [$got]"
-                                        })
+                                        push_issue(mut issues, tag, k, .PlaceholderMismatch, "expected placeholders [$want], found [$got]")
                                     }
                                 }
                                 if options.check_plural_branches {
                                     audit_plural_branches(loc, tag, k, tv_owned, mut issues)
+                                }
+                                if options.check_markup || options.check_disallowed_html_tags {
+                                    if (try extract_mf2_markup_audit(tv_owned)) is .Ok((t_tags, t_disallowed)) {
+                                        if options.check_disallowed_html_tags {
+                                            push_disallowed_tag_issues(tag, k, t_disallowed.view_of(), mut issues)
+                                        }
+                                        if options.check_markup {
+                                            if base_markup.get_view(k) is .Some(b_tags) {
+                                                if t_tags.view_of() != b_tags.view_of() {
+                                                    let want_m = std.text.join(b_tags.clone(), ", ")
+                                                    let got_m = std.text.join(t_tags, ", ")
+                                                    push_issue(mut issues, tag, k, .MarkupMismatch, "expected markup tags [$want_m], found [$got_m]")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -229,12 +216,7 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                 while ti < t_keys.len() {
                     let tk = t_keys[ti]
                     if !base_bundle.contains_str(tk) {
-                        issues.push(AuditIssue {
-                            locale: tag.clone()
-                            key: tk.clone()
-                            kind: .ExtraKey
-                            detail: "key absent from base locale '$base_tag'"
-                        })
+                        push_issue(mut issues, tag, tk, .ExtraKey, "key absent from base locale '$base_tag'")
                     }
                     ti = ti + 1u64
                 }
@@ -262,30 +244,17 @@ pub fn CatalogAudit.assert_clean(
     }
 }
 
-priv fn audit_plural_branches(
-    loc: Locale,
-    tag: str,
-    key: str,
-    tpl: str,
-    mut issues: Vec<AuditIssue>,
-) {
+priv fn audit_plural_branches(loc: Locale, tag: str, key: str, tpl: str, mut issues: Vec<AuditIssue>) {
     let specs = (try extract_plural_specs(tpl)).ok() ?? []
     for spec in specs {
         let required = required_plural_categories(loc, spec.ordinal)
         let missing: Vec<str> = []
         for cat in required {
-            if !spec.present.contains(cat) {
-                missing.push(cat.as_str())
-            }
+            if !spec.present.contains(cat) { missing.push(cat.as_str()) }
         }
         if !missing.is_empty() {
             let joined = std.text.join(missing, ", ")
-            issues.push(AuditIssue {
-                locale: tag.clone()
-                key: key.clone()
-                kind: .MissingPluralBranch
-                detail: "plural selector '${spec.var_name}' missing CLDR categories: $joined"
-            })
+            push_issue(mut issues, tag, key, .MissingPluralBranch, "plural selector '${spec.var_name}' missing CLDR categories: $joined")
         }
     }
 }
@@ -342,4 +311,170 @@ priv fn has_translatable_text(tpl: str) -> bool {
         }
     }
     false
+}
+
+priv fn audit_terminal_hazards(tag: str, key: str, tpl: str, mut issues: Vec<AuditIssue>) {
+    let raw: [u8] = tpl
+    let i = 0u64
+    let n = raw.len()
+    while i < n {
+        if std.text.term_hazard_at(raw, i) is .Some(d) {
+            let cp: u32 = d.c
+            if cp != 0x09u32 && cp != 0x0Au32 {
+                let hex = format_u_hex(cp)
+                push_issue(mut issues, tag, key, .TerminalHazard, "terminal hazard $hex at byte $i")
+                return
+            }
+            i = i + d.len
+        } else {
+            i = i + 1u64
+        }
+    }
+}
+
+priv fn format_u_hex(cp: u32) -> str {
+    let b = std.bytes.Bytes.with_capacity(8u64)
+    b.push_str("U+")
+    let digits: u32 = if cp > 0xFFFFu32 { 6u32 } else { 4u32 }
+    let shift = (digits - 1u32) * 4u32
+    let k = 0u32
+    while k < digits {
+        let nib = ((cp >> shift) & 0xFu32).to_u8()
+        let ch = if nib < 10u8 { 48u8 + nib } else { 55u8 + nib }
+        b.push_byte(ch)
+        if shift >= 4u32 { shift = shift - 4u32 }
+        k = k + 1u32
+    }
+    (try b.into_str()).ok() ?? "U+0000"
+}
+
+priv fn audit_excessive_expansion(tag: str, key: str, limit_permille: u64, base_tpl: str, target_tpl: str, mut issues: Vec<AuditIssue>) {
+    let base_chars = count_utf8_scalars(base_tpl)
+    if base_chars == 0u64 { return }
+    let target_chars = count_utf8_scalars(target_tpl)
+    if exceeds_permille(target_chars, base_chars, limit_permille) {
+        push_issue(mut issues, tag, key, .ExcessiveExpansion, "target length $target_chars chars exceeds $limit_permille permille of base $base_chars chars")
+    }
+}
+
+priv fn count_utf8_scalars(s: str) -> u64 {
+    let raw: [u8] = s
+    let count = 0u64
+    let i = 0u64
+    while i < raw.len() {
+        if (raw[i] & 0xC0u8) != 0x80u8 {
+            count = count + 1u64
+        }
+        i = i + 1u64
+    }
+    count
+}
+
+priv fn mul_u64_wide(x: u64, y: u64) -> (u64, u64) {
+    let mask = 0xFFFFFFFFu64
+    let x0 = x & mask
+    let x1 = x >> 32u64
+    let y0 = y & mask
+    let y1 = y >> 32u64
+    let p00 = x0 * y0
+    let p01 = x0 * y1
+    let p10 = x1 * y0
+    let p11 = x1 * y1
+    let mid = (p00 >> 32u64) + (p01 & mask) + (p10 & mask)
+    let lo = (p00 & mask) | ((mid & mask) << 32u64)
+    let hi = p11 + (p01 >> 32u64) + (p10 >> 32u64) + (mid >> 32u64)
+    (hi, lo)
+}
+
+priv fn exceeds_permille(target_chars: u64, base_chars: u64, limit_permille: u64) -> bool {
+    if base_chars == 0u64 || target_chars == 0u64 { return false }
+    if limit_permille == 0u64 { return true }
+    let (a_hi, a_lo) = mul_u64_wide(target_chars, 1000u64)
+    let (b_hi, b_lo) = mul_u64_wide(base_chars, limit_permille)
+    a_hi > b_hi || (a_hi == b_hi && a_lo > b_lo)
+}
+
+priv fn extract_mf2_markup_audit(tpl: str) -> (Vec<str>, Vec<str>) fails { Error } {
+    if !is_mf2_template(tpl) {
+        return ([], [])
+    }
+    let msg = parse_mf2_message(tpl)?
+    let raw: [u8] = tpl
+    let tags: Vec<str> = []
+    let disallowed: Vec<str> = []
+    if !msg.selectors.is_empty() {
+        for v in msg.variants {
+            collect_pattern_markup_audit(tpl, raw, v.body_start, v.body_end, mut tags, mut disallowed)?
+        }
+    } else {
+        collect_pattern_markup_audit(tpl, raw, msg.pattern_start, msg.pattern_end, mut tags, mut disallowed)?
+    }
+    tags.sort()
+    disallowed.sort()
+    (dedup_sorted_strings(tags), dedup_sorted_strings(disallowed))
+}
+
+priv fn collect_pattern_markup_audit(
+    src: str,
+    raw: [u8],
+    start: u64,
+    end: u64,
+    mut tags: Vec<str>,
+    mut disallowed: Vec<str>,
+) -> () fails { Error } {
+    let empty_env: Vec<Mf2Binding> = []
+    let empty_args: Vec<ArgEntry> = []
+    let dummy_names: Vec<str> = []
+    let i = start
+    while i < end {
+        let b = raw[i]
+        if b == 92u8 {
+            i = if i + 1u64 < end { i + 2u64 } else { end }
+            continue
+        }
+        if b == 123u8 {
+            let after_ws = skip_ws(raw, i + 1u64, end)
+            if after_ws >= end { break }
+            if raw[after_ws] == 35u8 {
+                let (mname, _, standalone, after_tag) = parse_mf2_open_markup(
+                    src, raw, after_ws, end, empty_env.view_of(), empty_args.view_of(), false, mut dummy_names,
+                )?
+                let lower = std.text.ascii_lower_str(mname)
+                tags.push(lower.clone())
+                if standalone {
+                    if lower != "br" && lower != "wbr" {
+                        disallowed.push("markup tag '{#$mname/}' is not an allowlisted standalone HTML tag")
+                    }
+                } else if lower == "br" || lower == "wbr" {
+                    disallowed.push("void HTML tag '{#$mname}' must be used as standalone '{#$mname/}'")
+                } else if map_allowlisted_open_tag(lower).is_empty() {
+                    disallowed.push("markup tag '{#$mname}' is not in the HTML allowlist")
+                }
+                i = after_tag
+                continue
+            }
+            if raw[after_ws] == 47u8 {
+                let (_, after_tag) = parse_mf2_close_markup(src, raw, after_ws, end)?
+                i = after_tag
+                continue
+            }
+            let (_, after_expr) = parse_mf2_expr(src, raw, i, end)?
+            i = after_expr
+            continue
+        }
+        i = i + 1u64
+    }
+    ()
+}
+
+priv fn push_issue(mut issues: Vec<AuditIssue>, locale: str, key: str, kind: AuditIssueKind, detail: str) {
+    issues.push(AuditIssue { locale: locale.clone(), key: key.clone(), kind, detail: detail.clone() })
+}
+
+priv fn push_disallowed_tag_issues(tag: str, key: str, details: [str], mut issues: Vec<AuditIssue>) {
+    let i = 0u64
+    while i < details.len() {
+        push_issue(mut issues, tag, key, .DisallowedHtmlTag, details[i].clone())
+        i = i + 1u64
+    }
 }

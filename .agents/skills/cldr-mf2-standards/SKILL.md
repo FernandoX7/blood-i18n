@@ -32,9 +32,10 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
   - Allow only the 16 allowlisted tags (`strong/bold`, `b`, `em/italic`, `i`, `u`, `del/s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `a/link`, `br`, `wbr`).
   - Validate every anchor `href` through `html.Url.parse` (allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while stripping `javascript:`, `data:`, `vbscript:`, and control bytes).
   - Always enforce `rel="noopener noreferrer"` on `target="_blank"` links and escape text/attributes via `html`.
-- **Catalog & Audit (`catalog/catalog.blood`, `catalog/catalog_audit.blood`, `catalog/translator.blood`):**
-  - Enforce `MAX_JSON_CATALOG_LEN`, `MAX_JSON_CATALOG_DEPTH`, and `MAX_JSON_CATALOG_KEYS` with atomic failure on malformed JSON.
-  - Keep `CatalogAudit` aligned with `required_plural_categories` (`AuditIssueKind.MissingPluralBranch`), placeholder parity, and ICU1/MF2 syntax validation.
+- **Catalog, Effects & Audit (`catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood`):**
+  - Enforce `MAX_JSON_CATALOG_LEN`, `MAX_JSON_CATALOG_DEPTH`, `MAX_JSON_CATALOG_KEYS`, and `MAX_CATALOG_MAP_BYTES` (`std.SecureMap` + `capacity_bytes`) with atomic failure on malformed JSON.
+  - Keep pure `service Localizer` (`Localizer.Catalog`, `Localizer.Static`, `Localizer.Keys`, `Localizer.Pseudo` for `en-XA`/`ar-XB`) strictly `caps: []` with zero host service leaks and XSS-safe `html`/`html_into`.
+  - Keep `CatalogAudit` v2 aligned with `required_plural_categories` (`MissingPluralBranch`), `MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard` (`std.text.term_hazard_at`), optional `ExcessiveExpansion`, placeholder parity, ICU1/MF2 syntax, and `AuditReport.to_json()` / `to_sarif()` (`2.1.0`).
 
 ## 4. Required Verification
 

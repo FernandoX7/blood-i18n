@@ -1,0 +1,205 @@
+/// Human-readable, JSON, and SARIF 2.1.0 report serializers for `CatalogAudit`.
+namespace i18n
+
+/// Formats a concise multi-line human-readable summary of all audit issues.
+pub fn AuditReport.summary(r: AuditReport) -> str {
+    let b = std.text.Builder.with_capacity(128u64)
+    b.push_str("CatalogAudit: ")
+    b.push_u64(r.checked_locales)
+    b.push_str(" locale(s), ")
+    b.push_u64(r.base_keys)
+    b.push_str(" base key(s), ")
+    b.push_u64(r.issues.len())
+    b.push_str(" issue(s)")
+    for iss in r.issues {
+        b.push_str("\n  [")
+        b.push_str(iss.locale)
+        b.push_str("] ")
+        b.push_str(iss.key)
+        b.push_str(": ")
+        b.push_show(iss.kind)
+        b.push_str(" (")
+        b.push_str(iss.detail)
+        b.push_str(")")
+    }
+    b.finish()
+}
+
+/// Serializes `r` into RFC 8259 JSON via `std.json.Writer` with canonical `rule_id` and `level`.
+pub fn AuditReport.to_json(r: AuditReport) -> str {
+    let w = std.json.Writer.with_capacity(256u64)
+    w.begin_object()
+    w.field_u64("checked_locales", r.checked_locales)
+    w.field_u64("base_keys", r.base_keys)
+    w.field_bool("clean", r.is_clean())
+    w.field_u64("issue_count", r.issues.len())
+    w.key("issues")
+    w.begin_array()
+    let i = 0u64
+    while i < r.issues.len() {
+        let iss = r.issues[i]
+        w.begin_object()
+        w.field_str("locale", iss.locale)
+        w.field_str("key", iss.key)
+        w.field_str("kind", audit_issue_kind_name(iss.kind))
+        w.field_str("rule_id", audit_issue_rule_id(iss.kind))
+        w.field_str("level", audit_issue_level(iss.kind))
+        w.field_str("detail", iss.detail)
+        w.end_object()
+        i = i + 1u64
+    }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+/// Serializes `r` into SARIF `2.1.0` JSON via `std.json.Writer` for CI code-scanning upload.
+pub fn AuditReport.to_sarif(r: AuditReport) -> str {
+    let w = std.json.Writer.with_capacity(1024u64)
+    w.begin_object()
+    w.field_str("$$schema", "https://json.schemastore.org/sarif-2.1.0.json")
+    w.field_str("version", "2.1.0")
+    w.key("runs")
+    w.begin_array()
+    w.begin_object()
+    w.key("tool")
+    w.begin_object()
+    w.key("driver")
+    w.begin_object()
+    w.field_str("name", "blood-i18n CatalogAudit")
+    w.field_str("version", VERSION)
+    w.field_str("informationUri", "https://github.com/FernandoX7/blood-i18n")
+    w.key("rules")
+    w.begin_array()
+    write_all_sarif_rules(mut w)
+    w.end_array()
+    w.end_object()
+    w.end_object()
+    w.key("results")
+    w.begin_array()
+    let i = 0u64
+    while i < r.issues.len() {
+        let iss = r.issues[i]
+        w.begin_object()
+        w.field_str("ruleId", audit_issue_rule_id(iss.kind))
+        w.field_str("level", audit_issue_level(iss.kind))
+        w.key("message")
+        w.begin_object()
+        w.field_str("text", "[${iss.locale}] ${iss.key}: ${iss.detail}")
+        w.end_object()
+        w.key("locations")
+        w.begin_array()
+        w.begin_object()
+        w.key("logicalLocations")
+        w.begin_array()
+        w.begin_object()
+        w.field_str("name", iss.key)
+        w.field_str("fullyQualifiedName", "${iss.locale}:${iss.key}")
+        w.field_str("kind", "resource")
+        w.end_object()
+        w.end_array()
+        w.end_object()
+        w.end_array()
+        w.key("properties")
+        w.begin_object()
+        w.field_str("locale", iss.locale)
+        w.field_str("key", iss.key)
+        w.field_str("kind", audit_issue_kind_name(iss.kind))
+        w.end_object()
+        w.end_object()
+        i = i + 1u64
+    }
+    w.end_array()
+    w.end_object()
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+priv fn audit_issue_kind_name(kind: AuditIssueKind) -> str {
+    match kind {
+        .MissingKey => "MissingKey"
+        .ExtraKey => "ExtraKey"
+        .EmptyValue => "EmptyValue"
+        .InvalidTemplate => "InvalidTemplate"
+        .PlaceholderMismatch => "PlaceholderMismatch"
+        .UntranslatedValue => "UntranslatedValue"
+        .MissingPluralBranch => "MissingPluralBranch"
+        .MarkupMismatch => "MarkupMismatch"
+        .DisallowedHtmlTag => "DisallowedHtmlTag"
+        .TerminalHazard => "TerminalHazard"
+        .ExcessiveExpansion => "ExcessiveExpansion"
+    }
+}
+
+priv fn audit_issue_rule_id(kind: AuditIssueKind) -> str {
+    match kind {
+        .MissingKey => "i18n/missing-key"
+        .ExtraKey => "i18n/extra-key"
+        .EmptyValue => "i18n/empty-value"
+        .InvalidTemplate => "i18n/invalid-template"
+        .PlaceholderMismatch => "i18n/placeholder-mismatch"
+        .UntranslatedValue => "i18n/untranslated-value"
+        .MissingPluralBranch => "i18n/missing-plural-branch"
+        .MarkupMismatch => "i18n/markup-mismatch"
+        .DisallowedHtmlTag => "i18n/disallowed-html-tag"
+        .TerminalHazard => "i18n/terminal-hazard"
+        .ExcessiveExpansion => "i18n/excessive-expansion"
+    }
+}
+
+priv fn audit_issue_level(kind: AuditIssueKind) -> str {
+    match kind {
+        .ExtraKey | .UntranslatedValue | .ExcessiveExpansion => "warning"
+        _ => "error"
+    }
+}
+
+priv fn audit_issue_short_desc(kind: AuditIssueKind) -> str {
+    match kind {
+        .MissingKey => "Translation key present in base locale is missing in target locale."
+        .ExtraKey => "Translation key in target locale does not exist in base locale."
+        .EmptyValue => "Translation value is empty or contains only whitespace."
+        .InvalidTemplate => "Message template failed ICU1 or MessageFormat 2.0 validation."
+        .PlaceholderMismatch => "Target template placeholder set differs from base locale."
+        .UntranslatedValue => "Target translation value is identical to base locale."
+        .MissingPluralBranch => "Plural selector is missing required CLDR plural categories."
+        .MarkupMismatch => "Target template inline MF2 markup tag set differs from base locale."
+        .DisallowedHtmlTag => "Template uses an inline MF2 markup tag outside the HTML allowlist."
+        .TerminalHazard => "Template contains a terminal control or BiDi spoofing character."
+        .ExcessiveExpansion => "Target template length exceeds configured permille expansion threshold."
+    }
+}
+
+priv fn write_all_sarif_rules(mut w: std.json.Writer) {
+    let kinds: [AuditIssueKind; 11] = [
+        .MissingKey,
+        .ExtraKey,
+        .EmptyValue,
+        .InvalidTemplate,
+        .PlaceholderMismatch,
+        .UntranslatedValue,
+        .MissingPluralBranch,
+        .MarkupMismatch,
+        .DisallowedHtmlTag,
+        .TerminalHazard,
+        .ExcessiveExpansion,
+    ]
+    let i = 0u64
+    while i < 11u64 {
+        let k = kinds[i]
+        w.begin_object()
+        w.field_str("id", audit_issue_rule_id(k))
+        w.field_str("name", audit_issue_kind_name(k))
+        w.key("shortDescription")
+        w.begin_object()
+        w.field_str("text", audit_issue_short_desc(k))
+        w.end_object()
+        w.key("defaultConfiguration")
+        w.begin_object()
+        w.field_str("level", audit_issue_level(k))
+        w.end_object()
+        w.end_object()
+        i = i + 1u64
+    }
+}

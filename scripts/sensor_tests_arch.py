@@ -42,20 +42,20 @@ def _make_minimal_arch_repo(tmp: Path) -> Path:
     consts = "\n".join(f"pub const {c}: u64 = 1u64" for c in ARCH.REQUIRED_DOS_CONSTANTS)
     lint_cmd = 'blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n'
     files = {
-        "package.blood": 'Package {\n  name: "i18n"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: []\n}\n',
+        "package.blood": 'Package {\n  name: "i18n"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: []\n}\n',
         "blood-lint.json": '{"lexicon": true}\n',
         "examples/package.blood": (
-            'Package {\n  name: "ex"\n  version: "0.2.2"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
+            'Package {\n  name: "ex"\n  version: "0.3.0"\n  toolchain: "0.0.26"\n  caps: [.Stdio]\n'
             '  deps: [Dep { name: "i18n", source: .Path { path: ".." } }]\n}\n'
         ),
-        "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.2.2"\n{consts}\npub fn ok_env(e: std.sys.EnvMap) -> u64 {{ 0u64 }}\n',
+        "i18n.blood": f'namespace i18n\npub const VERSION: str = "0.3.0"\n{consts}\npub fn ok_env(e: std.sys.EnvMap) -> u64 {{ 0u64 }}\n',
         "message_parts.blood": "namespace i18n\npub fn check_url(s: str) { let _ = html.Url.parse(s) }\n",
         "tests/bench_tests.blood": "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
         "scripts/gate.sh": f"#!/usr/bin/env bash\n{lint_cmd}",
         ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
         "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
-        "scripts/verify-wasm.sh": 'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.2.2"\nif len(data) > max_bytes:\n  pass\n',
+        "scripts/verify-wasm.sh": 'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.3.0"\nif len(data) > max_bytes:\n  pass\n',
     }
     for rel, body in files.items():
         (tmp / rel).write_text(body, encoding="utf-8")
@@ -185,8 +185,8 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             wasm_p = root / "scripts" / "verify-wasm.sh"
             wasm_orig = wasm_p.read_text(encoding="utf-8")
             for bad_wasm in (
-                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.2.2"\n',
-                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.2.2"\n',
+                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "0.3.0"\n',
+                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "0.3.0"\n',
             ):
                 wasm_p.write_text(bad_wasm, encoding="utf-8")
                 m_errs = []
