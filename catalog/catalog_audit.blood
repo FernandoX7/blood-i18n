@@ -17,6 +17,7 @@ pub enum AuditIssueKind {
     DisallowedHtmlTag
     TerminalHazard
     ExcessiveExpansion
+    PlaceholderTypeMismatch
 }
 
 /// A single defect reported by `CatalogAudit.verify`.
@@ -36,6 +37,7 @@ pub struct AuditOptions {
     pub check_markup: bool = true
     pub check_disallowed_html_tags: bool = true
     pub check_term_hazards: bool = true
+    pub check_placeholder_types: bool = true
     pub max_expansion_permille: Option<u64> = .None
     pub allow_identical_keys: Vec<str> = []
 }
@@ -111,6 +113,9 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
             }
             match (try extract_placeholders(v_owned)) {
                 .Ok(ph) => {
+                    if options.check_placeholder_types {
+                        audit_placeholder_types(base_tag, k, v_owned, ph.view_of(), catalog.metadata(k), .None, mut issues)
+                    }
                     base_placeholders.insert(k.clone(), move ph)
                     if options.check_plural_branches {
                         audit_plural_branches(catalog.base_locale, base_tag, k, v_owned, mut issues)
@@ -173,9 +178,12 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
                                 if base_placeholders.get_view(k) is .Some(b_ph) {
                                     if t_ph.view_of() != b_ph.view_of() {
                                         let want = std.text.join(b_ph.clone(), ", ")
-                                        let got = std.text.join(t_ph, ", ")
+                                        let got = std.text.join(t_ph.clone(), ", ")
                                         push_issue(mut issues, tag, k, .PlaceholderMismatch, "expected placeholders [$want], found [$got]")
                                     }
+                                }
+                                if options.check_placeholder_types {
+                                    audit_placeholder_types(tag, k, tv_owned, t_ph.view_of(), catalog.metadata(k), catalog.metadata_for(loc, k), mut issues)
                                 }
                                 if options.check_plural_branches {
                                     audit_plural_branches(loc, tag, k, tv_owned, mut issues)

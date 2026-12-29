@@ -7,7 +7,7 @@ Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harnes
 Every file in the repo has exactly one owner (zero overlap, enforced by `scripts/check-harness.py`):
 
 - [`core-standards-engineer.md`](roles/core-standards-engineer.md): Pure-Blood `i18n.blood`, `data/`, `tools/cldrgen/`, `locale/`, `plural*.blood`, `number/`, `units.blood`, `measure*.blood`, `datetime/`, `text/`, `collation/`, `display_names.blood`, `list.blood`, and their 12 test suites.
-- [`message-catalog-engineer.md`](roles/message-catalog-engineer.md): `message.blood`, `message_parts.blood`, `mf2/`, `catalog/` (`Catalog`, `CatalogAudit`, `Localizer`, `Translator`), and all 4 message/MF2/Localizer test suites.
+- [`message-catalog-engineer.md`](roles/message-catalog-engineer.md): `message.blood`, `message_parts.blood`, `mf2/`, `catalog/` (`Catalog`, ARB/XLIFF 2.0/PO, `CatalogAudit`, `Localizer`, `Translator`), `gen/` (`i18n.gen`), and all 7 message/MF2/Localizer/TMS/codegen test suites.
 - [`docs-qa-release-auditor.md`](roles/docs-qa-release-auditor.md): Manifests (`package.blood`, `package.lock`, `blood-lint.json`), root & nested `AGENTS.md` (including `tools/AGENTS.md`), `.agents/`, `.githooks/`, `.github/`, `assets/`, `docs/`, `examples/`, `scripts/`, `tests/bench_tests.blood`, and `tests/verify_fuzz*.blood`.
 
 ## Progressive Skills (`.agents/skills/`)

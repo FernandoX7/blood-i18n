@@ -21,6 +21,7 @@ pub struct Catalog {
     priv max_map_bytes: u64
     priv bundles: std.SecureMap<Locale, std.SecureMap<str, str>>
     priv locale_order: Vec<Locale>
+    priv metadata_store: Option<std.SecureMap<str, str>>
 }
 
 /// Creates a new empty `Catalog` anchored at `base_locale` using the deterministic
@@ -48,6 +49,7 @@ pub fn Catalog.with_budget(
         max_map_bytes
         bundles: std.SecureMap.with_key<Locale, std.SecureMap<str, str>>(key)
         locale_order: []
+        metadata_store: .None
     }
     ensure_locale_bucket(mut c, base_locale)
     c
@@ -80,6 +82,10 @@ pub fn Catalog.map_capacity_bytes(c: Catalog) -> u64 {
         let b_bytes = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) ?? std.u64.MAX
         total = total.saturating_add(b_bytes)
         i = i + 1u64
+    }
+    if c.metadata_store is .Some(ms) {
+        let m_bytes = std.SecureMap.capacity_bytes<str, str>(ms.len()) ?? std.u64.MAX
+        total = total.saturating_add(m_bytes)
     }
     total
 }

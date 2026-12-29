@@ -58,6 +58,21 @@ pub const MAX_CATALOG_MAP_BYTES: u64 = 16_777_216u64
 /// Maximum accepted byte length for a binary `.bdat` CLDR data pack loaded by `BlobProvider` (32 MiB).
 pub const MAX_DATA_BLOB_BYTES: u64 = 33_554_432u64
 
+/// Maximum accepted byte length for ARB, XLIFF 2.0, and Gettext `.po` catalog payloads (4 MiB).
+pub const MAX_TMS_CATALOG_LEN: u64 = 4_194_304u64
+
+/// Maximum XML element nesting depth permitted in XLIFF 2.0 catalog parsing.
+pub const MAX_XLIFF_DEPTH: u64 = 32u64
+
+/// Maximum concatenated quoted string chunks per Gettext `.po` directive.
+pub const MAX_PO_LINE_CONTINUATIONS: u64 = 1024u64
+
+/// Maximum message keys accepted by `i18n.gen` compile-time code generation.
+pub const MAX_GEN_KEYS: u64 = 16384u64
+
+/// Maximum locales accepted by `i18n.gen` compile-time code generation.
+pub const MAX_GEN_LOCALES: u64 = 256u64
+
 /// Typed recoverable failure raised by parsers, formatters, validators, and data providers.
 @derive(Eq, Show)
 pub enum Error {
@@ -79,6 +94,10 @@ pub enum Error {
     MissingKey { locale: str, key: str }
     /// Corrupt, truncated, or invalid binary `.bdat` CLDR data pack.
     InvalidDataBlob { at: u64, detail: str }
+    /// Malformed or unsupported XLIFF 2.0 catalog payload.
+    InvalidXliff { at: u64, detail: str }
+    /// Malformed or unsupported Gettext `.po` catalog payload.
+    InvalidPo { at: u64, detail: str }
 }
 
 /// Library version string.

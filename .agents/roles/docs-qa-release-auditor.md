@@ -36,6 +36,7 @@ owns:
   - tests/verify_fuzz_phase5_tests.blood
   - tests/verify_fuzz_phase6_tests.blood
   - tests/verify_fuzz_phase7_tests.blood
+  - tests/verify_fuzz_phase8_tests.blood
 reads:
   - i18n.blood
   - data/
@@ -55,6 +56,7 @@ reads:
   - message_parts.blood
   - mf2/
   - catalog/
+  - gen/
 forbidden:
   - i18n.blood
   - data/
@@ -75,6 +77,7 @@ forbidden:
   - message_parts.blood
   - mf2/
   - catalog/
+  - gen/
 required_skills:
   - blood-ground-truth
   - cldr-data-pipeline
