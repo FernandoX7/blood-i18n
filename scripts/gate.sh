@@ -10,6 +10,7 @@ python3 -B scripts/check-harness.py
 python3 -B scripts/check-arch.py
 python3 -B scripts/test-sensors.py
 python3 -B tools/cldrgen/cldrgen.py --check
+python3 -B tools/conformancegen/conformancegen.py --check
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f"
 done
@@ -35,7 +36,9 @@ blood lint --dead \
   --entry i18n.bench_translator_from_compiled \
   --entry i18n.bench_localizer_catalog_html_into \
   --entry i18n.bench_parse_decimal_arab \
-  --entry i18n.bench_data_provider_baked
+  --entry i18n.bench_data_provider_baked \
+  --entry i18n.bench_text_direction_detect \
+  --entry i18n.bench_compiled_mf2_datetime_bidi
 python3 -B - <<'PY'
 import json, subprocess, sys
 

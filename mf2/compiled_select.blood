@@ -15,7 +15,9 @@ priv fn operand_to_decimal(msg: CompiledMessage, op: CompiledOperand, args: [Arg
                 .Int(v) => .Some(decimal.Decimal.from_i64(v))
                 .UInt(v) => .Some(decimal.Decimal.from_u64(v))
                 .Decimal(d) => .Some(d)
+                .Unit { value, unit: _ } => .Some(value)
                 .Text(s) => { let p: Option<decimal.Decimal> = try decimal.Decimal.parse(s); p }
+                _ => .None
             }
         }
         .Decl(di) => operand_to_decimal(msg, msg.decls[di.to_u64()].eff_raw_source, args)
@@ -32,7 +34,9 @@ priv fn operand_to_operands(msg: CompiledMessage, op: CompiledOperand, args: [Ar
                 .Int(v) => .Some(PluralOperands.from_i64(v))
                 .UInt(v) => .Some(PluralOperands.from_u64(v))
                 .Decimal(d) => .Some(PluralOperands.from_decimal(d))
+                .Unit { value, unit: _ } => .Some(PluralOperands.from_decimal(value))
                 .Text(s) => (try PluralOperands.parse(s)).ok()
+                _ => .None
             }
         }
         .Decl(di) => operand_to_operands(msg, msg.decls[di.to_u64()].eff_raw_source, args)
@@ -61,10 +65,44 @@ priv fn operand_is_present(msg: CompiledMessage, op: CompiledOperand, args: [Arg
     }
 }
 
+priv fn operand_to_message_arg(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> Option<MessageArg> {
+    match op {
+        .Empty => .None
+        .Literal { start, len } => .Some(.Text(pool_slice(msg, start, len).to_owned()))
+        .Arg(ai) => match find_arg_idx(msg, ai, args) {
+            .Some(idx) => .Some(args[idx].value.clone())
+            .None => .None
+        }
+        .Decl(di) => operand_to_message_arg(msg, msg.decls[di.to_u64()].eff_raw_source, args)
+    }
+}
+
+priv fn build_compiled_custom_ctx(msg: CompiledMessage, locale: Locale, fn_name: str, raw_src: CompiledOperand, spec: CompiledFormatSpec, args: [ArgEntry]) -> Mf2FunctionContext needs { Mf2Functions } {
+    let opts: Vec<TagAttr> = Vec.with_capacity<TagAttr>(spec.custom_opt_len.to_u64())
+    let os = spec.custom_opt_start.to_u64()
+    let oe = os + spec.custom_opt_len.to_u64()
+    let i = os
+    while i < oe {
+        let a = msg.tag_attrs[i]
+        opts.push(TagAttr { name: pool_slice(msg, a.name_start, a.name_len).to_owned(), value: resolve_operand_str_val(msg, locale, a.val_operand, args) })
+        i = i + 1u64
+    }
+    let attrs: Vec<TagAttr> = Vec.with_capacity<TagAttr>(spec.custom_attr_len.to_u64())
+    let as0 = spec.custom_attr_start.to_u64()
+    let ae = as0 + spec.custom_attr_len.to_u64()
+    let j = as0
+    while j < ae {
+        let a = msg.tag_attrs[j]
+        attrs.push(TagAttr { name: pool_slice(msg, a.name_start, a.name_len).to_owned(), value: resolve_operand_str_val(msg, locale, a.val_operand, args) })
+        j = j + 1u64
+    }
+    Mf2FunctionContext { locale: locale.clone(), name: fn_name.clone(), operand: operand_to_message_arg(msg, raw_src, args), options: move opts, attributes: move attrs }
+}
+
 priv fn operand_is_numeric_arg(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> bool {
     if op is .Arg(ai) {
         if find_arg_idx(msg, ai, args) is .Some(idx) {
-            return match args[idx].value { .Int(_) | .UInt(_) | .Decimal(_) => true, _ => false }
+            return match args[idx].value { .Int(_) | .UInt(_) | .Decimal(_) | .Unit { .. } => true, _ => false }
         }
     }
     false
@@ -98,35 +136,32 @@ priv fn emit_operand_raw_str_into(
                     let n = (try d.format_into(mut buf)).ok() ?? 0u64
                     out.push_bytes(buf[0u64..n])
                 }
+                other => emit_text(arg_to_raw_str(.Some(other.clone())), escape_html, mut out)
             }
         }
         .Decl(di) => emit_operand_raw_str_into(msg, msg.decls[di.to_u64()].eff_raw_source, args, fallback, escape_html, mut out)
     }
 }
 
-priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: CompiledOperand, args: [ArgEntry]) -> str {
+priv fn resolve_operand_str_val(msg: CompiledMessage, locale: Locale, op: CompiledOperand, args: [ArgEntry]) -> str needs { Mf2Functions } {
     match op {
         .Empty => ""
         .Literal { start, len } => pool_slice(msg, start, len).to_owned()
         .Arg(ai) => {
             let .Some(idx) = find_arg_idx(msg, ai, args) else { return "" }
-            match args[idx].value {
-                .Text(s) => s.clone()
-                .Int(v) => "$v"
-                .UInt(v) => "$v"
-                .Decimal(d) => d.to_str()
-            }
+            arg_to_raw_str(.Some(args[idx].value.clone()))
         }
         .Decl(di) => {
             let out = std.bytes.Bytes.with_capacity(32u64)
             let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
-            eval_compiled_expr_into(msg, locale, d_expr, args, false, mut out)
+            let d_spec = resolve_dynamic_spec(msg, locale, d_expr.spec, args)
+            eval_compiled_expr_into(msg, locale, d_expr, d_spec, args, false, mut out)
             (try out.into_str()).ok() ?? ""
         }
     }
 }
 
-priv fn select_compiled_variant(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> u64 {
+priv fn select_compiled_variant(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> u64 needs { Mf2Functions } {
     let best_idx = 0u64
     let best_ranks = [0u8; 8]
     let found_any = false
@@ -166,7 +201,7 @@ priv fn ranks_array_greater(a: [u8; 8], b: [u8; 8], n: u64) -> bool {
 
 priv fn is_numeric_builtin(kind: BuiltinKind) -> bool {
     match kind {
-        .Number | .Integer | .Ordinal | .Compact | .Percent | .Currency | .Bytes => true
+        .Number | .Integer | .Ordinal | .Compact | .Percent | .Currency | .Bytes | .Unit | .Offset => true
         _ => false
     }
 }
@@ -177,7 +212,7 @@ priv fn score_compiled_key(
     sel: CompiledOperand,
     key: CompiledMatchKey,
     args: [ArgEntry],
-) -> u8 {
+) -> u8 needs { Mf2Functions } {
     if key.is_wildcard { return 1u8 }
     let (raw_src, base_spec, is_local_decl, decl_id_opt): (CompiledOperand, CompiledFormatSpec, bool, Option<u16>) = match sel {
         .Decl(di) => {
@@ -185,6 +220,15 @@ priv fn score_compiled_key(
             (d.eff_raw_source, d.eff_spec, d.is_local, .Some(di))
         }
         other => (other, CompiledFormatSpec {}, false, .None)
+    }
+    if base_spec.kind == .Custom {
+        let fn_name = pool_slice(msg, base_spec.str_opt_start, base_spec.str_opt_len.to_u32()).to_owned()
+        let ctx = build_compiled_custom_ctx(msg, locale, fn_name, raw_src, base_spec, args)
+        let key_s = pool_slice(msg, key.text_start, key.text_len).to_owned()
+        return match Mf2Functions.match_selector(ctx, key_s) {
+            .Ok(r) => r
+            .Err(_) => 0u8
+        }
     }
     if !operand_is_present(msg, raw_src, args) { return 0u8 }
     let spec = resolve_dynamic_spec(msg, locale, base_spec, args)
@@ -228,6 +272,7 @@ priv fn operand_raw_eq_str(msg: CompiledMessage, op: CompiledOperand, args: [Arg
                 .Int(v) => "$v" == want
                 .UInt(v) => "$v" == want
                 .Decimal(d) => d.to_str() == want
+                other => arg_to_raw_str(.Some(other.clone())) == want
             }
         }
         .Decl(di) => operand_raw_eq_str(msg, msg.decls[di.to_u64()].eff_raw_source, args, want)
@@ -267,11 +312,17 @@ priv fn compiled_selector_dec_op(
             if format_selector_range_operands(b.scaled, b.min_dp, b.max_dp) is .Some((_, op)) { return .Some((b.exact, op)) }
             return .Some((b.exact, PluralOperands.from_decimal(b.scaled)))
         }
-        .Number => {
-            let min_dp = if spec.has_min_dp { spec.min_dp } else { 0u8 }
+        .Number | .Unit => {
+            let min_dp = if spec.decimals != 255u8 { spec.decimals } else if spec.min_dp != 255u8 { spec.min_dp } else { 0u8 }
             if dec.scale() == 0u8 && min_dp == 0u8 { return .Some((dec, PluralOperands.from_decimal(dec))) }
-            let max_dp = std.num.max<u8>(if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }, min_dp)
+            let raw_max = if spec.decimals != 255u8 { spec.decimals } else if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
+            let max_dp = std.num.max<u8>(raw_max, min_dp)
             if format_selector_range_operands(dec, min_dp, max_dp) is .Some(res) { return .Some(res) }
+        }
+        .Offset => {
+            let delta = decimal.Decimal.from_u64(spec.offset_delta.to_u64())
+            let shifted = if spec.offset_mode == 1u8 { (try dec.checked_add(delta)).ok() ?? dec } else if spec.offset_mode == 2u8 { (try dec.checked_sub(delta)).ok() ?? dec } else { dec }
+            return .Some((shifted, PluralOperands.from_decimal(shifted)))
         }
         _ => ()
     }
@@ -321,7 +372,7 @@ priv fn resolve_compiled_tag_attrs(
     locale: Locale,
     tag: CompiledTag,
     args: [ArgEntry],
-) -> Vec<TagAttr> {
+) -> Vec<TagAttr> needs { Mf2Functions } {
     let attrs: Vec<TagAttr> = []
     let start = tag.attr_start.to_u64()
     let end = start + tag.attr_len.to_u64()
@@ -343,7 +394,7 @@ priv fn emit_compiled_open_tag_html(
     tag: CompiledTag,
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
-) {
+) needs { Mf2Functions } {
     if tag.html_tag == .None { return }
     if tag.attr_len == 0u16 {
         out.push_str(html_open_tag_literal(tag.html_tag))
@@ -410,7 +461,7 @@ priv fn html_tag_name(t: HtmlTagKind) -> str {
     match t {
         .B => "b", .Strong => "strong", .I => "i", .Em => "em", .U => "u", .Del => "del"
         .Code => "code", .Kbd => "kbd", .Mark => "mark", .Small => "small", .Sub => "sub"
-        .Sup => "sup", .Span => "span", .A => "a", .Br => "br", .Wbr => "wbr", .None => ""
+        .Sup => "sup", .Span => "span", .Bdi => "bdi", .A => "a", .Br => "br", .Wbr => "wbr", .None => ""
     }
 }
 
@@ -418,7 +469,7 @@ priv fn html_open_tag_literal(t: HtmlTagKind) -> str {
     match t {
         .B => "<b>", .Strong => "<strong>", .I => "<i>", .Em => "<em>", .U => "<u>", .Del => "<del>"
         .Code => "<code>", .Kbd => "<kbd>", .Mark => "<mark>", .Small => "<small>", .Sub => "<sub>"
-        .Sup => "<sup>", .Span => "<span>", .A => "<a>", _ => ""
+        .Sup => "<sup>", .Span => "<span>", .Bdi => "<bdi>", .A => "<a>", _ => ""
     }
 }
 
@@ -426,7 +477,7 @@ priv fn html_close_tag_literal(t: HtmlTagKind) -> str {
     match t {
         .B => "</b>", .Strong => "</strong>", .I => "</i>", .Em => "</em>", .U => "</u>", .Del => "</del>"
         .Code => "</code>", .Kbd => "</kbd>", .Mark => "</mark>", .Small => "</small>", .Sub => "</sub>"
-        .Sup => "</sup>", .Span => "</span>", .A => "</a>", _ => ""
+        .Sup => "</sup>", .Span => "</span>", .Bdi => "</bdi>", .A => "</a>", _ => ""
     }
 }
 

@@ -15,7 +15,7 @@ Every PR and release change must pass `./scripts/gate.sh`:
 4. `blood test` (dev + VM fuzz seeds)
 5. `blood test --release --guard --skip-tag fuzz`
 6. `package.blood` `caps: []` / zero-FFI check
-7. `./scripts/verify-examples.sh` (isolated workspace staging root + library subfolders, compiling & asserting stdout for all `examples/01..06_*.blood`)
+7. `./scripts/verify-examples.sh` (isolated workspace staging root + library subfolders, compiling & asserting stdout for all `examples/01..07_*.blood`)
 8. `./scripts/verify-wasm.sh` (`wasm32-unknown-unknown` `--release --opt z --frozen` cdylib checked in Python + Node.js for `0` host imports, `<= WASM_MAX_BYTES` size budget `360,000` B with baseline delta, and smoke pass `0x18100200`)
 
 ## 2. Deep Verification (Before Tagging or After Parser/Perf Changes)
@@ -35,7 +35,7 @@ Never fabricate benchmark numbers. Every performance figure in `README.md` or `d
   - Full cross-links to all other 14 READMEs.
   - `assets/blood-i18n-mark.svg` visual mark and `docs/ROADMAP.md` pre-1.0 notice.
   - `https://tinyblood.com/` in Used in Production (never link private proprietary repos).
-  - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `package.blood`, and subfolder module paths (`locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`).
+  - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `package.blood`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `mf2/`, `catalog/`).
 - Record retired filenames, deprecated CLIs, removed Blood APIs, old skill names, or superseded toolchain pins in `docs/stale-claims.txt` so `scripts/check-harness.py` blocks regressions automatically.
 
 ## 4. AI Harness & CI Maintenance

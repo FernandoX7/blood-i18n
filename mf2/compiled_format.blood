@@ -1,0 +1,167 @@
+/// Numeric, date/time, unit, list, and offset formatting helpers for `CompiledMessage`.
+namespace i18n
+
+priv fn eval_compiled_extended_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    spec: CompiledFormatSpec,
+    raw_src: CompiledOperand,
+    fb: str,
+    args: [ArgEntry],
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let raw_arg = operand_to_message_arg(msg, raw_src, args)
+    let str_opt = if spec.str_opt_len > 0u16 { pool_slice(msg, spec.str_opt_start, spec.str_opt_len.to_u32()).to_owned() } else { "" }
+    let hc_opt: Option<HourCycle> = match spec.hour_cycle_code {
+        0u8 => .Some(.H11)
+        1u8 => .Some(.H12)
+        2u8 => .Some(.H23)
+        3u8 => .Some(.H24)
+        _ => .None
+    }
+    let eff_loc = locale_with_hour_cycle(locale, hc_opt)
+    let start = out.len()
+    match spec.kind {
+        .Date => {
+            if arg_to_date(raw_arg) is .Some(d) {
+                let _ = format_date_fields_into(eff_loc, d, str_opt, spec.date_style, mut out)
+            } else { emit_text(fb, escape_html, mut out) }
+        }
+        .Time => {
+            if arg_to_time(raw_arg) is .Some(t) { format_time_into(eff_loc, t, spec.time_style, .Auto, mut out) }
+            else { emit_text(fb, escape_html, mut out) }
+        }
+        .DateTime => {
+            if arg_to_datetime(raw_arg) is .Some(dt) {
+                if !str_opt.is_empty() && str_opt != "year-month-day" {
+                    let _ = format_date_fields_into(eff_loc, dt.date, str_opt, spec.date_style, mut out)
+                    let glue = if eff_loc.language == LANG_ZH || eff_loc.language == LANG_JA || eff_loc.language == LANG_KO { " " } else if eff_loc.language == LANG_AR { "، " } else { ", " }
+                    out.push_str(glue)
+                    format_time_into(eff_loc, dt.time, spec.time_style, .Auto, mut out)
+                } else {
+                    format_datetime_into(eff_loc, dt, spec.date_style, spec.time_style, mut out)
+                }
+            } else { emit_text(fb, escape_html, mut out) }
+        }
+        .List => {
+            if escape_html {
+                let tmp = std.bytes.Bytes.with_capacity(48u64)
+                let ok = match raw_arg {
+                    .Some(.List(items)) => { format_list_into(locale, items.view_of(), spec.list_type, mut tmp); true }
+                    .Some(other) => { tmp.push_str(arg_to_raw_str(.Some(other))); true }
+                    .None => false
+                }
+                if ok { emit_text((try tmp.into_str()).ok() ?? "", true, mut out) } else { emit_text(fb, true, mut out) }
+            } else {
+                match raw_arg {
+                    .Some(.List(items)) => format_list_into(locale, items.view_of(), spec.list_type, mut out)
+                    .Some(other) => out.push_str(arg_to_raw_str(.Some(other)))
+                    .None => out.push_str(fb)
+                }
+            }
+        }
+        .Unit => {
+            let unit_opt: Option<str> = if str_opt.is_empty() { .None } else { .Some(str_opt) }
+            let eff_min: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.min_dp != 255u8 { .Some(spec.min_dp) } else { .None }
+            let eff_max: Option<u8> = if spec.decimals != 255u8 { .Some(spec.decimals) } else if spec.max_dp != 255u8 { .Some(spec.max_dp) } else { .None }
+            if format_mf2_unit_into(locale, raw_arg, unit_opt, eff_min, eff_max, spec.use_grouping, mut out).is_err() {
+                emit_text(fb, escape_html, mut out)
+            } else if escape_html && locale_has_apos_group(locale) {
+                escape_apos_in_place_into(mut out, start)
+            }
+        }
+        _ => ()
+    }
+}
+
+priv fn format_compiled_numeric_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    spec: CompiledFormatSpec,
+    raw_src: CompiledOperand,
+    dec: decimal.Decimal,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) {
+    let sign_str = match spec.sign_display { 1u8 => "always", 2u8 => "exceptZero", 3u8 => "never", _ => "auto" }
+    match spec.kind {
+        .Compact => format_compact_decimal_into(locale, dec, mut out)
+        .Integer | .Ordinal => {
+            format_decimal_with_sign_into(locale, dec, NumberOptions {
+                min_fraction_digits: 0u8, max_fraction_digits: 0u8, use_grouping: spec.use_grouping, rounding: .HalfEven,
+            }, sign_str, mut out)
+        }
+        .Number => {
+            let min_dp = if spec.min_dp != 255u8 { spec.min_dp } else { 0u8 }
+            let max_dp = if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
+            format_decimal_with_sign_into(locale, dec, NumberOptions {
+                min_fraction_digits: min_dp, max_fraction_digits: max_dp, use_grouping: spec.use_grouping, rounding: .HalfEven,
+            }, sign_str, mut out)
+        }
+        .Offset => {
+            let delta = decimal.Decimal.from_u64(spec.offset_delta.to_u64())
+            let shifted = if spec.offset_mode == 1u8 {
+                (try dec.checked_add(delta)).ok() ?? dec
+            } else if spec.offset_mode == 2u8 {
+                (try dec.checked_sub(delta)).ok() ?? dec
+            } else {
+                dec
+            }
+            let min_dp = if spec.min_dp != 255u8 { spec.min_dp } else { 0u8 }
+            let max_dp = if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
+            format_decimal_with_sign_into(locale, shifted, NumberOptions {
+                min_fraction_digits: min_dp, max_fraction_digits: max_dp, use_grouping: spec.use_grouping, rounding: .HalfEven,
+            }, sign_str, mut out)
+        }
+        .Percent => {
+            let (pct_val, min_dp, max_dp) = resolve_compiled_percent(dec, spec)
+            format_percent_decimal_range_into(locale, pct_val, min_dp, max_dp, mut out)
+        }
+        .Currency => {
+            let (cur_code, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
+            format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
+                style: spec.currency_style, display: spec.currency_display, rounding: .HalfEven, fraction_digits: .None,
+            }, min_dp, max_dp, mut out)
+        }
+        .Bytes => {
+            let mag = operand_to_byte_u64(msg, raw_src, dec, args)
+            let dp_opt = compiled_bytes_dp(spec)
+            if dp_opt is .Some(dp) { format_bytes_with_into(locale, mag, spec.byte_base, dp, mut out) }
+            else { format_bytes_auto_into(locale, mag, spec.byte_base, mut out) }
+        }
+        _ => ()
+    }
+}
+
+priv fn compiled_bytes_dp(spec: CompiledFormatSpec) -> Option<u8> {
+    if spec.decimals != 255u8 { return .Some(spec.decimals) }
+    if spec.min_dp != 255u8 { return .Some(spec.min_dp) }
+    .None
+}
+
+priv fn resolve_compiled_percent(dec: decimal.Decimal, spec: CompiledFormatSpec) -> (decimal.Decimal, u8, u8) {
+    let nat_scale = if spec.percent_ratio { if dec.scale() >= 2u8 { dec.scale() - 2u8 } else { 0u8 } } else { dec.scale() }
+    let raw_min = if spec.min_dp != 255u8 { spec.min_dp } else if spec.max_dp != 255u8 { 0u8 } else { nat_scale }
+    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
+    let raw_max = if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, nat_scale) }
+    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
+    let pct_val = if spec.percent_ratio { (try dec.mul_rounded(decimal.Decimal.ONE_HUNDRED, max_dp, .HalfEven)).ok() ?? decimal.Decimal.ZERO } else { dec }
+    (pct_val, min_dp, max_dp)
+}
+
+priv fn resolve_compiled_currency(locale: Locale, spec: CompiledFormatSpec) -> (CurrencyCode, u8, u8) {
+    let cur_code = if spec.has_currency { spec.currency_code } else { default_currency(locale) }
+    let meta = currency_meta(cur_code)
+    let raw_min = if spec.min_dp != 255u8 {
+        spec.min_dp
+    } else if spec.max_dp != 255u8 {
+        std.num.min<u8>(meta.minor_units, spec.max_dp)
+    } else {
+        meta.minor_units
+    }
+    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
+    let raw_max = if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, meta.minor_units) }
+    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
+    (cur_code, min_dp, max_dp)
+}

@@ -1,0 +1,92 @@
+# Standards Conformance Scorecard (`blood-i18n` `v0.4.0`)
+
+Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`.
+
+---
+
+## Executive Summary
+
+| Standard / Upstream Suite | Upstream Tag / Commit | Scope | Passed | Total | Pass Rate | Test Runner |
+|---|---|---|---:|---:|---:|---|
+| **Unicode MessageFormat 2.0 WG** (`LDML Part 9`) | `LDML48.2` (`7f142fb4`) | Non-NFC evaluated suite (16 JSON files) | **450** | **450** | **100.0%** | [conformance_mf2_tests.blood](../tests/conformance_mf2_tests.blood) |
+| **Unicode MessageFormat 2.0 WG** (incl. NFC exclusions) | `LDML48.2` (`7f142fb4`) | Full WG repository (incl. 11 NFC cases) | **450** | **461** | **97.6%** | [conformance_mf2_tests.blood](../tests/conformance_mf2_tests.blood) |
+| **CLDR v48 Cardinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 224 CLDR cardinal locales | **6,153** | **6,153** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Ordinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 108 CLDR ordinal locales | **1,174** | **1,174** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Plural Ranges** (`pluralRanges.json`) | `48.2.3` (`91c26740`) | All 91 CLDR plural-range locales | **441** | **441** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 / ISO 4217 Currencies** | `48.2.3` (`91c26740`) | All 166 active ISO 4217 currencies | **166** | **166** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 Number & Percent Symbols** | `48.2.3` (`91c26740`) | All 37 core baked locales (`dec`/`grp`/`min`/`pct`) | **37** | **37** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `likelySubtags.txt`** (core languages) | `release-48-2` (`11299982`) | All 36 core baked languages (`BakedProvider`) | **452** | **452** | **100.0%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `likelySubtags.txt`** (global all-languages) | `release-48-2` (`11299982`) | Full global table under lean `--profile core` | **894** | **1,802** | **49.6%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **CLDR v48 `localeCanonicalization.txt`** | `release-48-2` (`11299982`) | Full CLDR alias & variant matrix | **963** | **1,773** | **54.3%** | [conformance_cldr_tests.blood](../tests/conformance_cldr_tests.blood) |
+| **Unicode 18.0.0 BiDi (`DerivedBidiClass.txt`)** | `Unicode 18.0.0` | All 1,114,112 code points (`R` \| `AL`, UAX #9 P2/P3) | **100%** | **100%** | **100.0%** | [locale/bidi.blood](../locale/bidi.blood), [mf2_phase5_tests.blood](../tests/mf2_phase5_tests.blood) |
+
+---
+
+## 1. Unicode MessageFormat 2.0 WG Suite (`LDML48.2`)
+
+- **Upstream source:** `unicode-org/message-format-wg`, tag `LDML48.2`, commit `7f142fb4f1f5ea6ab1eb34ce2b87e918ca9fd331`
+- **Pinned offline snapshot:** `tools/conformancegen/data/mf2-wg-ldml48.2.json.gz` (SHA-256 `a967abc2fdb52081828ed3be566d7148eaea93ed0824dafec2275aff6eeca24a`)
+- **Test-only registry layer:** Pure `layer WgTestMf2Functions: Mf2Functions` implementing `:test:function`, `:test:select`, and `:test:format` directly per the official WG specification.
+
+| WG JSON Test Suite | Evaluated | Passed | Excluded (NFC) | Notes |
+|---|---:|---:|---:|---|
+| `bidi.json` | 27 | 27 | 0 | BiDi isolate controls (`FSI`/`LRI`/`RLI`..`PDI`), `s`/`o` whitespace & bidi characters |
+| `data-model-errors.json` | 23 | 23 | 0 | Duplicate declarations/variants/options, missing fallback, missing selector annotation, key mismatch |
+| `fallback.json` | 8 | 8 | 0 | Diagnostic fallback output (`{$var}`, `{|lit|}`, `{:func}`, `U+FFFD`) and accumulated `FormatError`s |
+| `pattern-selection.json` | 22 | 22 | 0 | Multi-selector priority ranking, `BetterThan`, `:test:select`, `:test:format`, `bad-selector` |
+| `syntax-errors.json` | 133 | 133 | 0 | Full LDML 48.2 ABNF rejection (quotes, escapes, attributes, markup, whitespace, bad identifiers) |
+| `syntax.json` | 108 | 108 | 6 | Valid MF2 syntax, declarations, markup, `@attr`; 6 excluded cases require NFC variable equivalence |
+| `u-options.json` | 10 | 10 | 0 | `u:dir=ltr\|rtl\|auto\|inherit`, `u:id`, markup `u:dir` rejection, Arabic/English BiDi isolation |
+| `functions/currency.json` | 12 | 12 | 0 | Draft `:currency` (`currency=` required under `ldml_default()`, non-selectable `bad-selector`) |
+| `functions/date.json` | 7 | 7 | 0 | `:date` (`fields`, `length`, `dateStyle`, ISO 8601 parsing, `bad-operand`/`bad-option`) |
+| `functions/datetime.json` | 7 | 7 | 0 | `:datetime` (`dateStyle`, `timeStyle`, `fields`, `hourCycle`, ISO 8601 parsing) |
+| `functions/integer.json` | 13 | 13 | 0 | `:integer` (`select`, `signDisplay`, strict `number-literal`, scientific notation) |
+| `functions/number.json` | 41 | 41 | 0 | `:number` (`minimumFractionDigits`, `maximumFractionDigits`, `select`, `signDisplay`, chaining) |
+| `functions/offset.json` | 16 | 16 | 0 | `:offset` (`add` XOR `subtract`, chained options, exact/plural selection) |
+| `functions/percent.json` | 13 | 13 | 0 | Draft `:percent` (ratio default under `ldml_default()`, plural selection on scaled value) |
+| `functions/string.json` | 4 | 4 | 5 | `:string` exact matching; 5 excluded cases require NFC key equivalence (`Ḍ̇` vs `Ḍ̇`) |
+| `functions/time.json` | 6 | 6 | 0 | `:time` (`precision`, `timeStyle`, `hourCycle`, ISO 8601 parsing) |
+| **Total** | **450** | **450** | **11** | **100.0% pass rate on all non-NFC tests (450/461 total)** |
+
+### Documented MF2 Spec Exclusions (11 of 461)
+
+- **Unicode NFC Normalization (11 tests: `syntax.json` `[108..113]` and `functions/string.json` `[4..8]`):**
+  LDML Part 9 requires Unicode NFC normalization when comparing variable names and `:string` selector keys (e.g., `$Ḍ̇` vs `$Ḍ̇` or `Ǻ` vs `Ǻ`). Blood `0.0.26`'s `std.text` does not yet expose an NFC normalization routine, and embedding full Unicode composition/decomposition tables directly into the core `i18n` package would exceed the `360,000` B 0-import WASM size budget. All 11 cases are tracked explicitly in `conformance-lock.json` (`MF2_WG_NFC_EXCLUDED = 11`) and will be enabled as soon as Blood `std.text` provides NFC normalization or an optional normalization layer ships.
+- **Backward-Compatible Default Mode vs Strict LDML Draft Mode:**
+  - `format_mf2` / `Mf2Options.default()` (`strict_ldml_drafts: false`, `bidi_isolation: .Auto`) preserves backward compatibility with existing `blood-i18n` callers (e.g. `:percent` percent-scale default unless `input=ratio`, `:currency` defaulting to `default_currency(locale)`, and `Auto` BiDi isolation emitting `FSI`..`PDI` only on mixed-direction operands or explicit `u:dir`/`@u:dir`).
+  - `Mf2Options.ldml_default()` (`bidi_isolation: .Default`, `strict_ldml_drafts: true`) and `Mf2Options.ldml_no_bidi()` (`bidi_isolation: .None`, `strict_ldml_drafts: true`) enforce exact LDML 48.2 semantics tested above.
+
+---
+
+## 2. Unicode CLDR v48 Conformance (`48.2.3` / `release-48-2`)
+
+- **Upstream sources:**
+  - `unicode-org/cldr-json` tag `48.2.3` (`91c267402229a59e3ef2774544f001bf959e8809`): `plurals.json` (SHA-256 `6c0a48e9...`), `ordinals.json` (SHA-256 `8a945afc...`), `pluralRanges.json` (SHA-256 `fb562143...`), plus IR snapshot `cldr-48.2.3-ir.json.gz` (SHA-256 `8e8633a8...`).
+  - `unicode-org/cldr` tag `release-48-2` (`11299982335beb974c1c63c45265184e759c0f41`): `likelySubtags.txt` (SHA-256 `0a610d65...`), `localeCanonicalization.txt` (SHA-256 `b34b34d9...`).
+- **Pinned offline snapshot:** `tools/conformancegen/data/cldr-48.2-vectors.json.gz` (SHA-256 `fb9a624526ca0075a26d36d5fa4b0174c807f86d117e455de42647ed86b8b275`).
+
+### Scope Notes for Lean `--profile core` vs Full `BlobProvider`
+
+- **100% Global Plural & Currency Coverage:** All **224** cardinal plural locales (`6,153/6,153`), **108** ordinal plural locales (`1,174/1,174`), **91** plural-range locales (`441/441`), and **166** active ISO 4217 currencies (`166/166`) are baked into the default core profile and verified at 100.0%.
+- **37 Core Locales (`BakedProvider`):** All **37** core locales (`ar`, `bn`, `cs`, `cy`, `da`, `de`, `el`, `en`, `es`, `fa`, `fi`, `fr`, `he`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `lt`, `mr`, `nb`, `nl`, `pl`, `pt`, `ro`, `ru`, `sk`, `sl`, `sv`, `th`, `tr`, `uk`, `ur`, `vi`, `zh`, `zh-Hant`) pass **37/37 (100.0%)** on CLDR 48.2.3 decimal/group/minus/percent symbols (including `minimumGroupingDigits=2` for `es`, `hu`, `it`, `pl`, `sl`) and **452/452 (100.0%)** on `likelySubtags.txt`.
+- **Global `likelySubtags.txt` (`894/1,802` on `--profile core`):** The remaining 908 rows cover non-core regional/minority languages (`ak`, `ast`, `ba`, etc.) excluded from baked `--profile core` to stay well inside the `360,000` B WASM budget. Applications needing all 7,788 CLDR likely subtags and 459 number locales can generate and load `full.bdat` via `BlobProvider.from_bytes` + `DataProvider.Blob`.
+- **Global `localeCanonicalization.txt` (`963/1,773`):** `Locale.parse` covers all standard BCP 47 case/separator normalization, legacy language/script/region aliases (`iw` -> `he`, `in` -> `id`, `mo` -> `ro`, `tl` -> `fil`, `YU` -> `RS`, etc.), grandfathered tags, and Chinese implied script rules (`zh-CN` -> `zh-Hans-CN`). The remaining 810 rows test complex multi-subtag CLDR replacement rules (deprecated variant substitutions like `heploc` -> `alalc97`, `polytoni` -> `polyton`, and compound language-variant-region rewrites like `en_aaland` -> `en-AX` or `zh_guoyu_hakka_xiang` -> `hak`) intentionally omitted from the lean core alias table.
+
+---
+
+## 3. Unicode 18.0.0 BiDi Detection & HTML `<bdi>` Safety
+
+- **Source:** Unicode 18.0.0 `DerivedBidiClass.txt` (SHA-256 `d9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607`).
+- **Coverage:** `TextDirection.detect` implements the UAX #9 P2/P3 first-strong directional heuristic (skipping balanced `FSI`/`LRI`/`RLI`..`PDI` isolate spans) with 100% exact `Bidi_Class=R|AL` bitsets across all 1,114,112 Unicode 18.0.0 code points (90 `u64` words = 720 B) and BMP `L` coverage (1,402 B), verified at **0 heap allocations** via `@budget(max_heap_allocs: 0)`.
+- **HTML & Audit Parity:** `parts_to_html` and `CompiledMessage.format_html_into` lower `FSI`/`LRI`/`RLI`..`PDI` runs into semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` elements while HTML-escaping text and auto-closing unbalanced spans. Explicit `{#bdi}...{/bdi}` is allowlisted (17 safe HTML tags), while raw BiDi control code points (`U+2066..U+2069`, `U+202A..U+202E`) embedded directly in catalog templates remain flagged by `CatalogAudit` as `TerminalHazard`.
+
+---
+
+## Reproducing Locally
+
+```sh
+python3 -B tools/conformancegen/conformancegen.py --check
+python3 -B tools/cldrgen/cldrgen.py --check
+blood test
+./scripts/gate.sh
+```

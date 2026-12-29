@@ -1,0 +1,97 @@
+{
+  "generated_blood": {
+    "tests/conformance_cldr_data.blood": {
+      "bytes": 568414,
+      "lines": 23,
+      "sha256": "51d5ed2680d29ea387be9cd23f2f39d7b598cd5a2b4c8cb4d95e92dd9cc73d6c"
+    },
+    "tests/conformance_mf2_data.blood": {
+      "bytes": 98532,
+      "lines": 9,
+      "sha256": "e5c7bd92554bafaddebdbaa281e0662a20e2f3a2df88e2c8e1bd5bb4fb019a48"
+    }
+  },
+  "schema_version": 1,
+  "stats": {
+    "cldr_v48": {
+      "canon_rows": 1773,
+      "cardinal_locales": 224,
+      "cardinal_samples": 6153,
+      "currency_count": 166,
+      "likely_rows": 1802,
+      "number_locales": 459,
+      "ordinal_locales": 108,
+      "ordinal_samples": 1174,
+      "range_locales": 91,
+      "range_rules": 441
+    },
+    "mf2_wg": {
+      "evaluated_tests": 450,
+      "nfc_excluded": 11,
+      "per_suite": {
+        "bidi.json": 27,
+        "data-model-errors.json": 23,
+        "fallback.json": 8,
+        "functions/currency.json": 12,
+        "functions/date.json": 7,
+        "functions/datetime.json": 7,
+        "functions/integer.json": 13,
+        "functions/number.json": 41,
+        "functions/offset.json": 16,
+        "functions/percent.json": 13,
+        "functions/string.json": 9,
+        "functions/time.json": 6,
+        "pattern-selection.json": 22,
+        "syntax-errors.json": 133,
+        "syntax.json": 114,
+        "u-options.json": 10
+      },
+      "suites": 16,
+      "total_tests": 461
+    }
+  },
+  "upstream": {
+    "cldr_vectors": {
+      "cldr_commit": "11299982335beb974c1c63c45265184e759c0f41",
+      "cldr_json_commit": "91c267402229a59e3ef2774544f001bf959e8809",
+      "cldr_json_tag": "48.2.3",
+      "cldr_tag": "release-48-2",
+      "file_sha256": {
+        "likelySubtags.txt": "0a610d6517538d34bad5bcd9da81ccd11a87f91a150411d6ea6d8f1c8ecc29e2",
+        "localeCanonicalization.txt": "b34b34d9a496c99e00ee4736ea32701249fe6d6516a3b1dc43bf0d008ef47f64",
+        "ordinals.json": "8a945afc483a4f677fb5641f08a2ccc62948ee05f316d21996be6561c2f83155",
+        "pluralRanges.json": "fb56214321fb18675196eda503779b8576fe785084bc0573e1def41dd0e39027",
+        "plurals.json": "6c0a48e9bcfc25856f90202f703c2c7f89c105d6868f7712a943a6ed2dcbe8f4"
+      },
+      "snapshot_bytes": 29608,
+      "snapshot_path": "tools/conformancegen/data/cldr-48.2-vectors.json.gz",
+      "snapshot_sha256": "fb9a624526ca0075a26d36d5fa4b0174c807f86d117e455de42647ed86b8b275"
+    },
+    "mf2_wg": {
+      "commit": "7f142fb4f1f5ea6ab1eb34ce2b87e918ca9fd331",
+      "file_sha256": {
+        "bidi.json": "fa3ebcd416dbdadab63731ee7a18a25b531773e4cc159dbe22da4ca1cba64afb",
+        "data-model-errors.json": "6b8d8527b5248af76bca3f61d7c58c3339c91b05555f2fc11727efc81b94e615",
+        "fallback.json": "9654322cdaed27660b53d91e7142795aa62ce2da87a99e7ce6a471549139c010",
+        "functions/currency.json": "12c38d70bfea75c016427ad9623122dd19efdd1cb848b72fcf54dd72292abdea",
+        "functions/date.json": "8b8c76dd1e44b625e97185a04b73f6b416b98931bc1d532325b50f1ff9bfe219",
+        "functions/datetime.json": "f7f15c40eba40e972a2d84bf9f7e54a12f4d5b7a65ae9b316e8fe7cc2aae20cd",
+        "functions/integer.json": "bc6f05c8df8252e656cff58f70bdc976fd813f306ab063aac87c474c6f8b58c1",
+        "functions/number.json": "13fe17281e72a65d0cee73f923077db3d9d2c513cf7b0f2258f657d09b57cc9e",
+        "functions/offset.json": "e9e3057e12d11028d41c387858e6262c3a1a698018b9f69401d9d37e296e81d5",
+        "functions/percent.json": "6167bccb70e03c209cc86ea0244197c8138a18271696868ca996c04382756654",
+        "functions/string.json": "a5d9bedd56a0a5b5de1a90487a21c82f0b8dfe11f18455f9e745b24b0fed800f",
+        "functions/time.json": "8215b8f822de2750256baf125229c3b80d1f2206e2a5cb8551b6996181e96a50",
+        "pattern-selection.json": "510a7e054f7d86eee645877bbfe8739bcd7ccabfa4290c8fbd93d64e3a89dadc",
+        "syntax-errors.json": "26a090b1eb1fdda98d578362c7a49184350a5f80fd919ad54a1735e00786909b",
+        "syntax.json": "4311db5ee6cfc307fa0505a7484ce7cf9e326dd770cc1c85772a35b3fdbdb810",
+        "u-options.json": "6931deea81ec7c2a282e48428fee3250b3b27ee74690573e3c2ed23747d1f64a"
+      },
+      "repo": "unicode-org/message-format-wg",
+      "snapshot_bytes": 7874,
+      "snapshot_path": "tools/conformancegen/data/mf2-wg-ldml48.2.json.gz",
+      "snapshot_sha256": "a967abc2fdb52081828ed3be566d7148eaea93ed0824dafec2275aff6eeca24a",
+      "tag": "LDML48.2"
+    }
+  }
+}

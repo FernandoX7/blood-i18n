@@ -1,0 +1,58 @@
+/// End-to-end showcase of pure `service i18n.DataProvider` (`DataProvider.Baked`),
+/// Unicode MessageFormat 2.0 `:datetime`, `:unit`, `:list`, custom namespaced
+/// `:acme:badge` via `FunctionRegistry` / `service i18n.Mf2Functions`, and
+/// automatic BiDi isolation (`FSI`..`PDI` in plain text, `<bdi>` in HTML).
+namespace i18n_examples.dataprovider_mf2_bidi
+
+priv fn acme_badge_fmt(context: i18n.Mf2FunctionContext) -> Result<str, i18n.FormatErrorKind> {
+    let tag = context.option("style") ?? "tag"
+    let label = match context.operand {
+        .Some(.Text(s)) => std.text.ascii_upper_str(s)
+        _ => return .Err(.BadOperand)
+    }
+    .Ok("[$tag:$label]")
+}
+
+pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.sys.IoError } {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+    let d = std.time.date(2026i32, 12u8, 28u8)?
+    let t = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: d, time: t }
+    let speed = decimal.Decimal.parse("128.4")?
+
+    // 1. Pure `service i18n.DataProvider` query (zero host capabilities).
+    let (cldr_month, cur_code) = provide { i18n.DataProvider.Baked } {
+        let m = i18n.DataProvider.month_name(de, 12u8, false, .Format)
+        let c = i18n.DataProvider.default_currency(de).as_str()
+        (m, c)
+    }
+
+    // 2. Register a custom namespaced MF2 function `:acme:badge`.
+    let reg = i18n.FunctionRegistry.new()
+    reg.register_formatter("acme:badge", acme_badge_fmt)
+
+    let tpl = r#"{$role :acme:badge style=release} {$user} shipped {$when :datetime dateStyle=medium timeStyle=short} ({$rate :unit minFractionDigits=1}) for {$langs :list}"#
+    let args = [
+        i18n.arg_str("role", "v0.4.0"),
+        i18n.arg_str("user", "יוסי"),
+        i18n.arg_datetime("when", dt),
+        i18n.arg_unit("rate", speed, "MP/s"),
+        i18n.arg_list("langs", ["English", "Hebrew", "Arabic"]),
+    ]
+
+    let plain = i18n.format_mf2_with_registry(en, tpl, args, reg)?
+    let res = i18n.format_mf2_result_with_registry(en, tpl, args, i18n.Mf2Options.default(), reg)
+    let html_out = res.to_html().as_str()
+    let detected = match i18n.TextDirection.detect("יוסי") {
+        .Some(dir) => dir.as_str()
+        .None => "none"
+    }
+
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("provider: $cldr_month ($cur_code)\n")?
+        std.sys.Stdio.write_out("detect: $detected\n")?
+        std.sys.Stdio.write_out("plain: $plain\n")?
+        std.sys.Stdio.write_out("html: $html_out\n")?
+    }
+}

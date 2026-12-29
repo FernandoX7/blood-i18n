@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Internasionalisasi Blood murni &amp; Unicode MessageFormat 2.0 untuk native dan WebAssembly</b><br>
-  <i>Tanpa FFI · Tanpa <code>std.Unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · Jamak 7,51 ns</i>
+  <i>Tanpa FFI · Tanpa <code>std.Unsafe</code> · <code>caps: []</code> · Decimal 96-bit Eksak · CLDR v48 · MF2 WG 450/450 · BiDi 27,5 ns</i>
 </p>
 
 <p align="center">
@@ -16,9 +16,9 @@
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="Lisensi MIT"></a>
   <a href="https://hol.org/registry/blood-lang/awesome-blood-i18n/trust?utm_source=hol_marketplace&amp;utm_medium=blood_badge&amp;utm_campaign=blood&amp;utm_content=awesome-blood-i18n&amp;utm_term=awesome_blood"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-i18n&amp;style=flat" alt="Pemindaian HOL Blood"></a>
   <br>
-  <a href="#features"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 dan MF2"></a>
+  <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 dan MF2"></a>
   <a href="#features"><img src="https://img.shields.io/badge/Decimal-Exact%2096--bit-059669?style=flat" alt="Decimal 96-bit Eksak"></a>
-  <a href="#examples"><img src="https://img.shields.io/badge/15--Locale-Verified-0284C7?style=flat" alt="Terverifikasi 15 Bahasa"></a>
+  <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Conformance-Verified-0284C7?style=flat" alt="Kepatuhan Standar Terverifikasi"></a>
   <a href="https://tinyblood.com/"><img src="https://img.shields.io/badge/Production-tinyblood.com-0D9488?style=flat" alt="Produksi · tinyblood.com"></a>
 </p>
 
@@ -27,6 +27,7 @@
   <a href="#features">Fitur</a> ·
   <a href="#examples">Contoh</a> ·
   <a href="#benchmarks">Tolok Ukur</a> ·
+  <a href="../CONFORMANCE.md">Kepatuhan</a> ·
   <a href="#used-in-production">Produksi</a> ·
   <a href="#compatibility">Kompatibilitas</a> ·
   <a href="#roadmap">Peta Jalan</a> ·
@@ -54,13 +55,13 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.26 Murni · Tanpa <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>wasm32-unknown-unknown</code> terverifikasi</sub></td>
-    <td align="center" width="25%"><b>7,51 ns · 0 Alokasi</b><br><sub>Bentuk jamak CLDR v48 6-kategori</sub></td>
-    <td align="center" width="25%"><b>15 Bahasa · MF2</b><br><sub>LDML Bagian 9 &amp; Decimal eksak</sub></td>
+    <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>333,344</code> B / anggaran <code>360,000</code> B</sub></td>
+    <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 kardinal · 108 ordinal · 166 mata uang</sub></td>
+    <td align="center" width="25%"><b>MF2 WG · 450/450</b><br><sub>LDML Bagian 9 · Auto BiDi &lt;bdi&gt;</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) adalah pustaka internasionalisasi mandiri untuk Blood <code>0.0.26</code>. Pustaka ini memadukan subtag <code>Copy</code> BCP 47 sebaris, negosiasi RFC 4647, bentuk jamak CLDR v48 6-kategori, Unicode MessageFormat 2.0, <code>CompiledCatalog</code> prakompilasi, efek aljabar murni <code>service i18n.Localizer</code>, pseudolokalisasi, dan perenderan HTML aman dari XSS dalam satu paket <code>caps: []</code> yang dibatasi dan tahan terhadap HashDoS.</sub></p>
+<p align="center"><sub><code>blood-i18n</code> (<code>namespace i18n</code>) adalah pustaka internasionalisasi mandiri untuk Blood <code>0.0.26</code>. Pustaka ini memadukan subtag <code>Copy</code> BCP 47 sebaris, deteksi dan isolasi BiDi Unicode 18.0.0, data CLDR v48 luring ber-SHA-256 dengan <code>service i18n.DataProvider</code> yang dapat dipasang, Unicode MessageFormat 2.0 lengkap (LDML Bagian 9) dengan <code>service i18n.Mf2Functions</code>, <code>CompiledCatalog</code> prakompilasi, efek aljabar murni <code>service i18n.Localizer</code>, pseudolokalisasi, dan perenderan HTML aman XSS dalam satu paket <code>caps: []</code> yang dibatasi dan tahan HashDoS.</sub></p>
 
 ---
 
@@ -76,13 +77,13 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.3.0" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v0.4.0" }
         }
     ]
 }
 ```
 
-Kompilasi `Catalog` sekali saja dan sediakan `service i18n.Localizer` melalui `Localizer.Catalog` (atau pinjam via `Translator.from_compiled`) untuk memformat HTML kaya MF2, mata uang eksak, satuan byte, dan pemeriksaan RTL tanpa mengkloning katalog:
+Kompilasi `Catalog` sekali saja dan sediakan `service i18n.Localizer` melalui `Localizer.Catalog` (atau pinjam via `Translator.from_compiled`) untuk memformat HTML kaya MF2 dengan isolasi `<bdi>` otomatis, mata uang eksak, satuan byte, dan pemeriksaan RTL tanpa mengkloning katalog:
 
 ```blood
 let en = i18n.Locale.parse("en-US")?
@@ -106,12 +107,13 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 | Bidang | Kemampuan | Modul |
 |---|---|---|
-| **BCP 47 &amp; RTL** | Subtag <code>Copy</code> sebaris (`Language`, `Script`, `Region`), ekstensi `-u-` kanonis (`ca`, `co`, `hc`, `ms`, `nu`), rantai fallback `NonEmptyVec`, alias lama (`iw` ke `he`, `zh-CN` ke `zh-Hans-CN`), subtag yang mungkin dari CLDR, slug Open Graph &amp; URL, `TextDirection` (`Ltr` / `Rtl`). | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/locale_tables.blood` |
+| **Data CLDR v48 &amp; `DataProvider`** | Tabel CLDR `48.2.3` luring ber-SHA-256 (inti ramping `BakedProvider` + paket biner `.bdat` v1 zero-copy `BlobProvider.from_bytes`) dan efek murni `service i18n.DataProvider` (`caps: []`). | `data/provider.blood`, `data/blob.blood`, `data/cldr_*.blood` |
+| **BCP 47, RTL &amp; BiDi** | Subtag <code>Copy</code> sebaris (`Language`, `Script`, `Region`), ekstensi `-u-` kanonis (`ca`, `co`, `hc`, `ms`, `nu`), rantai fallback `NonEmptyVec`, subtag probabel &amp; alias CLDR, RTL 37 aksara, `TextDirection.detect` Unicode 18.0.0 tanpa alokasi. | `locale/locale.blood`, `locale/subtag.blood`, `locale/extensions.blood`, `locale/bidi.blood`, `locale/locale_tables.blood` |
 | **Negosiasi HTTP &amp; POSIX** | Parser RFC 9110 `Accept-Language` terbatas (`q` dalam perseribuan eksak, pengecualian `;q=0`), RFC 4647 Lookup &amp; Filtering, deteksi `LC_ALL` / `LC_MESSAGES` / `LANG`. | `locale/negotiate.blood`, `i18n.blood` |
-| **Bentuk Jamak CLDR 6-Kategori** | Aturan kardinal &amp; ordinal eksak pada `Zero`, `One`, `Two`, `Few`, `Many`, `Other` berbasis `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`) untuk 28+ bahasa. | `plural.blood`, `plural_operands.blood` |
-| **MF2, IR Terkompilasi &amp; HTML** | LDML Bagian 9 `.input`, `.local`, `.match` multi-pemilih, `:number` / `:percent` / `:currency` / `:bytes`, IR prakompilasi `CompiledMessage`, kompatibilitas ICU1, rentang `MessagePart`, `html.Html` aman XSS dengan `html.Url.parse`. | `mf2/mf2.blood`, `mf2/mf2_eval.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
-| **Angka &amp; Mata Uang Eksak** | Pemformatan `decimal.Decimal` 96-bit (pengelompokan Barat `3,3` &amp; India `3,2`), `*_into` tanpa alokasi &amp; `parse_decimal`, simbol Arab/Ibrani/Persia/Urdu, 39 mata uang ISO 4217, gaya `Standard` &amp; `Accounting`. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
-| **Satuan, Tanggal, Daftar &amp; Nama** | Byte SI/IEC, `MP`, `px`, `ms`, `dB`, tanggal sipil `std.time` dengan `MonthForm` (`Format` vs `Standalone`), `RelativeStyle.Auto` (`yesterday`), daftar CLDR `Conjunction` / `Disjunction` / `Unit`, `Intl.DisplayNames`. | `units.blood`, `datetime/datetime.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
+| **Bentuk Jamak &amp; Rentang CLDR 6-Kategori** | Aturan kardinal (224 bahasa), ordinal (108 bahasa), dan rentang jamak (91 bahasa) pada `Zero`, `One`, `Two`, `Few`, `Many`, `Other` berbasis `PluralOperands` (`i`, `v`, `w`, `f`, `t`, `c`). | `plural.blood`, `plural_operands.blood` |
+| **MF2 Lengkap, IR Terkompilasi &amp; `<bdi>` HTML** | LDML Bagian 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, `:ns:func` kustom (`FunctionRegistry` &amp; `service Mf2Functions`), `@attr`, `FormatResult` diagnostik, isolasi otomatis `FSI`..`PDI` &amp; `<bdi>`, `CompiledMessage` prakompilasi, `html.Html` aman XSS (17 tag diizinkan). | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
+| **Angka Eksak &amp; 166 Mata Uang** | Pemformatan `decimal.Decimal` 96-bit (pengelompokan Barat `3,3` &amp; India `3,2`), 5 sistem angka (`latn`, `arab`, `arabext`, `deva`, `beng`), `*_into` tanpa alokasi &amp; `parse_decimal`, seluruh 166 mata uang aktif ISO 4217 + 255 bawaan wilayah, gaya `Standard` &amp; `Accounting`. | `number/number.blood`, `number/number_parse.blood`, `number/currency.blood`, `locale/locale_data.blood` |
+| **Satuan, Tanggal, Daftar &amp; Nama** | Byte SI/IEC, `MP`, `px`, `ms`, `dB`, tanggal sipil `std.time` dengan `CalendarForm` (`Format` vs `Standalone`), `RelativeStyle.Auto`, daftar CLDR, `Intl.DisplayNames` (`language`, `script`, `region`, `currency`). | `units.blood`, `datetime/datetime*.blood`, `datetime/relative_time.blood`, `list.blood`, `display_names.blood` |
 | **`Localizer`, `Catalog` &amp; Audit v2** | Efek murni `service i18n.Localizer` (`Catalog`, `Static`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + anggaran `capacity_bytes`, `CompiledCatalog`, `Translator` tanpa kloning, serta `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, JSON &amp; SARIF `2.1.0`). | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 
 ---
@@ -133,6 +135,7 @@ Setiap contoh adalah kode Blood `0.0.26` mandiri yang diverifikasi di ruang kerj
 | [`examples/04_numbers_currency_dates.blood`](../../examples/04_numbers_currency_dates.blood) | Pengelompokan India `3,2`, `parse_decimal` (`de-DE`), `.Accounting` `USD`, waktu relatif `yesterday`, tanggal sipil, `DisplayNames`. |
 | [`examples/05_json_catalog_audit.blood`](../../examples/05_json_catalog_audit.blood) | `Catalog.from_json` bersarang + `CatalogAudit` yang mendeteksi `MissingPluralBranch` bahasa Polandia dibanding katalog 4-bentuk yang bersih. |
 | [`examples/06_localizer_service_pseudo.blood`](../../examples/06_localizer_service_pseudo.blood) | `service i18n.Localizer` dengan lapisan `Localizer.Catalog`, `Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)`, dan `Localizer.Keys`. |
+| [`examples/07_dataprovider_mf2_bidi.blood`](../../examples/07_dataprovider_mf2_bidi.blood) | `service i18n.DataProvider`, MF2 `:datetime` / `:unit` / `:list`, `:acme:badge` kustom lewat `FunctionRegistry`, dan isolasi `<bdi>` otomatis. |
 
 ---
 
@@ -143,21 +146,25 @@ Diukur pada Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 
 | Tolok Ukur | Beban Kerja | Median (ns/iter) | p95 (ns/iter) | RSS Puncak |
 |---|---|---:|---:|---:|
-| `i18n.bench_plural_cardinal` | Jamak kardinal Polandia + Rusia + Prancis (0 alokasi) | `7.50` | `7.58` | `2.3 MiB` |
-| `i18n.bench_plural_arabic_slovenian` | Jamak 6-bentuk Arab + Slovenia + Lituania (0 alokasi) | `7.51` | `7.78` | `2.3 MiB` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` pada `"1.234.567,89"` di `de-DE` (0 alokasi) | `23.02` | `25.39` | `2.3 MiB` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` pengelompokan India `3,2` (0 alokasi) | `26.40` | `27.19` | `2.3 MiB` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 alokasi) | `33.24` | `33.80` | `2.3 MiB` |
-| `i18n.bench_compiled_message_plural_html` | Jamak ICU1 prakompilasi + HTML `*_into` aman XSS (0 alokasi) | `58.09` | `62.76` | `2.5 MiB` |
-| `i18n.bench_locale_parse` | Kanonikalisasi 3 tag lokal BCP 47 (subtag `Copy`) | `58.77` | `60.81` | `2.2 MiB` |
-| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` tanpa kloning + `html_into` | `77.37` | `77.77` | `2.6 MiB` |
-| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` ke `es`) + `html_into` | `104.2` | `105.2` | `2.6 MiB` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `105.1` | `107.2` | `2.6 MiB` |
-| `i18n.bench_compiled_mf2_match_markup` | MF2 prakompilasi `.input` + `.match` + `{#bold}` + `:bytes` | `119.9` | `120.1` | `2.5 MiB` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` 5-entri di 15 lokal | `268.1` | `269.0` | `2.3 MiB` |
-| `i18n.bench_format_message_plural_html` | Jamak ICU1 terinterpretasi + `html.Html` aman XSS | `299.1` | `307.5` | `2.4 MiB` |
-| `i18n.bench_catalog_from_json` | Penguraian JSON bersarang &amp; perataan ke `SecureMap` | `431.6` | `443.1` | `2.4 MiB` |
-| `i18n.bench_mf2_match_markup` | MF2 terinterpretasi `.input` + `.match` + `{#bold}` + `:bytes` | `743.1` | `747.2` | `2.5 MiB` |
+| `i18n.bench_text_direction_detect` | `TextDirection.detect` Unicode 18.0.0 UAX #9 P2/P3 (0 alokasi) | `27.46` | `29.29` | `2.3 MiB` |
+| `i18n.bench_plural_cardinal` | Jamak kardinal Polandia + Rusia + Prancis (0 alokasi) | `29.74` | `31.77` | `2.4 MiB` |
+| `i18n.bench_plural_arabic_slovenian` | Jamak 6-bentuk Arab + Slovenia + Lituania (0 alokasi) | `44.31` | `48.58` | `2.4 MiB` |
+| `i18n.bench_parse_decimal_arab` | Normalisasi digit Arab Timur (`ar-SA`) + `parse_decimal` | `71.58` | `90.85` | `2.4 MiB` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` pada `"1.234.567,89"` di `de-DE` (0 alokasi) | `79.86` | `89.07` | `2.4 MiB` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` jamak + rentang + mata uang + bulan | `83.54` | `84.89` | `2.5 MiB` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` pengelompokan India `3,2` (0 alokasi) | `91.91` | `101.3` | `2.4 MiB` |
+| `i18n.bench_locale_parse` | Kanonikalisasi 3 tag lokal BCP 47 (subtag `Copy`) | `126.7` | `135.3` | `2.3 MiB` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 alokasi) | `148.7` | `165.7` | `2.5 MiB` |
+| `i18n.bench_translator_from_compiled` | `Translator.from_compiled` tanpa kloning + `html_into` | `152.5` | `154.8` | `2.7 MiB` |
+| `i18n.bench_compiled_message_plural_html` | Jamak ICU1 prakompilasi + HTML `*_into` aman XSS (0 alokasi) | `164.9` | `168.7` | `2.6 MiB` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | MF2 `:datetime` prakompilasi + `<bdi>` otomatis `html_into` | `210.4` | `242.3` | `2.6 MiB` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `224.6` | `241.6` | `2.7 MiB` |
+| `i18n.bench_compiled_catalog_format_into` | Fallback `CompiledCatalog` (`es-MX` ke `es`) + `html_into` | `249.1` | `279.9` | `2.7 MiB` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` 5-entri di 15 lokal | `401.1` | `454.7` | `2.4 MiB` |
+| `i18n.bench_compiled_mf2_match_markup` | MF2 prakompilasi `.input` + `.match` + `{#bold}` + `:bytes` | `403.3` | `516.3` | `2.6 MiB` |
+| `i18n.bench_format_message_plural_html` | Jamak ICU1 terinterpretasi + `html.Html` aman XSS | `439.6` | `487.7` | `2.6 MiB` |
+| `i18n.bench_catalog_from_json` | Penguraian JSON bersarang &amp; perataan ke `SecureMap` | `477.7` | `650.8` | `2.5 MiB` |
+| `i18n.bench_mf2_match_markup` | MF2 terinterpretasi `.input` + `.match` + `{#bold}` + `:bytes` | `1,449.5` | `1,532.3` | `2.7 MiB` |
 
 ---
 
@@ -171,13 +178,14 @@ Diukur pada Apple Silicon (`blood bench --samples 5`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Kompatibilitas &amp; Verifikasi
 
-- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.26`; terverifikasi secara native pada macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan `wasm32-unknown-unknown` dengan 0 impor yang diverifikasi secara mekanis (`339,186` B / anggaran `360,000` B via `./scripts/verify-wasm.sh`).
-- **Keamanan &amp; Batas DoS:** Menerapkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman luapan (`a > limit || b > limit - a`); lihat [SECURITY.md](../../SECURITY.md).
+- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.26`; terverifikasi secara native pada macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan `wasm32-unknown-unknown` dengan 0 impor yang diverifikasi secara mekanis (`333,344` B / anggaran `360,000` B via `./scripts/verify-wasm.sh`).
+- **Kepatuhan Standar:** Diverifikasi secara mekanis luring pada suite resmi Unicode MF2 WG (`LDML48.2`, **450/450** uji non-NFC lulus; 11 kasus NFC terdokumentasi) dan Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** ordinal, **441/441** rentang jamak, **166/166** mata uang ISO 4217, **37/37** simbol angka inti, **452/452** `likelySubtags` inti); lihat [docs/CONFORMANCE.md](../CONFORMANCE.md).
+- **Keamanan &amp; Batas DoS:** Menerapkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman luapan (`a > limit || b > limit - a`); lihat [SECURITY.md](../../SECURITY.md).
 - **Rangkaian Verifikasi:**
 
 ```sh
-./scripts/gate.sh                      # Harness, arsitektur, uji sensor, check, lint --dead, test, --release --guard, contoh, wasm32 0-impor
-blood test --fuzz 10s --tag fuzz       # Fuzzing VM berbasis cakupan pada 12 target fuzz
+./scripts/gate.sh                      # Harness, arsitektur, sensor, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 7 contoh, wasm32 0-impor
+blood test --fuzz 10s --tag fuzz       # Fuzzing VM berbasis cakupan pada 16 target fuzz
 blood test --asan --skip-tag fuzz      # Rangkaian AddressSanitizer native
 blood bench --samples 5                # Tolok ukur mikro statistik (-O3)
 ```
@@ -187,7 +195,7 @@ blood bench --samples 5                # Tolok ukur mikro statistik (-O3)
 <a id="roadmap"></a>
 ## Peta Jalan &amp; Status Pra-1.0
 
-`blood-i18n` sedang dikembangkan secara aktif menuju **kualitas paket resmi kelas satu `pkg/i18n` untuk Blood** (`v1.0.0`): bertumpu pada katalog terkompilasi tanpa kloning dan `service i18n.Localizer` dari `v0.3.0`, rilis berikutnya akan menambahkan kepatuhan penuh CLDR v48 &amp; MF2 berbasis data, `DataProvider` yang dapat dipasang, kolasi Unicode (`Collator`), pembuatan kode aman tipe saat kompilasi (`i18n.gen`), serta jembatan ekosistem (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
+`blood-i18n` sedang dikembangkan secara aktif menuju **kualitas paket resmi kelas satu `pkg/i18n` untuk Blood** (`v1.0.0`): bertumpu pada pipeline CLDR v48 luring, `service i18n.DataProvider` yang dapat dipasang, kepatuhan penuh Unicode MF2, dan isolasi BiDi otomatis dari `v0.4.0`, rilis berikutnya akan menambahkan pemformatan universal `MeasureUnit` &amp; rentang CLDR, kolasi Unicode UCA (`Collator`), pembuatan kode aman tipe saat kompilasi (`i18n.gen`), serta jembatan ekosistem (`i18n.http`, `i18n.time`, `i18n.ui`, `i18n.tui`).
 
 > [!NOTE]
 > Baik Blood (`0.0.x`) maupun `blood-i18n` (`0.x`) berada pada tahap pra-1.0 dan berkembang pesat. Rilis minor berikutnya menuju `v1.0.0` dapat mencakup perubahan API yang tidak kompatibel secara sengaja. Lihat tonggak pencapaian dan tujuan desain mendatang di [docs/ROADMAP.md](../ROADMAP.md).
@@ -197,7 +205,7 @@ blood bench --samples 5                # Tolok ukur mikro statistik (-O3)
 <a id="license"></a>
 ## Kontribusi &amp; Lisensi
 
-Kontribusi sangat diterima. Harap baca [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), dan [CHANGELOG.md](../../CHANGELOG.md) sebelum membuka pull request.
+Kontribusi sangat diterima. Harap baca [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md), [docs/CONFORMANCE.md](../CONFORMANCE.md), dan [CHANGELOG.md](../../CHANGELOG.md) sebelum membuka pull request.
 
 Jika `blood-i18n` membantu proyek Blood Anda, pertimbangkan untuk memberi bintang pada repositori atau [mensponsori pengembangan di GitHub](https://github.com/sponsors/FernandoX7).
 

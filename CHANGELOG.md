@@ -3,6 +3,29 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-29
+
+### Added
+- **Deterministic Offline CLDR v48 Data Pipeline (`tools/cldrgen/`, `data/`):**
+  - Added stdlib-only SHA-256-pinned generator `tools/cldrgen/cldrgen.py` (`--check` enforced in `scripts/gate.sh`) compiling official Unicode CLDR `48.2.3` JSON into 6 deduplicated pure-Blood tables (`data/cldr_plurals.blood`, `data/cldr_currencies.blood`, `data/cldr_locale.blood`, `data/cldr_numbers.blood`, `data/cldr_dates.blood`, `data/cldr_display.blood`) plus zero-copy `BDAT` v1 binary packs (`core`, `full`, and custom `--locales` subsets).
+  - Expanded global CLDR v48 coverage to all **224** cardinal plural locales, **108** ordinal plural locales, **91** CLDR plural-range locales (`plural_range`), all **166** active ISO 4217 currencies + **255** region defaults, 5 localized numbering systems (`latn`, `arab`, `arabext`, `deva`, `beng`) with `-u-nu-*` integration and localized `parse_decimal`, format/standalone calendar symbols (`CalendarForm`, `quarter_name`, `era_name`, `day_period_name`), and expanded `DisplayNames` (`script_name`, `language_name`, `region_name`, `currency_name`).
+- **ICU4X-Style Pluggable `service i18n.DataProvider` (`data/provider.blood`, `data/blob.blood`):**
+  - Added pure `caps: []` algebraic effect `service DataProvider` with `DataProvider.Baked` (lean `--profile core` keeping WASM well below `360,000` B) and zero-copy `DataProvider.Blob` (`BlobProvider.from_bytes` with `MAX_DATA_BLOB_BYTES` 32 MiB cap, FNV-1a checksum verification, and overflow-safe offset bounds).
+- **Complete Unicode MessageFormat 2.0 (LDML Part 9, `mf2/`):**
+  - Extended `MessageArg` with `Date(std.time.Date)`, `Time(std.time.TimeOfDay)`, `DateTime(std.time.DateTime)`, `List(Vec<str>)`, and `Unit { value: decimal.Decimal, unit: str }` plus helpers `arg_date`, `arg_time`, `arg_datetime`, `arg_list`, and `arg_unit`.
+  - Implemented MF2 standard functions `:datetime`, `:date`, `:time` (`dateStyle`, `timeStyle`, `fields`, `length`, `precision`, `hourCycle`), `:unit`, `:list`, and `:offset` (`add` / `subtract`) across both interpreted MF2 and pre-compiled `CompiledMessage`.
+  - Added custom namespaced MF2 functions (`:ns:func`) via pure `caps: []` `FunctionRegistry` and algebraic effect `service i18n.Mf2Functions` (`Mf2Functions.Empty`, `Mf2Functions.Registry`), plus expression attributes (`@attr`, `@u:dir`, `@u:id`) and LDML Part 9 diagnostic fallback evaluation (`FormatResult { output, parts, errors }`, `FormatError`, `FormatErrorKind`, `Mf2Options`, `format_mf2_result*`).
+- **Automatic Unicode 18.0.0 BiDi Detection & Isolation (`locale/bidi.blood`, `message_parts.blood`):**
+  - Added zero-allocation `TextDirection.detect(text: str) -> Option<TextDirection>` (UAX #9 P2/P3 first-strong heuristic with compact Unicode 18.0.0 `DerivedBidiClass.txt` `R`/`AL` bitsets across all 1,114,112 code points, `BIDI_LRI`/`BIDI_RLI`/`BIDI_FSI`/`BIDI_PDI`, and `bidi_rtl_bmp_bitset` via `std.BitSet.from_words`).
+  - Added automatic `FSI`..`PDI` / `LRI` / `RLI` isolation in plain-text MF2 interpolation (honoring `u:dir=ltr|rtl|auto|inherit` and `@u:dir`), semantic `<bdi>` / `<bdi dir="...">` emission in `parts_to_html` and `CompiledMessage.format_html_into` (allowlisting `bdi` as the 17th safe HTML tag while preserving `CatalogAudit` `TerminalHazard` detection on raw BiDi controls in catalog templates).
+- **Offline SHA-256-Pinned Official Conformance Suites & Scorecard (`tools/conformancegen/`, `docs/CONFORMANCE.md`):**
+  - Pinned and embedded all **461** official Unicode MF2 WG `LDML48.2` JSON tests (**450/450** non-NFC passing, 100.0%; 11 NFC cases explicitly documented) and official CLDR `48.2.3` / `release-48-2` vectors (**6,153/6,153** cardinal plurals, **1,174/1,174** ordinal plurals, **441/441** plural ranges, **166/166** ISO 4217 currencies, **37/37** core number/percent symbols, **452/452** core `likelySubtags.txt` rows) executed directly in `blood test` with `caps: []`.
+- **Example 07, Fuzzers & Benchmarks:** Added `examples/07_dataprovider_mf2_bidi.blood` (7 verified examples), 2 Phase 5 `@tag("fuzz")` fuzz targets (16 total fuzz targets), `@budget(max_heap_allocs: 0)` BiDi/compiled guards, and `bench_text_direction_detect` + `bench_compiled_mf2_datetime_bidi` (19 total benchmarks).
+
+### Changed
+- **Release `v0.4.0` & Lean LTO WASM:** Bumped version to `0.4.0` across manifests, `i18n.VERSION`, examples, WASM probe, and all 15 READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md` updated with `data/`, Example 07, `docs/CONFORMANCE.md`, and live `-O3` benchmark results); enabled `--lto full` in `scripts/verify-wasm.sh`, reducing 0-import `wasm32-unknown-unknown` probe size to **`333,344` B** (`<= 360,000` B budget, `-18,381` B vs Phase 4 baseline `351,725` B).
+- **Pure-Service Sensor Parity:** Extended `scripts/arch_localizer.py` and `scripts/sensor_tests_localizer.py` (28 sensor tests) to enforce `caps: []` purity across all 3 pure services (`Localizer`, `DataProvider`, `Mf2Functions`).
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

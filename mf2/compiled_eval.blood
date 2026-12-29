@@ -1,5 +1,6 @@
 /// Fast evaluator for pre-compiled `CompiledMessage` IR supporting zero-allocation
-/// `format_into` (plain text), `format_html_into` (XSS-safe HTML), and `format_parts`.
+/// `format_into` (plain text), `format_html_into` (XSS-safe HTML with `<bdi>` isolation),
+/// `format_parts`, and custom `:ns:func` dispatch via `service Mf2Functions`.
 namespace i18n
 
 /// Evaluates `msg` for `locale` and `args`, writing plain text directly into `out`.
@@ -10,7 +11,9 @@ pub fn CompiledMessage.format_into(
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) {
-    eval_compiled_root_into(msg, locale, args, false, mut out)
+    provide { Mf2Functions.Empty } {
+        eval_compiled_root_into(msg, locale, args, false, mut out)
+    }
 }
 
 /// Evaluates `msg` for `locale` and `args` into an owned plain-text `str`.
@@ -24,19 +27,54 @@ pub fn CompiledMessage.format(
     (try out.into_str()).ok() ?? ""
 }
 
+/// Evaluates `msg` for `locale` and `args` with custom `:ns:func` dispatch via `service Mf2Functions`,
+/// writing plain text directly into `out`.
+pub fn CompiledMessage.format_into_with_service(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) needs { Mf2Functions } {
+    eval_compiled_root_into(msg, locale, args, false, mut out)
+}
+
+/// Evaluates `msg` for `locale` and `args` with custom `:ns:func` dispatch via `service Mf2Functions`.
+pub fn CompiledMessage.format_with_service(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> str needs { Mf2Functions } {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 32u64)
+    msg.format_into_with_service(locale, args, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Evaluates `msg` for `locale` and `args` using custom functions from `registry`.
+pub fn CompiledMessage.format_with_registry(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    registry: FunctionRegistry,
+) -> str {
+    provide { Mf2Functions.Registry(registry) } {
+        msg.format_with_service(locale, args)
+    }
+}
+
 /// Evaluates `msg` for `locale` and `args`, writing XSS-safe HTML directly into `out`
 /// without building an intermediate `Vec<MessagePart>`.
-/// Performs zero heap allocations when `out` has capacity (for static tags and options).
 pub fn CompiledMessage.format_html_into(
     msg: CompiledMessage,
     locale: Locale,
     args: [ArgEntry],
     mut out: std.bytes.Bytes,
 ) {
-    eval_compiled_root_into(msg, locale, args, true, mut out)
+    provide { Mf2Functions.Empty } {
+        eval_compiled_root_into(msg, locale, args, true, mut out)
+    }
 }
 
-/// Evaluates `msg` for `locale` and `args` into a sealed, XSS-safe `html.Html` value.
+/// Evaluates `msg` into a sealed, XSS-safe `html.Html` value.
 pub fn CompiledMessage.format_html(
     msg: CompiledMessage,
     locale: Locale,
@@ -44,6 +82,28 @@ pub fn CompiledMessage.format_html(
 ) -> html.Html {
     let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
     msg.format_html_into(locale, args, mut out)
+    let text = (try out.into_str()).ok() ?? ""
+    html.Html.raw_trusted(move text)
+}
+
+/// Evaluates `msg` into XSS-safe HTML in `out` dispatching custom `:ns:func` via `service Mf2Functions`.
+pub fn CompiledMessage.format_html_into_with_service(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) needs { Mf2Functions } {
+    eval_compiled_root_into(msg, locale, args, true, mut out)
+}
+
+/// Evaluates `msg` into sealed XSS-safe `html.Html` dispatching custom `:ns:func` via `service Mf2Functions`.
+pub fn CompiledMessage.format_html_with_service(
+    msg: CompiledMessage,
+    locale: Locale,
+    args: [ArgEntry],
+) -> html.Html needs { Mf2Functions } {
+    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
+    msg.format_html_into_with_service(locale, args, mut out)
     let text = (try out.into_str()).ok() ?? ""
     html.Html.raw_trusted(move text)
 }
@@ -60,12 +120,14 @@ pub fn CompiledMessage.format_parts(
         push_text_part(mut parts, text)
         return parts
     }
-    let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
-    eval_ops_parts(msg, locale, op_start, op_len, args, mut parts)
+    provide { Mf2Functions.Empty } {
+        let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
+        eval_ops_parts(msg, locale, op_start, op_len, args, mut parts)
+    }
     parts
 }
 
-priv fn select_compiled_root_ops(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> (u32, u32) {
+priv fn select_compiled_root_ops(msg: CompiledMessage, locale: Locale, args: [ArgEntry]) -> (u32, u32) needs { Mf2Functions } {
     if msg.selectors.is_empty() {
         return (msg.root_op_start, msg.root_op_len)
     }
@@ -80,7 +142,7 @@ priv fn eval_compiled_root_into(
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) {
+) needs { Mf2Functions } {
     let (op_start, op_len) = select_compiled_root_ops(msg, locale, args)
     eval_ops_into(msg, locale, op_start, op_len, args, .None, escape_html, mut out)
 }
@@ -94,18 +156,14 @@ priv fn eval_ops_into(
     pound_arg: Option<u16>,
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) {
+) needs { Mf2Functions } {
     let i = op_start.to_u64()
     let end = i + op_len.to_u64()
     while i < end {
         match msg.ops[i] {
             .Literal { start, len, needs_html_escape } => {
                 let s = pool_slice(msg, start, len)
-                if escape_html && needs_html_escape {
-                    html.escape_text_into(s, mut out)
-                } else {
-                    out.push_str(s)
-                }
+                if escape_html && needs_html_escape { html.escape_text_into(s, mut out) } else { out.push_str(s) }
             }
             .Pound => {
                 if pound_arg is .Some(pa) {
@@ -113,27 +171,21 @@ priv fn eval_ops_into(
                 }
             }
             .Expr { expr_idx } => {
-                eval_compiled_expr_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, escape_html, mut out)
+                eval_compiled_expr_wrapped_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, escape_html, mut out)
             }
             .OpenTag { tag_idx } => {
-                if escape_html {
-                    emit_compiled_open_tag_html(msg, locale, msg.tags[tag_idx.to_u64()], args, mut out)
-                }
+                if escape_html { emit_compiled_open_tag_html(msg, locale, msg.tags[tag_idx.to_u64()], args, mut out) }
             }
             .CloseTag { tag_idx } => {
                 if escape_html {
                     let close_s = html_close_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
-                    if !close_s.is_empty() {
-                        out.push_str(close_s)
-                    }
+                    if !close_s.is_empty() { out.push_str(close_s) }
                 }
             }
             .StandaloneTag { tag_idx } => {
                 if escape_html {
                     let st_s = html_standalone_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
-                    if !st_s.is_empty() {
-                        out.push_str(st_s)
-                    }
+                    if !st_s.is_empty() { out.push_str(st_s) }
                 }
             }
             .IcuBranch { node_idx } => {
@@ -155,18 +207,16 @@ priv fn eval_ops_parts(
     op_len: u32,
     args: [ArgEntry],
     mut parts: Vec<MessagePart>,
-) {
+) needs { Mf2Functions } {
     let i = op_start.to_u64()
     let end = i + op_len.to_u64()
     let tmp = std.bytes.Bytes.with_capacity(32u64)
     while i < end {
         match msg.ops[i] {
-            .Literal { start, len, needs_html_escape: _ } => {
-                push_text_part(mut parts, pool_slice(msg, start, len).to_owned())
-            }
+            .Literal { start, len, needs_html_escape: _ } => push_text_part(mut parts, pool_slice(msg, start, len).to_owned())
             .Expr { expr_idx } => {
                 tmp.clear()
-                eval_compiled_expr_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, false, mut tmp)
+                eval_compiled_expr_wrapped_into(msg, locale, msg.exprs[expr_idx.to_u64()], args, false, mut tmp)
                 push_text_part(mut parts, (try tmp.to_str()).ok() ?? "")
             }
             .OpenTag { tag_idx } => {
@@ -208,8 +258,7 @@ priv fn locale_has_apos_group(locale: Locale) -> bool {
     locale.r#region == .Some(REG_CH) && (locale.language == LANG_DE || locale.language == LANG_IT)
 }
 
-/// Zero-allocation in-place HTML escaping of ASCII apostrophes (`'` -> `&#39;`)
-/// inside `out[start..]` for Swiss `de-CH` / `it-CH` formatted numbers.
+/// Zero-allocation in-place HTML escaping of ASCII apostrophes (`'` -> `&#39;`).
 priv fn escape_apos_in_place_into(mut out: std.bytes.Bytes, start: u64) {
     let end = out.len()
     if start >= end { return }
@@ -229,14 +278,86 @@ priv fn escape_apos_in_place_into(mut out: std.bytes.Bytes, start: u64) {
         let b = out.byte(read_i)
         if b == 39u8 {
             write_i = write_i - 5u64
-            out.set(write_i, 38u8)        // '&'
-            out.set(write_i + 1u64, 35u8) // '#'
-            out.set(write_i + 2u64, 51u8) // '3'
-            out.set(write_i + 3u64, 57u8) // '9'
-            out.set(write_i + 4u64, 59u8) // ';'
+            out.set(write_i, 38u8)
+            out.set(write_i + 1u64, 35u8)
+            out.set(write_i + 2u64, 51u8)
+            out.set(write_i + 3u64, 57u8)
+            out.set(write_i + 4u64, 59u8)
         } else {
             write_i = write_i - 1u64
             out.set(write_i, b)
+        }
+    }
+}
+
+/// Wraps `out[start..]` in-place with `prefix` and `suffix` (zero heap allocs when capacity suffices).
+priv fn wrap_span_in_place_into(mut out: std.bytes.Bytes, start: u64, prefix: str, suffix: str) {
+    let end = out.len()
+    let plen = prefix.len()
+    let slen = suffix.len()
+    let new_end = end + plen + slen
+    out.resize(new_end, 0u8)
+    let span_len = end - start
+    let k = span_len
+    while k > 0u64 {
+        k = k - 1u64
+        out.set(start + plen + k, out.byte(start + k))
+    }
+    let pb: [u8] = prefix
+    let pi = 0u64
+    while pi < plen { out.set(start + pi, pb[pi]); pi = pi + 1u64 }
+    let sb: [u8] = suffix
+    let si = 0u64
+    while si < slen { out.set(start + plen + span_len + si, sb[si]); si = si + 1u64 }
+}
+
+/// Evaluates `expr` and applies automatic BiDi isolation (`FSI`/`LRI`/`RLI`..`PDI` for
+/// plain text, `<bdi>`/`<bdi dir="ltr">`/`<bdi dir="rtl">` for HTML) in-place with zero allocs.
+priv fn eval_compiled_expr_wrapped_into(
+    msg: CompiledMessage,
+    locale: Locale,
+    expr: CompiledExpr,
+    args: [ArgEntry],
+    escape_html: bool,
+    mut out: std.bytes.Bytes,
+) needs { Mf2Functions } {
+    let spec = resolve_dynamic_spec(msg, locale, expr.spec, args)
+    let eff_dir = spec.bidi_dir
+    if eff_dir == 255u8 {
+        if expr.operand is .Decl(di) {
+            let dspec = msg.decls[di.to_u64()].eff_spec
+            if dspec.bidi_dir != 255u8 {
+                eff_dir = dspec.bidi_dir
+            }
+        }
+    }
+    let start = out.len()
+    eval_compiled_expr_into(msg, locale, expr, spec, args, escape_html, mut out)
+    if !msg.is_mf2 || eff_dir == 3u8 { return } // ICU1 or explicit u:dir=inherit
+    let need_wrap = false
+    let wrap_mode = 0u8 // 0=auto/FSI, 1=ltr/LRI, 2=rtl/RLI
+    if eff_dir != 255u8 {
+        need_wrap = true
+        wrap_mode = eff_dir
+    } else if out.len() > start {
+        if (try out.to_str_range(start, out.len())).ok() is .Some(rendered) {
+            if TextDirection.detect(rendered) is .Some(det) {
+                if det != locale.direction() {
+                    need_wrap = true
+                    wrap_mode = 0u8
+                }
+            }
+        }
+    }
+    if need_wrap {
+        if escape_html {
+            if wrap_mode == 1u8 { wrap_span_in_place_into(mut out, start, "<bdi dir=\"ltr\">", "</bdi>") }
+            else if wrap_mode == 2u8 { wrap_span_in_place_into(mut out, start, "<bdi dir=\"rtl\">", "</bdi>") }
+            else { wrap_span_in_place_into(mut out, start, "<bdi>", "</bdi>") }
+        } else {
+            if wrap_mode == 1u8 { wrap_span_in_place_into(mut out, start, BIDI_LRI, BIDI_PDI) }
+            else if wrap_mode == 2u8 { wrap_span_in_place_into(mut out, start, BIDI_RLI, BIDI_PDI) }
+            else { wrap_span_in_place_into(mut out, start, BIDI_FSI, BIDI_PDI) }
         }
     }
 }
@@ -256,13 +377,27 @@ priv fn emit_arg_default_into(
     }
     let start = out.len()
     match args[ai].value {
-        .Text(s) => {
-            emit_text(s, escape_html, mut out)
-            return
-        }
+        .Text(s) => { emit_text(s, escape_html, mut out); return }
         .Int(v) => format_i64_into(locale, v, mut out)
         .UInt(v) => format_u64_into(locale, v, mut out)
         .Decimal(d) => format_decimal_into(locale, d, NumberOptions.default(), mut out)
+        .Date(d) => format_date_into(locale, d, .Medium, mut out)
+        .Time(t) => format_time_into(locale, t, .Short, .Auto, mut out)
+        .DateTime(dt) => format_datetime_into(locale, dt, .Medium, .Short, mut out)
+        .List(items) => {
+            if escape_html {
+                let s = format_list(locale, items.view_of(), .Conjunction)
+                emit_text(s, true, mut out)
+                return
+            }
+            format_list_into(locale, items.view_of(), .Conjunction, mut out)
+            return
+        }
+        .Unit { value, unit } => {
+            format_decimal_into(locale, value, NumberOptions.default(), mut out)
+            out.push_str(NBSP)
+            out.push_str(localized_unit_label(locale, unit))
+        }
     }
     if escape_html && locale_has_apos_group(locale) {
         escape_apos_in_place_into(mut out, start)
@@ -274,10 +409,8 @@ priv fn resolve_dynamic_spec(
     locale: Locale,
     base_spec: CompiledFormatSpec,
     args: [ArgEntry],
-) -> CompiledFormatSpec {
-    if base_spec.dyn_opt_len == 0u16 {
-        return base_spec
-    }
+) -> CompiledFormatSpec needs { Mf2Functions } {
+    if base_spec.dyn_opt_len == 0u16 { return base_spec }
     let spec = base_spec
     let start = base_spec.dyn_opt_start.to_u64()
     let end = start + base_spec.dyn_opt_len.to_u64()
@@ -285,45 +418,7 @@ priv fn resolve_dynamic_spec(
     while i < end {
         let dop = msg.dyn_opts[i]
         let val = resolve_operand_str_val(msg, locale, dop.target, args)
-        match dop.key {
-            .MinFractionDigits => {
-                let p: Option<u64> = try std.text.parse_u64(val)
-                if p is .Some(v) && v <= 28u64 { spec.has_min_dp = true; spec.min_dp = v.to_u8() }
-            }
-            .MaxFractionDigits => {
-                let p: Option<u64> = try std.text.parse_u64(val)
-                if p is .Some(v) && v <= 28u64 { spec.has_max_dp = true; spec.max_dp = v.to_u8() }
-            }
-            .Decimals => {
-                let p: Option<u64> = try std.text.parse_u64(val)
-                if p is .Some(v) && v <= 28u64 { spec.has_decimals = true; spec.decimals = v.to_u8() }
-            }
-            .UseGrouping => {
-                spec.use_grouping = val != "false" && val != "never"
-            }
-            .Style => {
-                if val == "compact" && spec.kind != .String && spec.kind != .None {
-                    spec.kind = .Compact
-                } else if val == "accounting" {
-                    spec.currency_style = .Accounting
-                }
-            }
-            .Select => {
-                if val == "ordinal" { spec.select_mode = 1u8 } else if val == "exact" { spec.select_mode = 2u8 }
-            }
-            .Input => {
-                if val == "ratio" { spec.percent_ratio = true }
-            }
-            .CurrencyCode => {
-                if (try CurrencyCode.parse(val)).ok() is .Some(c) { spec.has_currency = true; spec.currency_code = c }
-            }
-            .CurrencyDisplay => {
-                spec.currency_display = match val { "symbol" => .Symbol, "code" => .Code, _ => .NarrowSymbol }
-            }
-            .ByteBase => {
-                spec.byte_base = if val == "binary" { .Binary } else { .Decimal }
-            }
-        }
+        apply_compiled_opt_by_key(mut spec, dop.key, val)
         i = i + 1u64
     }
     spec
@@ -333,24 +428,25 @@ priv fn eval_compiled_expr_into(
     msg: CompiledMessage,
     locale: Locale,
     expr: CompiledExpr,
+    spec: CompiledFormatSpec,
     args: [ArgEntry],
     escape_html: bool,
     mut out: std.bytes.Bytes,
-) {
-    if expr.spec.kind == .None {
+) needs { Mf2Functions } {
+    if spec.kind == .None {
         match expr.operand {
             .Empty => ()
             .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
             .Arg(ai) => emit_arg_default_into(msg, locale, ai, args, pool_slice(msg, expr.fallback_start, expr.fallback_len), escape_html, mut out)
             .Decl(di) => {
                 let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
-                eval_compiled_expr_into(msg, locale, d_expr, args, escape_html, mut out)
+                let d_spec = resolve_dynamic_spec(msg, locale, d_expr.spec, args)
+                eval_compiled_expr_into(msg, locale, d_expr, d_spec, args, escape_html, mut out)
             }
         }
         return
     }
 
-    let spec = resolve_dynamic_spec(msg, locale, expr.spec, args)
     let raw_src = match expr.operand {
         .Decl(di) => msg.decls[di.to_u64()].eff_raw_source
         other => other
@@ -361,18 +457,27 @@ priv fn eval_compiled_expr_into(
         emit_operand_raw_str_into(msg, raw_src, args, fb, escape_html, mut out)
         return
     }
+    if spec.kind == .Custom {
+        let fn_name = pool_slice(msg, spec.str_opt_start, spec.str_opt_len.to_u32()).to_owned()
+        let ctx = build_compiled_custom_ctx(msg, locale, fn_name, raw_src, spec, args)
+        match Mf2Functions.format_value(ctx) {
+            .Ok(s) => emit_text(s, escape_html, mut out)
+            .Err(_) => emit_text(fb, escape_html, mut out)
+        }
+        return
+    }
+    if spec.kind == .Date || spec.kind == .Time || spec.kind == .DateTime || spec.kind == .List || spec.kind == .Unit {
+        eval_compiled_extended_into(msg, locale, spec, raw_src, fb, args, escape_html, mut out)
+        return
+    }
 
-    // Extract decimal without cloning Text args.
     let dec_opt = operand_to_decimal(msg, raw_src, args)
     let .Some(dec) = dec_opt else {
         match raw_src {
             .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
             .Arg(ai) => {
                 if find_arg_idx(msg, ai, args) is .Some(idx) {
-                    if args[idx].value is .Text(s) {
-                        emit_text(s, escape_html, mut out)
-                        return
-                    }
+                    if args[idx].value is .Text(s) { emit_text(s, escape_html, mut out); return }
                 }
                 emit_text(fb, escape_html, mut out)
             }
@@ -383,94 +488,5 @@ priv fn eval_compiled_expr_into(
 
     let start = out.len()
     format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out)
-    if escape_html && locale_has_apos_group(locale) {
-        escape_apos_in_place_into(mut out, start)
-    }
-}
-
-priv fn format_compiled_numeric_into(
-    msg: CompiledMessage,
-    locale: Locale,
-    spec: CompiledFormatSpec,
-    raw_src: CompiledOperand,
-    dec: decimal.Decimal,
-    args: [ArgEntry],
-    mut out: std.bytes.Bytes,
-) {
-    match spec.kind {
-        .Compact => format_compact_decimal_into(locale, dec, mut out)
-        .Integer | .Ordinal => {
-            format_decimal_into(locale, dec, NumberOptions {
-                min_fraction_digits: 0u8
-                max_fraction_digits: 0u8
-                use_grouping: spec.use_grouping
-                rounding: .HalfEven
-            }, mut out)
-        }
-        .Number => {
-            let min_dp = if spec.has_min_dp { spec.min_dp } else { 0u8 }
-            let max_dp = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
-            format_decimal_into(locale, dec, NumberOptions {
-                min_fraction_digits: min_dp
-                max_fraction_digits: max_dp
-                use_grouping: spec.use_grouping
-                rounding: .HalfEven
-            }, mut out)
-        }
-        .Percent => {
-            let (pct_val, min_dp, max_dp) = resolve_compiled_percent(dec, spec)
-            format_percent_decimal_range_into(locale, pct_val, min_dp, max_dp, mut out)
-        }
-        .Currency => {
-            let (cur_code, min_dp, max_dp) = resolve_compiled_currency(locale, spec)
-            format_currency_range_into(locale, dec, cur_code, CurrencyOptions {
-                style: spec.currency_style
-                display: spec.currency_display
-                rounding: .HalfEven
-                fraction_digits: .None
-            }, min_dp, max_dp, mut out)
-        }
-        .Bytes => {
-            let mag = operand_to_byte_u64(msg, raw_src, dec, args)
-            let dp_opt = compiled_bytes_dp(spec)
-            if dp_opt is .Some(dp) {
-                format_bytes_with_into(locale, mag, spec.byte_base, dp, mut out)
-            } else {
-                format_bytes_auto_into(locale, mag, spec.byte_base, mut out)
-            }
-        }
-        _ => ()
-    }
-}
-
-priv fn compiled_bytes_dp(spec: CompiledFormatSpec) -> Option<u8> {
-    if spec.has_decimals { return .Some(spec.decimals) }
-    if spec.has_min_dp { return .Some(spec.min_dp) }
-    .None
-}
-
-priv fn resolve_compiled_percent(dec: decimal.Decimal, spec: CompiledFormatSpec) -> (decimal.Decimal, u8, u8) {
-    let nat_scale = if spec.percent_ratio { if dec.scale() >= 2u8 { dec.scale() - 2u8 } else { 0u8 } } else { dec.scale() }
-    let raw_min = if spec.has_min_dp { spec.min_dp } else if spec.has_max_dp { 0u8 } else { nat_scale }
-    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
-    let raw_max = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, nat_scale) }
-    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
-    let pct_val = if spec.percent_ratio { (try dec.mul_rounded(decimal.Decimal.ONE_HUNDRED, max_dp, .HalfEven)).ok() ?? decimal.Decimal.ZERO } else { dec }
-    (pct_val, min_dp, max_dp)
-}
-
-priv fn resolve_compiled_currency(locale: Locale, spec: CompiledFormatSpec) -> (CurrencyCode, u8, u8) {
-    let cur_code = if spec.has_currency { spec.currency_code } else { default_currency(locale) }
-    let meta = currency_meta(cur_code)
-    let raw_min = if spec.has_min_dp {
-        spec.min_dp
-    } else if spec.has_max_dp {
-        std.num.min<u8>(meta.minor_units, spec.max_dp)
-    } else {
-        meta.minor_units
-    }
-    let min_dp = std.num.min<u8>(raw_min, decimal.Decimal.MAX_SCALE)
-    let raw_max = if spec.has_max_dp { spec.max_dp } else { std.num.max<u8>(min_dp, meta.minor_units) }
-    let max_dp = std.num.min<u8>(std.num.max<u8>(raw_max, min_dp), decimal.Decimal.MAX_SCALE)
-    (cur_code, min_dp, max_dp)
+    if escape_html && locale_has_apos_group(locale) { escape_apos_in_place_into(mut out, start) }
 }

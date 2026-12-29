@@ -33,14 +33,16 @@ CORE_MODULES = {
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood",
     "data/cldr_dates.blood", "data/cldr_display.blood", "data/blob.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood",
-    "locale/locale_data.blood", "locale/negotiate.blood",
+    "locale/locale_data.blood", "locale/negotiate.blood", "locale/bidi.blood",
     "number/number.blood", "number/number_parse.blood", "number/currency.blood",
     "datetime/datetime.blood", "datetime/datetime_data.blood", "datetime/relative_time.blood",
 }
 MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",
-    "mf2/mf2.blood", "mf2/mf2_builtins.blood", "mf2/mf2_eval.blood",
-    "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood", "mf2/compiled_select.blood",
+    "mf2/mf2.blood", "mf2/mf2_lex.blood", "mf2/mf2_functions.blood", "mf2/mf2_datetime_unit.blood",
+    "mf2/mf2_builtins.blood", "mf2/mf2_select.blood", "mf2/mf2_eval.blood", "mf2/mf2_diag.blood", "mf2/mf2_pattern.blood",
+    "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood",
+    "mf2/compiled_format.blood", "mf2/compiled_select.blood",
     "catalog/catalog.blood", "catalog/catalog_audit.blood", "catalog/audit_report.blood",
     "catalog/compiled_catalog.blood", "catalog/translator.blood",
     "catalog/localizer.blood", "catalog/pseudo.blood",
@@ -48,9 +50,9 @@ MESSAGE_MODULES = {
 
 FORBIDDEN_CORE_RE = re.compile(
     r"\b(?:MessagePart|MessageArg|ArgEntry|Catalog|CatalogAudit|AuditOptions|AuditReport|AuditIssue|Translator|"
-    r"CompiledMessage|CompiledCatalog|Localizer|PseudoMode|pseudolocalize\w*|"
-    r"format_message\w*|format_mf2\w*|validate_template|parse_mf2\w*|parts_to_html)\b|"
-    r"\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
+    r"CompiledMessage|CompiledCatalog|Localizer|PseudoMode|pseudolocalize\w*|Mf2Functions|FunctionRegistry|"
+    r"FormatResult|FormatError|FormatErrorKind|Mf2Options|Mf2FunctionContext|format_message\w*|format_mf2\w*|"
+    r"validate_template|parse_mf2\w*|parts_to_html)\b|\bhtml\s*\.|\b(?:import|use)\s+html\b|\bstd\s*\.\s*json\s*\."
 )
 FORBIDDEN_LIB_PATTERNS = (
     (re.compile(r"\bstd\s*\.\s*Unsafe\b|\bunsafe\b"), "forbidden `std.Unsafe`/`unsafe` in pure-Blood library"),
@@ -384,7 +386,7 @@ def main(root: pathlib.Path = ROOT) -> int:
         return 1
 
     print(
-        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, pure services Localizer+DataProvider, '
+        '[check-arch] ok (caps: [], 0 FFI/std.Unsafe, lexicon: true, pure services Localizer+DataProvider+Mf2Functions, '
         'subfolder core layering, WASM budget, bench --entry sync, @tag("fuzz"), examples isolation)'
     )
     return 0

@@ -314,3 +314,33 @@ pub fn bench_data_provider_baked(mut b: std.perf.Bencher) -> u64 {
     }
     acc
 }
+
+/// Benchmark zero-allocation Unicode 18.0.0 UAX #9 P2/P3 first-strong `TextDirection.detect`.
+pub fn bench_text_direction_detect(mut b: std.perf.Bencher) -> u64 {
+    let acc = 0u64
+    while b.step() {
+        if TextDirection.detect("123 שלום עולם") == .Some(.Rtl) { acc = acc.wrapping_add(1u64) }
+        if TextDirection.detect("Hello world 2026") == .Some(.Ltr) { acc = acc.wrapping_add(2u64) }
+        if TextDirection.detect("${BIDI_FSI}مرحبا${BIDI_PDI} Ada") == .Some(.Ltr) { acc = acc.wrapping_add(4u64) }
+    }
+    acc
+}
+
+/// Benchmark pre-compiled MF2 `:datetime` + automatic BiDi `<bdi>` zero-allocation HTML rendering.
+pub fn bench_compiled_mf2_datetime_bidi(mut b: std.perf.Bencher) -> u64 {
+    let en = bench_loc("en-US")
+    let tpl = r#"User {$user} logged in at {$when :datetime dateStyle=medium timeStyle=short}"#
+    let .Some(compiled) = (try CompiledMessage.compile(tpl)).ok() else { return 0u64 }
+    let d = (try std.time.date(2026i32, 12u8, 28u8)).ok() ?? std.time.Date { year: 2026i32, month: 12u8, day: 28u8 }
+    let tod = std.time.TimeOfDay { hour: 15u8, minute: 30u8, second: 0u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: d, time: tod }
+    let args = [arg_str("user", "יוסי"), arg_datetime("when", dt)]
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    let acc = 0u64
+    while b.step() {
+        out.clear()
+        compiled.format_html_into(en, args, mut out)
+        acc = acc.wrapping_add(out.len())
+    }
+    acc
+}

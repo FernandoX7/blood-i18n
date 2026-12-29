@@ -23,6 +23,13 @@ priv enum BuiltinKind {
     Percent
     Currency
     Bytes
+    Date
+    Time
+    DateTime
+    Unit
+    List
+    Offset
+    Custom
 }
 
 @derive(Copy, Eq)
@@ -37,6 +44,12 @@ priv enum DynOptKey {
     CurrencyCode
     CurrencyDisplay
     ByteBase
+    DateStyle
+    TimeStyle
+    HourCycle
+    ListType
+    SignDisplay
+    BidiDir
 }
 
 @derive(Copy, Eq)
@@ -48,12 +61,9 @@ priv struct CompiledDynOpt {
 @derive(Copy, Eq)
 priv struct CompiledFormatSpec {
     kind: BuiltinKind = .None
-    has_min_dp: bool = false
-    min_dp: u8 = 0u8
-    has_max_dp: bool = false
-    max_dp: u8 = 0u8
-    has_decimals: bool = false
-    decimals: u8 = 0u8
+    min_dp: u8 = 255u8
+    max_dp: u8 = 255u8
+    decimals: u8 = 255u8
     use_grouping: bool = true
     percent_ratio: bool = false
     has_currency: bool = false
@@ -62,6 +72,20 @@ priv struct CompiledFormatSpec {
     currency_style: CurrencyStyle = .Standard
     byte_base: ByteBase = .Decimal
     select_mode: u8 = 0u8 // 0 = auto, 1 = ordinal, 2 = exact
+    date_style: DateStyle = .Medium
+    time_style: TimeStyle = .Short
+    hour_cycle_code: u8 = 255u8 // 0=H11, 1=H12, 2=H23, 3=H24, 255=unset
+    list_type: ListType = .Conjunction
+    sign_display: u8 = 0u8 // 0=auto, 1=always, 2=exceptZero, 3=never
+    bidi_dir: u8 = 255u8 // 0=explicit auto, 1=ltr, 2=rtl, 3=inherit, 255=unset
+    offset_mode: u8 = 0u8 // 0=none, 1=add, 2=subtract
+    offset_delta: u32 = 0u32
+    str_opt_start: u32 = 0u32
+    str_opt_len: u16 = 0u16
+    custom_opt_start: u16 = 0u16
+    custom_opt_len: u16 = 0u16
+    custom_attr_start: u16 = 0u16
+    custom_attr_len: u16 = 0u16
     dyn_opt_start: u16 = 0u16
     dyn_opt_len: u16 = 0u16
 }
@@ -146,6 +170,7 @@ priv enum HtmlTagKind {
     Sub
     Sup
     Span
+    Bdi
     A
     Br
     Wbr
@@ -337,11 +362,18 @@ priv fn compile_mf2_ir(template: str) -> CompiledMessage fails { Error } {
             if expr.operand is .Decl(prev_id) {
                 let prev = b.decls[prev_id.to_u64()]
                 eff_spec = prev.eff_spec
+                if expr.spec.bidi_dir != 255u8 {
+                    eff_spec.bidi_dir = expr.spec.bidi_dir
+                }
                 eff_raw_source = prev.eff_raw_source
             }
         } else {
             if expr.operand is .Decl(prev_id) {
-                eff_raw_source = b.decls[prev_id.to_u64()].eff_raw_source
+                let prev = b.decls[prev_id.to_u64()]
+                eff_raw_source = prev.eff_raw_source
+                if eff_spec.bidi_dir == 255u8 && prev.eff_spec.bidi_dir != 255u8 {
+                    eff_spec.bidi_dir = prev.eff_spec.bidi_dir
+                }
             }
         }
         b.decl_names.push(d.name.clone())

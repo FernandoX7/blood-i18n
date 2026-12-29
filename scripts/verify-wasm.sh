@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=339186
+WASM_BASELINE_BYTES=351725
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -76,7 +76,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "0.3.0"
+    version: "0.4.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -150,6 +150,13 @@ pub fn i18n_wasm_smoke() -> u32 {
     let bad_blob = std.bytes.Bytes.new()
     if (try i18n.BlobProvider.from_bytes(move bad_blob)).is_ok() { return 29u32 }
 
+    if i18n.TextDirection.detect("مرحبا") != .Some(.Rtl) { return 30u32 }
+    if i18n.TextDirection.detect("12345") != .None { return 31u32 }
+    let .Some(bidi_msg) = (try i18n.CompiledMessage.compile(r#"Hello {$u}!"#)).ok() else { return 32u32 }
+    if bidi_msg.format_html(en, [i18n.arg_str("u", "أحمد")]).as_str() != "Hello <bdi>أحمد</bdi>!" { return 33u32 }
+    let .Some(dt_msg) = (try i18n.CompiledMessage.compile(r#"{$d :date dateStyle=short}"#)).ok() else { return 34u32 }
+    if dt_msg.format(en, [i18n.arg_date("d", dt_date)]) != "12/26/2026" { return 35u32 }
+
     0x18100200u32
 }
 EOF
@@ -162,6 +169,7 @@ OUT_WASM="$TMP_DIR/i18n_probe.wasm"
     --emit cdylib \
     --release \
     --opt z \
+    --lto full \
     --frozen \
     -o "$OUT_WASM"
 )
