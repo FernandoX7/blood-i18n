@@ -114,8 +114,13 @@ pub fn i18n_wasm_smoke() -> u32 {
     if (try tr.html_into("msg.cta", [i18n.arg_i64("n", 3i64)], mut out)).is_err() { return 20u32 }
     if (try out.to_str()).ok() != .Some("Save <strong>3 files</strong>") { return 21u32 }
     out.clear()
-    tr.time_into(std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }, .Short, .Auto, mut out)
+    let tod = std.time.TimeOfDay { hour: 15u8, minute: 5u8, second: 0u8, nano: 0u32 }
+    tr.time_into(tod, .Short, .Auto, mut out)
     if (try out.to_str()).ok() != .Some("15:05") { return 22u32 }
+    out.clear()
+    let .Some(dt_date) = (try std.time.date(2026i32, 12u8, 26u8)).ok() else { return 23u32 }
+    tr.datetime_into(std.time.DateTime { date: dt_date, time: tod }, .Medium, .Short, mut out)
+    if (try out.to_str()).ok() != .Some("Dec 26, 2026, 15:05") { return 24u32 }
 
     let .Some(pt_br) = (try i18n.Locale.parse("pt-BR")).ok() else { return 11u32 }
     if i18n.endonym(pt_br) != "Português (Brasil)" { return 12u32 }

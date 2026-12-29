@@ -144,10 +144,10 @@ pub fn CompiledCatalog.locales(c: CompiledCatalog) -> Vec<Locale> {
 
 /// Returns the total logical `std.SecureMap` backing-table bytes used by `c`.
 pub fn CompiledCatalog.map_capacity_bytes(c: CompiledCatalog) -> u64 {
-    let total = std.SecureMap.capacity_bytes<Locale, u32>(c.locale_index.len()) ?? 0u64
+    let total = std.SecureMap.capacity_bytes<Locale, u32>(c.locale_index.len()) ?? std.u64.MAX
     let i = 0u64
     while i < c.bundles.len() {
-        let b_bytes = std.SecureMap.capacity_bytes<str, u32>(c.bundles[i].entries.len()) ?? 0u64
+        let b_bytes = std.SecureMap.capacity_bytes<str, u32>(c.bundles[i].entries.len()) ?? std.u64.MAX
         total = total.saturating_add(b_bytes)
         i = i + 1u64
     }

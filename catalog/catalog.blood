@@ -73,11 +73,11 @@ pub fn Catalog.from_json_with_sip_key(
 
 /// Returns the logical `std.SecureMap` backing-table byte footprint across all bundles in `c`.
 pub fn Catalog.map_capacity_bytes(c: Catalog) -> u64 {
-    let total = std.SecureMap.capacity_bytes<Locale, std.SecureMap<str, str>>(c.bundles.len()) ?? 0u64
+    let total = std.SecureMap.capacity_bytes<Locale, std.SecureMap<str, str>>(c.bundles.len()) ?? std.u64.MAX
     let vals = c.bundles.values_view()
     let i = 0u64
     while i < vals.len() {
-        let b_bytes = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) ?? 0u64
+        let b_bytes = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) ?? std.u64.MAX
         total = total.saturating_add(b_bytes)
         i = i + 1u64
     }
@@ -103,14 +103,10 @@ pub fn Catalog.merge_json(mut c: Catalog, locale: Locale, json_str: str) -> () f
 
     let budget = prepare_merge_budget(c, locale)?
     let staged = std.SecureMap.with_key<str, str>(c.sip_key)
-    let parsed_count = 0u64
-    let new_distinct = 0u64
+    let state = FlattenState { parsed_count: 0u64, new_distinct: 0u64, key_bytes: 0u64 }
     {
         let existing = c.bundles.get_view(locale)
-        flatten_json_object(
-            mut cur, "", 0u64, budget, existing,
-            mut staged, mut parsed_count, mut new_distinct,
-        )?
+        flatten_json_object(mut cur, "", 0u64, budget, existing, mut staged, mut state)?
     }
 
     if !cur.at_end() {
@@ -238,6 +234,13 @@ priv struct MergeBudget {
     max_new_distinct: u64
 }
 
+@derive(Copy)
+priv struct FlattenState {
+    parsed_count: u64
+    new_distinct: u64
+    key_bytes: u64
+}
+
 priv fn max_bundle_entries_for_budget(existing_len: u64, bundle_byte_budget: u64) -> u64 {
     if std.SecureMap.capacity_bytes<str, str>(MAX_JSON_CATALOG_KEYS) is .Some(max_bytes) {
         if max_bytes <= bundle_byte_budget { return MAX_JSON_CATALOG_KEYS }
@@ -265,17 +268,23 @@ priv fn prepare_merge_budget(c: Catalog, locale: Locale) -> MergeBudget fails { 
     let .Some(outer_bytes) = std.SecureMap.capacity_bytes<Locale, std.SecureMap<str, str>>(proj_outer) else {
         fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
     }
-    let old_bundle_bytes = std.SecureMap.capacity_bytes<str, str>(existing_len) ?? 0u64
+    let .Some(old_bundle_bytes) = std.SecureMap.capacity_bytes<str, str>(existing_len) else {
+        fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
+    }
 
-    let other_bundles_bytes = 0u64
+    let base_other = 0u64
+    let keys = c.bundles.keys_view()
     let vals = c.bundles.values_view()
     let i = 0u64
     while i < vals.len() {
-        let b_bytes = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) ?? 0u64
-        other_bundles_bytes = other_bundles_bytes.saturating_add(b_bytes)
+        if keys[i] != locale {
+            let .Some(b_bytes) = std.SecureMap.capacity_bytes<str, str>(vals[i].len()) else {
+                fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
+            }
+            base_other = base_other.saturating_add(b_bytes)
+        }
         i = i + 1u64
     }
-    let base_other = if other_bundles_bytes >= old_bundle_bytes { other_bundles_bytes - old_bundle_bytes } else { 0u64 }
     let limit = c.max_map_bytes
     if outer_bytes > limit || base_other > limit - outer_bytes {
         fail Error.InputTooLong { len: outer_bytes.saturating_add(base_other).saturating_add(old_bundle_bytes), limit }
@@ -308,7 +317,7 @@ priv fn check_staged_key_budget(
     existing: Option<view std.SecureMap<str, str>>,
     out: std.SecureMap<str, str>,
     key: str,
-    mut new_distinct: u64,
+    mut state: FlattenState,
 ) -> () fails { Error } {
     if budget.existing_len == 0u64 {
         if out.len() >= budget.max_new_distinct && !out.contains_str(key) {
@@ -317,10 +326,10 @@ priv fn check_staged_key_budget(
         return ()
     }
     if existing is .Some(eb) && !out.contains_str(key) && !eb.contains_str(key) {
-        if new_distinct >= budget.max_new_distinct {
-            fail_merge_budget_exceeded(budget, new_distinct)?
+        if state.new_distinct >= budget.max_new_distinct {
+            fail_merge_budget_exceeded(budget, state.new_distinct)?
         }
-        new_distinct = new_distinct + 1u64
+        state.new_distinct = state.new_distinct + 1u64
     }
     ()
 }
@@ -332,8 +341,7 @@ priv fn flatten_json_object(
     budget: MergeBudget,
     existing: Option<view std.SecureMap<str, str>>,
     mut out: std.SecureMap<str, str>,
-    mut parsed_count: u64,
-    mut new_distinct: u64,
+    mut state: FlattenState,
 ) -> () fails { Error } {
     if depth >= MAX_JSON_CATALOG_DEPTH {
         fail Error.InvalidJson { at: cur.offset(), detail: "JSON catalog nesting depth exceeded" }
@@ -351,10 +359,15 @@ priv fn flatten_json_object(
         if key_part.is_empty() {
             fail Error.InvalidJson { at: field.value.offset(), detail: "JSON catalog key cannot be empty" }
         }
+        let full_key_len = if prefix.is_empty() { key_part.len() } else { prefix.len().saturating_add(1u64).saturating_add(key_part.len()) }
+        if full_key_len > MAX_JSON_CATALOG_LEN || state.key_bytes > MAX_JSON_CATALOG_LEN - full_key_len {
+            fail Error.InputTooLong { len: state.key_bytes.saturating_add(full_key_len), limit: MAX_JSON_CATALOG_LEN }
+        }
+        state.key_bytes = state.key_bytes + full_key_len
         let full_key = if prefix.is_empty() {
             move key_part
         } else {
-            let b = std.text.Builder.with_capacity(prefix.len() + 1u64 + key_part.len())
+            let b = std.text.Builder.with_capacity(full_key_len)
             b.push_str(prefix)
             b.push_byte(46u8) // '.'
             b.push_str(key_part)
@@ -368,22 +381,19 @@ priv fn flatten_json_object(
         }
         match vkind {
             .Str => {
-                if parsed_count >= MAX_JSON_CATALOG_KEYS {
+                if state.parsed_count >= MAX_JSON_CATALOG_KEYS {
                     fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog key limit exceeded" }
                 }
-                check_staged_key_budget(budget, existing, out, full_key, mut new_distinct)?
+                check_staged_key_budget(budget, existing, out, full_key, mut state)?
                 let val_str = match (try val_cur.as_str()) {
                     .Ok(s) => s
                     .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
                 }
-                parsed_count = parsed_count + 1u64
+                state.parsed_count = state.parsed_count + 1u64
                 out.insert(move full_key, move val_str)
             }
             .Object => {
-                flatten_json_object(
-                    mut val_cur, full_key, depth + 1u64, budget, existing,
-                    mut out, mut parsed_count, mut new_distinct,
-                )?
+                flatten_json_object(mut val_cur, full_key, depth + 1u64, budget, existing, mut out, mut state)?
             }
             _ => {
                 fail Error.InvalidJson { at: val_cur.offset(), detail: "JSON catalog values must be strings or nested objects" }
