@@ -1,6 +1,6 @@
 # `.agents` Harness Map
 
-Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.28`, `v1.2.1`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
+Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.28`, `v1.3.0`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
 
 ## Specialist Roles (`.agents/roles/`)
 

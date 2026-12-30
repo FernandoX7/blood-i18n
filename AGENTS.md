@@ -1,6 +1,6 @@
 # blood-i18n Agent Map
 
-Pure-Blood (`0.0.28`) workspace (`v1.2.1`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
+Pure-Blood (`0.0.28`) workspace (`v1.3.0`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
 
 **Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version` and `blood update --check` at session start, then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the `v1.0.0` SemVer stability policy.
 
@@ -36,7 +36,7 @@ One-time local hook setup: `git config core.hooksPath .githooks`
 | [pkg/i18n/tests/AGENTS.md](pkg/i18n/tests/AGENTS.md) | Test ownership split, `@tag("fuzz")` & `Tape` rules, `bench_*` `--entry` lockstep, and `@budget` guards. |
 | [pkg/i18n_time/AGENTS.md](pkg/i18n_time/AGENTS.md) | `i18n.time` (`caps: [.Fs]` confined to `load_zone*`), overflow-safe DST civil resolution & `:time:zoned`. |
 | [pkg/i18n_http/AGENTS.md](pkg/i18n_http/AGENTS.md) | `i18n.http` negotiation security (`//` open-redirect guard), `Vary` merging, `hreflang` & `Localizer` middleware. |
-| [pkg/i18n_ui/AGENTS.md](pkg/i18n_ui/AGENTS.md) | `i18n.ui` (`caps: []` zero C/FFI), `RichDoc`, RTL layout mirroring, and XSS-safe `safe_link_href`. |
+| [pkg/i18n_ui/AGENTS.md](pkg/i18n_ui/AGENTS.md) | `i18n.ui` (`caps: []` zero C/FFI), `RichDoc`, RTL mirroring, `safe_link_href`, and localized `ui.Alert`. |
 | [pkg/i18n_tui/AGENTS.md](pkg/i18n_tui/AGENTS.md) | `i18n.tui` (`caps: [.Env]`), `escape_term_hazards`, strict OSC 8 URL sanitization, and `tui.View` RTL helpers. |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Zero-overlap 4-role ownership model, progressive skills index, and harness enforcement. |
 | [examples/AGENTS.md](examples/AGENTS.md) | Standalone `examples/` capability contract and full workspace staging in `scripts/verify-examples.sh`. |

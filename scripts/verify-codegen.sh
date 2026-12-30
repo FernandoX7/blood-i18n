@@ -42,7 +42,7 @@ EOF
 cat > "$TMP_DIR/generator/package.blood" <<'EOF'
 Package {
     name: "codegen_runner"
-    version: "1.2.1"
+    version: "1.3.0"
     caps: [.Stdio]
     entry: "codegen_runner.main"
     deps: [
@@ -197,7 +197,7 @@ PY
 cat > "$TMP_DIR/consumer/package.blood" <<'EOF'
 Package {
     name: "consumer"
-    version: "1.2.1"
+    version: "1.3.0"
     caps: [.Stdio]
     entry: "consumer.main"
     deps: [

@@ -102,7 +102,7 @@ priv layer InnerEchoApp: http.App {
 }
 
 test "detect_locale_from_parts enforces URL prefix, cookie, Accept-Language, and Default precedence" {
-    assert VERSION == "1.2.1"
+    assert VERSION == "1.3.0"
     let sup = make_supported()?
     let en = sup[0u64].clone()
     let options = NegotiateOptions.new(sup, en)

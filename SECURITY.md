@@ -11,7 +11,7 @@ Please report security issues privately rather than opening a public GitHub issu
 
 `blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, free-form Unicode text for collation/casing/segmentation, translation templates, binary `.bdat` CLDR data packs, and JSON/ARB/XLIFF 2.0/PO catalog payloads safely. Core `pkg/i18n` declares `caps: []` with zero FFI, zero `std.Unsafe`, and pure algebraic effects (`service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions`) with zero host service leaks.
 
-### Workspace Isolation & Least-Privilege Companion Capabilities (`1.2.1`)
+### Workspace Isolation & Least-Privilege Companion Capabilities (`1.3.0`)
 
 In the `workspace.blood` multi-package layout, host capabilities and transitive `grants` are strictly isolated per companion package (`scripts/arch_workspace.py`):
 
@@ -20,7 +20,7 @@ In the `workspace.blood` multi-package layout, host capabilities and transitive 
 | `i18n` (core) | `pkg/i18n` | `[]` | Zero FFI, zero `std.Unsafe`, zero `grants`, zero host `std.sys.*` services. |
 | `i18n.time` | `pkg/i18n_time` | `[.Fs]` | `std.sys.Fs` confined solely to `time.blood` (`load_zone` / `load_zone_from_dir`); civil resolution & formatting are pure `needs {}`. |
 | `i18n.http` | `pkg/i18n_http` | `[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]` | Workspace `grants` scoped to `http -> schedule/tls/tls.io`; zero `std.sys.*` or `allow_ffi`; rejects `//` & `/\` backslash open redirects and restricts `hreflang` strictly to `http://`, `https://`, or safe path-relative URLs. |
-| `i18n.ui` | `pkg/i18n_ui` | `[]` | Zero C/FFI or `std.sys.*` in `pkg/i18n_ui`; delegates URL validation to `i18n.sanitize_href` and layout/rendering to `ui` (`allow_callbacks: ["blood_ui_live_relayout_cb"]`) and `ui.tokens`. |
+| `i18n.ui` | `pkg/i18n_ui` | `[]` | Zero C/FFI or `std.sys.*` in `pkg/i18n_ui`; delegates URL validation to `i18n.sanitize_href`, enforces `ui.Window.show_alert` invariants in `localized_alert`/`localizer_alert` via total byte-scan `ensures`, and delegates layout/rendering to `ui` (`allow_callbacks: ["blood_ui_live_relayout_cb"]`) and `ui.tokens`. |
 | `i18n.tui` | `pkg/i18n_tui` | `[.Env]` | Workspace `grants` scoped to `tui -> terminal` (`[.Env], allow_ffi: true`); zero `std.sys.*` or FFI in `pkg/i18n_tui`; neutralizes terminal hazards, validates OSC 8 URLs via `i18n.sanitize_href`, and strips hyperlink styling on blocked `{#link}` tags. |
 
 ### Bounded Resource Limits (DoS Protection)
@@ -80,12 +80,13 @@ All public parsers enforce strict upfront bounds in `pkg/i18n/i18n.blood` (and c
 - **`i18n.tui` Terminal Hazard & OSC 8 Hardening:**
   - `sanitize_terminal_text` and all ANSI / `tui.View` renderers (`parts_to_ansi`, `format_mf2_ansi`, `localizer_ansi`, `render_parts`, `render_localizer`) sanitize every `.Text` span via `std.text.escape_term_hazards`, neutralizing `ESC` (`\x1b`), C0/C1 controls, `DEL`, line/paragraph separators, and BiDi Trojan-Source overrides (`U+202A..U+202E`, `U+2066..U+2069`, `U+200E..U+200F`, `U+061C`).
   - `sanitize_link_url` rejects any URL containing ASCII control bytes (`<= 0x1F` or `0x7F`) or `std.text.term_hazard_at` matches before validating via `html.Url.parse`, blocking `javascript:`, `data:`, `vbscript:`, and OSC 8 escape injection without mutating unsafe strings. SGR resets and OSC 8 terminators (`\x1b]8;;\x1b\\`) are balanced automatically and emitted only when enabled and opened.
-- **`i18n.ui` XSS-Safe Rich Text & Links:**
+- **`i18n.ui` XSS-Safe Rich Text, Links & Hardened `ui.Alert`:**
   - `safe_link_href` validates link `href` attributes via `html.Url.parse` (matching core `parts_to_html` allowed schemes), and `parts_to_rich_doc` / `render_parts_interactive` bound nested tag stacks by `i18n.MAX_TEMPLATE_DEPTH`.
+  - `localized_alert` and `localizer_alert` enforce all `ui.Window.show_alert` safety invariants via a total byte-scan `ensures` contract (`alert_text_valid`), stripping embedded NUL bytes, truncating cleanly on UTF-8 scalar boundaries (`<= 4096` B for `title`/`message`, `<= 256` B for `confirm`/`cancel`), preserving non-empty `title`/`confirm` fallbacks, short-circuiting empty `message_key`, and returning `.None` on empty sanitized `cancel`.
 - **`i18n.time` Bounds & Path Safety:**
   - `unix_secs_to_timestamp` and MF2 `:time:zoned` range-check Unix seconds against `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]` before computing `std.time.Timestamp { ns: unix_secs * 1_000_000_000i64 }`, failing recoverably with `i18n.time.Error.TimestampOutOfRange` instead of trapping on `i64` overflow.
   - `load_zone` and `load_zone_from_dir` enforce `MAX_ZONE_ID_LEN` (`128`) and `time.is_valid_zone_name` path-traversal validation before delegating to `pkg/time`.
 
 ## Supported Versions
 
-Security fixes target the latest `1.x` release (`1.2.x`) on Blood `0.0.28`.
+Security fixes target the latest `1.x` release (`1.3.x`) on Blood `0.0.28`.
