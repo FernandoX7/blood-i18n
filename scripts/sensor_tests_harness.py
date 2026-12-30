@@ -17,7 +17,13 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from arch_docs import check_member_docstrings  # noqa: E402
-from markdown_links import check_markdown_links, check_readme_parity  # noqa: E402
+from markdown_links import (  # noqa: E402
+    _has_doc_guide_href,
+    _has_shields_badge,
+    _has_tinyblood_link,
+    check_markdown_links,
+    check_readme_parity,
+)
 from yaml_frontmatter import parse_yaml_frontmatter  # noqa: E402
 
 
@@ -310,3 +316,34 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
             self.assertTrue(any("not the badge row" in e for e in p_errs), p_errs)
             self.assertTrue(any("README.es.md" in e and "anchors drift" in e for e in p_errs), p_errs)
             self.assertTrue(any("README.fr.md" in e and "benchmark table" in e for e in p_errs), p_errs)
+
+    def test_url_host_sanitization_rejects_spoofed_substrings(self) -> None:
+        self.assertTrue(_has_shields_badge('<img src="https://img.shields.io/badge/a-b">'))
+        self.assertTrue(_has_shields_badge('<img alt="x" src="https://IMG.SHIELDS.IO/badge/a-b">'))
+        for spoof in (
+            '<img src="https://evil.example/img.shields.io/badge">',
+            '<img src="https://evil-img.shields.io/badge">',
+            '<img src="https://img.shields.io.evil.example/badge">',
+            '<img src="https://img.shields.io@evil.example/badge">',
+            '<img src="javascript:img.shields.io">',
+            '<img src="http://[::1">',
+            '<img data-src="https://img.shields.io/badge/a-b">',
+            "plain text mentioning img.shields.io without an img tag",
+        ):
+            self.assertFalse(_has_shields_badge(spoof), f"spoofed badge host accepted: {spoof!r}")
+
+        self.assertTrue(_has_doc_guide_href('<a href="docs/GUIDE.md">G</a>'))
+        self.assertTrue(_has_doc_guide_href('<a href="../ARCHITECTURE.md#sec">A</a>'))
+        self.assertFalse(_has_doc_guide_href('<a href="docs/MY_GUIDE.md">M</a>'))
+        self.assertFalse(_has_doc_guide_href('<a data-href="docs/GUIDE.md">D</a>'))
+
+        self.assertTrue(_has_tinyblood_link('[**Tiny Blood**](https://tinyblood.com/)'))
+        self.assertTrue(_has_tinyblood_link('<a href="https://tinyblood.com/">TB</a>'))
+        for spoof_tb in (
+            "https://evil.example/?next=https://tinyblood.com/",
+            "https://tinyblood.com.evil.example/",
+            "https://tinyblood.com@evil.example/",
+            "http://tinyblood.com/",
+            "https://tinyblood.com/other",
+        ):
+            self.assertFalse(_has_tinyblood_link(spoof_tb), f"spoofed tinyblood URL accepted: {spoof_tb!r}")

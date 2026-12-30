@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 Paket pendamping resmi opsional tersedia di `pkg/i18n_*` dalam workspace yang sama. Pengguna `.Git` yang mengimpor `i18n.time`, `i18n.http`, `i18n.ui`, atau `i18n.tui` mengizinkan kapabilitas dan tepi FFI transitif di `grants:` akar dengan `source: .Blood` eksplisit (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), sedangkan inti `i18n` memerlukan nol `caps` dan nol `grants`:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Kompilasi `Catalog` sekali dan sediakan `service i18n.Localizer` dengan `Localizer.Catalog` (atau pinjam via `Translator.from_compiled`) untuk memformat HTML kaya MF2 dengan isolasi `<bdi>` otomatis, mata uang presisi, ukuran byte, dan pengecekan RTL tanpa kloning katalog serta dengan parameter default `service` Blood `0.0.28`:
@@ -239,7 +239,7 @@ Diukur pada Apple Silicon (`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`,
 
 - **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.28`; diverifikasi native di macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan diverifikasi secara mekanis pada `wasm32-unknown-unknown` 0-impor (`73,188` B macOS / `75,669` B Ubuntu CI inti minimal vs anggaran `90,000` B; `333,313` B macOS / `342,277` B Ubuntu CI probe penuh vs anggaran `360,000` B via `./scripts/verify-wasm.sh`).
 - **Kepatuhan Standar:** Diverifikasi secara mekanis offline terhadap rangkaian resmi Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0%**, `0` pengecualian), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** di `blood test`, `20,171/20,171` penuh), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** ordinal, **441/441** rentang jamak, **166/166** mata uang ISO 4217, **37/37** simbol angka inti, **452/452** `likelySubtags` inti), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), dan CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted di `blood test`, `434,107/434,107` penuh); lihat [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Keamanan &amp; Batas DoS:** Menegakkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, TMS/codegen, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 kebal XXE, dan kontrol keamanan paket pendamping (termasuk `localized_alert`/`localizer_alert` aman `ui.Window.show_alert`); diverifikasi pada **35/35** fuzzer VM 10 dtk (`837,930` kasus, `0` trap), `229/229` uji dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` penjaga `@budget(max_heap_allocs: 0)`, `752/752` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), dan `34/34` uji sensor; lihat [SECURITY.md](../../SECURITY.md).
+- **Keamanan &amp; Batas DoS:** Menegakkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, TMS/codegen, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 kebal XXE, dan kontrol keamanan paket pendamping (termasuk `localized_alert`/`localizer_alert` aman `ui.Window.show_alert`); diverifikasi pada **35/35** fuzzer VM 10 dtk (`837,930` kasus, `0` trap), `229/229` uji dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` penjaga `@budget(max_heap_allocs: 0)`, `752/752` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), dan `35/35` uji sensor; lihat [SECURITY.md](../../SECURITY.md).
 - **Dokumentasi &amp; Rangkaian Verifikasi:** Baca [docs/GUIDE.md](../GUIDE.md) dan [docs/ARCHITECTURE.md](../ARCHITECTURE.md), atau jalankan secara lokal:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Mikrobenchmark statistik (-O3, 31 bench
 ---
 
 <a id="roadmap"></a>
-## Stabilitas &amp; Peta Jalan (`v1.3.0`)
+## Stabilitas &amp; Peta Jalan (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` menghadirkan dukungan penuh **Blood `0.0.28`** (100% kompatibel SemVer dengan `v1.0.0`--`v1.2.1`): parameter default pada operasi `service` (`Localizer`, `localizer_*`, `Translator`, `DataProvider`), pembangun `ui.Alert` terlokalisasi diperkeras `caps: []` di `i18n.ui`, dan konsolidasi penuh Unicode 18.0.0 UAX #15 ke `std.text` (`-30,069` B tabel duplikat, `normalize_nfc_into` **3,34x** lebih cepat `900.3 ns`, WASM 0-impor menyusut menjadi **`73,188` B** macOS / **`75,669` B** Linux inti minimal dan **`333,313` B** macOS / **`342,277` B** Linux penuh [`17,723` B ruang Linux]), disertai **461/461 (100,0%, `0` pengecualian)** MF2 WG, rilis otomatis `.bdat` + `SHA256SUMS.txt` di GitHub Releases, `752/752` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), `0` temuan `lexicon: true` &amp; `--dead`, `35/35` target fuzzing, dan 4 paket pendamping diperkeras (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) sambil menjaga inti `pkg/i18n` tetap ketat `caps: []`.
+`blood-i18n` `v1.3.1` menghadirkan validasi host URL yang diperkeras pada `scripts/markdown_links.py` (`35/35` uji sensor, menyelesaikan CodeQL CWE-20) di atas dukungan penuh **Blood `0.0.28`** (100% kompatibel SemVer dengan `v1.0.0`--`v1.3.0`): parameter default pada operasi `service` (`Localizer`, `localizer_*`, `Translator`, `DataProvider`), pembangun `ui.Alert` terlokalisasi diperkeras `caps: []` di `i18n.ui`, dan konsolidasi penuh Unicode 18.0.0 UAX #15 ke `std.text` (`-30,069` B tabel duplikat, `normalize_nfc_into` **3,34x** lebih cepat `900.3 ns`, WASM 0-impor menyusut menjadi **`73,188` B** macOS / **`75,669` B** Linux inti minimal dan **`333,313` B** macOS / **`342,277` B** Linux penuh [`17,723` B ruang Linux]), disertai **461/461 (100,0%, `0` pengecualian)** MF2 WG, rilis otomatis `.bdat` + `SHA256SUMS.txt` di GitHub Releases, `752/752` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), `0` temuan `lexicon: true` &amp; `--dead`, `35/35` target fuzzing, dan 4 paket pendamping diperkeras (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) sambil menjaga inti `pkg/i18n` tetap ketat `caps: []`.
 
 > [!NOTE]
 > **Komitmen Stabilitas SemVer `1.0.0`:** API publik di `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui`, dan `i18n.tui` mengikuti [Semantic Versioning](https://semver.org/) untuk seluruh rilis `1.x`, sementara pin toolchain mengikuti rilis Blood `0.0.x`. Lihat arah pasca-`1.0` di [docs/ROADMAP.md](../ROADMAP.md).

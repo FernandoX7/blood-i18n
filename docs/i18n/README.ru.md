@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 Дополнительные официальные пакеты-компаньоны находятся в `pkg/i18n_*` того же workspace. Потребители `.Git`, подключающие `i18n.time`, `i18n.http`, `i18n.ui` или `i18n.tui`, разрешают транзитивные возможности и FFI в корневом `grants:` с явным `source: .Blood` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), тогда как ядро `i18n` не требует ни `caps`, ни `grants`:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Скомпилируйте `Catalog` один раз и передайте `service i18n.Localizer` через `Localizer.Catalog` (или заимствуйте через `Translator.from_compiled`), чтобы форматировать MF2 HTML с автоматической изоляцией `<bdi>`, точные валюты, размеры в байтах и проверки RTL без клонирования каталога и с параметрами по умолчанию `service` в Blood `0.0.28`:
@@ -239,7 +239,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 - **Тулчейн и цели:** Собрано для Blood `0.0.28`; проверено нативно на macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM и механически проверенном `wasm32-unknown-unknown` с 0 импортами (`73,188` Б macOS / `75,669` Б Ubuntu CI минимальное ядро при бюджете `90,000` Б; `333,313` Б macOS / `342,277` Б Ubuntu CI полная сборка при бюджете `360,000` Б через `./scripts/verify-wasm.sh`).
 - **Соответствие стандартам:** Механически проверено офлайн по официальным наборам Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100.0%**, `0` исключений), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** в `blood test`, `20,171/20,171` полный), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** количественные, **1,174/1,174** порядковые, **441/441** диапазоны, **166/166** валют ISO 4217, **37/37** базовых числовых символов, **452/452** базовых `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) и CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted в `blood test`, `434,107/434,107` полный); см. [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Безопасность и защита от DoS:** Строгие лимиты длины, глубины, ветвей, объявлений, ключей, TMS/codegen, `MAX_DATA_BLOB_BYTES` и `capacity_bytes` `std.SecureMap` с безопасной от переполнения арифметикой (`a > limit || b > limit - a`), защищенный от XXE парсер XLIFF 2.0 и усиленные пакеты-компаньоны (включая `localized_alert`/`localizer_alert`, гарантирующие инварианты `ui.Window.show_alert`); проверено на **35/35** 10-секундных VM-фаззерах (`837,930` тестов, `0` сбоев), `229/229` dev-тестах, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` стражах `@budget(max_heap_allocs: 0)`, `752/752` `pub`-элементах + `708/708` полях/вариантах/операциях (`scripts/arch_docs.py`) и `34/34` тестах сенсоров; см. [SECURITY.md](../../SECURITY.md).
+- **Безопасность и защита от DoS:** Строгие лимиты длины, глубины, ветвей, объявлений, ключей, TMS/codegen, `MAX_DATA_BLOB_BYTES` и `capacity_bytes` `std.SecureMap` с безопасной от переполнения арифметикой (`a > limit || b > limit - a`), защищенный от XXE парсер XLIFF 2.0 и усиленные пакеты-компаньоны (включая `localized_alert`/`localizer_alert`, гарантирующие инварианты `ui.Window.show_alert`); проверено на **35/35** 10-секундных VM-фаззерах (`837,930` тестов, `0` сбоев), `229/229` dev-тестах, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` стражах `@budget(max_heap_allocs: 0)`, `752/752` `pub`-элементах + `708/708` полях/вариантах/операциях (`scripts/arch_docs.py`) и `35/35` тестах сенсоров; см. [SECURITY.md](../../SECURITY.md).
 - **Документация и набор проверок:** Изучите [docs/GUIDE.md](../GUIDE.md) и [docs/ARCHITECTURE.md](../ARCHITECTURE.md) или воспроизведите локально:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Статистические микро
 ---
 
 <a id="roadmap"></a>
-## Стабильность и дорожная карта (`v1.3.0`)
+## Стабильность и дорожная карта (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` приносит полную поддержку **Blood `0.0.28`** (100% обратная совместимость SemVer с `v1.0.0`--`v1.2.1`): параметры по умолчанию в операциях `service` (`Localizer`, `localizer_*`, `Translator` и `DataProvider`), чистые `caps: []` защищенные построители локализованных `ui.Alert` в `i18n.ui`, и полную консолидацию Unicode 18.0.0 UAX #15 на базе `std.text` (`-30,069` Б дублирующих таблиц, ускорение `normalize_nfc_into` в **3.34x** до `900.3 нс`, уменьшение 0-импортного WASM до **`73,188` Б** macOS / **`75,669` Б** Linux минимальное ядро и **`333,313` Б** macOS / **`342,277` Б** Linux полный [`17,723` Б запаса на Linux]), с **461/461 (100.0%, `0` исключений)** по MF2 WG, автоматической публикацией `.bdat` + `SHA256SUMS.txt` в GitHub Releases, `752/752` `pub`-элементами + `708/708` полями/вариантами/операциями (`scripts/arch_docs.py`), `0` замечаний `lexicon: true` и `--dead`, `35/35` фаззерами и 4 защищенными пакетами-компаньонами (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) при строго чистом `pkg/i18n` `caps: []`.
+`blood-i18n` `v1.3.1` добавляет строгую проверку хостов URL в `scripts/markdown_links.py` (`35/35` тестов сенсоров, устраняя предупреждение CodeQL CWE-20) поверх полной поддержки **Blood `0.0.28`** (100% обратная совместимость SemVer с `v1.0.0`--`v1.3.0`): параметры по умолчанию в операциях `service` (`Localizer`, `localizer_*`, `Translator` и `DataProvider`), чистые `caps: []` защищенные построители локализованных `ui.Alert` в `i18n.ui`, и полную консолидацию Unicode 18.0.0 UAX #15 на базе `std.text` (`-30,069` Б дублирующих таблиц, ускорение `normalize_nfc_into` в **3.34x** до `900.3 нс`, уменьшение 0-импортного WASM до **`73,188` Б** macOS / **`75,669` Б** Linux минимальное ядро и **`333,313` Б** macOS / **`342,277` Б** Linux полный [`17,723` Б запаса на Linux]), с **461/461 (100.0%, `0` исключений)** по MF2 WG, автоматической публикацией `.bdat` + `SHA256SUMS.txt` в GitHub Releases, `752/752` `pub`-элементами + `708/708` полями/вариантами/операциями (`scripts/arch_docs.py`), `0` замечаний `lexicon: true` и `--dead`, `35/35` фаззерами и 4 защищенными пакетами-компаньонами (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) при строго чистом `pkg/i18n` `caps: []`.
 
 > [!NOTE]
 > **Гарантия стабильности SemVer `1.0.0`:** Публичный API пакетов `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` и `i18n.tui` строго следует [Semantic Versioning](https://semver.org/) во всей ветке `1.x`, а версия компилятора синхронизируется с Blood `0.0.x`. Планы после `1.0` см. в [docs/ROADMAP.md](../ROADMAP.md).

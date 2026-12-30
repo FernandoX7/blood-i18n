@@ -11,7 +11,7 @@ Please report security issues privately rather than opening a public GitHub issu
 
 `blood-i18n` is designed to process untrusted HTTP headers, user-supplied locale strings, numeric inputs, free-form Unicode text for collation/casing/segmentation, translation templates, binary `.bdat` CLDR data packs, and JSON/ARB/XLIFF 2.0/PO catalog payloads safely. Core `pkg/i18n` declares `caps: []` with zero FFI, zero `std.Unsafe`, and pure algebraic effects (`service i18n.Localizer`, `service i18n.DataProvider`, and `service i18n.Mf2Functions`) with zero host service leaks.
 
-### Workspace Isolation & Least-Privilege Companion Capabilities (`1.3.0`)
+### Workspace Isolation & Least-Privilege Companion Capabilities (`1.3.1`)
 
 In the `workspace.blood` multi-package layout, host capabilities and transitive `grants` are strictly isolated per companion package (`scripts/arch_workspace.py`):
 

@@ -1,6 +1,6 @@
-# `blood-i18n` Developer Guide (`v1.3.0`)
+# `blood-i18n` Developer Guide (`v1.3.1`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.28`) with `blood-i18n` (`v1.3.0`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.28`) with `blood-i18n` (`v1.3.1`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -42,26 +42,26 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
         // Optional companion packages (include only what your app uses):
         Dep {
             name: "i18n.time"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }
             caps: [.Fs]
         }
         Dep {
             name: "i18n.http"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }
             caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
         }
         Dep {
             name: "i18n.ui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" }
         }
         Dep {
             name: "i18n.tui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }
             caps: [.Env]
         }
     ]
@@ -538,7 +538,7 @@ Applications needing all 459 CLDR number locales and 7,788 global likely subtags
 
 ```sh
 # Option A: Download and verify prebuilt CLDR v48 packs from GitHub Releases
-RELEASE="https://github.com/FernandoX7/blood-i18n/releases/download/v1.3.0"
+RELEASE="https://github.com/FernandoX7/blood-i18n/releases/download/v1.3.1"
 curl -fsSLO "$RELEASE/cldr48-core.bdat" -O "$RELEASE/cldr48-full.bdat" -O "$RELEASE/SHA256SUMS.txt"
 sha256sum -c SHA256SUMS.txt
 

@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 I pacchetti companion ufficiali opzionali si trovano in `pkg/i18n_*` nello stesso workspace. I consumer `.Git` che importano `i18n.time`, `i18n.http`, `i18n.ui` o `i18n.tui` autorizzano capacità e archi FFI transitivi nel proprio `grants:` radice con `source: .Blood` esplicito (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), mentre il nucleo `i18n` richiede zero `caps` e zero `grants`:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compila un `Catalog` una volta e fornisci `service i18n.Localizer` con `Localizer.Catalog` (o prendilo in prestito via `Translator.from_compiled`) per formattare HTML ricco MF2 con isolamento automatico `<bdi>`, valute esatte, unità in byte e controlli RTL senza clonare il catalogo e con i parametri predefiniti di `service` Blood `0.0.28`:
@@ -239,7 +239,7 @@ Misurate su Apple Silicon (`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`,
 
 - **Toolchain e target:** Costruito per Blood `0.0.28`; verificato nativamente su macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM e verificato meccanicamente su `wasm32-unknown-unknown` a 0 importazioni (`73,188` B macOS / `75,669` B Ubuntu CI core minimo vs budget `90,000` B; `333,313` B macOS / `342,277` B Ubuntu CI sonda completa vs budget `360,000` B via `./scripts/verify-wasm.sh`).
 - **Conformità agli standard:** Verificata meccanicamente offline sulle suite ufficiali Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0%**, `0` esclusioni), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** in `blood test`, `20,171/20,171` completa), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinali, **1,174/1,174** ordinali, **441/441** intervalli plurali, **166/166** valute ISO 4217, **37/37** simboli numerici base, **452/452** `likelySubtags` base), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) e CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted in `blood test`, `434,107/434,107` completo); vedi [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Sicurezza e limiti anti-DoS:** Applica tetti rigorosi su byte di input, profondità, rami, dichiarazioni, chiavi, TMS/codegen, `MAX_DATA_BLOB_BYTES` e `capacity_bytes` di `std.SecureMap` con aritmetica sicura contro overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 immune a XXE e controlli rafforzati nei pacchetti companion (incluse `localized_alert`/`localizer_alert` conformi a `ui.Window.show_alert`); verificato su **35/35** fuzzer VM da 10 s (`837,930` casi, `0` trap), `229/229` test dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` guardie `@budget(max_heap_allocs: 0)`, `752/752` elementi `pub` + `708/708` campi/varianti/op (`scripts/arch_docs.py`) e `34/34` test sensori; vedi [SECURITY.md](../../SECURITY.md).
+- **Sicurezza e limiti anti-DoS:** Applica tetti rigorosi su byte di input, profondità, rami, dichiarazioni, chiavi, TMS/codegen, `MAX_DATA_BLOB_BYTES` e `capacity_bytes` di `std.SecureMap` con aritmetica sicura contro overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 immune a XXE e controlli rafforzati nei pacchetti companion (incluse `localized_alert`/`localizer_alert` conformi a `ui.Window.show_alert`); verificato su **35/35** fuzzer VM da 10 s (`837,930` casi, `0` trap), `229/229` test dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` guardie `@budget(max_heap_allocs: 0)`, `752/752` elementi `pub` + `708/708` campi/varianti/op (`scripts/arch_docs.py`) e `35/35` test sensori; vedi [SECURITY.md](../../SECURITY.md).
 - **Documentazione e suite di verifica:** Leggi [docs/GUIDE.md](../GUIDE.md) e [docs/ARCHITECTURE.md](../ARCHITECTURE.md), oppure riproduci in locale:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Microbenchmark statistici (-O3, 31 benc
 ---
 
 <a id="roadmap"></a>
-## Stabilità e roadmap (`v1.3.0`)
+## Stabilità e roadmap (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` porta il supporto completo a **Blood `0.0.28`** (100% retrocompatibile SemVer con `v1.0.0`--`v1.2.1`): parametri predefiniti sulle operazioni `service` (`Localizer`, `localizer_*`, `Translator` e `DataProvider`), builder puri `caps: []` di `ui.Alert` localizzata protetta in `i18n.ui`, e consolidamento completo di Unicode 18.0.0 UAX #15 su `std.text` (`-30,069` B di tabelle duplicate, `normalize_nfc_into` **3,34x** più veloce a `900.3 ns`, WASM a 0 importazioni ridotto a **`73,188` B** macOS / **`75,669` B** Linux core minimo e **`333,313` B** macOS / **`342,277` B** Linux completo [`17,723` B margine Linux]), uniti a **461/461 (100,0%, `0` esclusioni)** MF2 WG, rilascio deterministico automatico `.bdat` + `SHA256SUMS.txt` su GitHub Releases, `752/752` elementi `pub` + `708/708` campi/varianti/op (`scripts/arch_docs.py`), `0` segnalazioni `lexicon: true` e `--dead`, `35/35` target di fuzzing e 4 pacchetti companion protetti (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) mantenendo `pkg/i18n` rigorosamente `caps: []`.
+`blood-i18n` `v1.3.1` introduce la validazione rafforzata degli host URL in `scripts/markdown_links.py` (`35/35` test sensori, risolvendo CodeQL CWE-20) sul supporto completo a **Blood `0.0.28`** (100% retrocompatibile SemVer con `v1.0.0`--`v1.3.0`): parametri predefiniti sulle operazioni `service` (`Localizer`, `localizer_*`, `Translator` e `DataProvider`), builder puri `caps: []` di `ui.Alert` localizzata protetta in `i18n.ui`, e consolidamento completo di Unicode 18.0.0 UAX #15 su `std.text` (`-30,069` B di tabelle duplicate, `normalize_nfc_into` **3,34x** più veloce a `900.3 ns`, WASM a 0 importazioni ridotto a **`73,188` B** macOS / **`75,669` B** Linux core minimo e **`333,313` B** macOS / **`342,277` B** Linux completo [`17,723` B margine Linux]), uniti a **461/461 (100,0%, `0` esclusioni)** MF2 WG, rilascio deterministico automatico `.bdat` + `SHA256SUMS.txt` su GitHub Releases, `752/752` elementi `pub` + `708/708` campi/varianti/op (`scripts/arch_docs.py`), `0` segnalazioni `lexicon: true` e `--dead`, `35/35` target di fuzzing e 4 pacchetti companion protetti (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) mantenendo `pkg/i18n` rigorosamente `caps: []`.
 
 > [!NOTE]
 > **Impegno di stabilità SemVer `1.0.0`:** Le API pubbliche di `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` e `i18n.tui` seguono [Semantic Versioning](https://semver.org/) per tutte le release `1.x`, mentre i pin del compilatore seguono Blood `0.0.x`. Consulta la direzione post-`1.0` in [docs/ROADMAP.md](../ROADMAP.md).

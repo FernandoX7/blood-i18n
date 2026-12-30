@@ -1,6 +1,6 @@
 Package {
     name: "i18n_examples"
-    version: "1.3.0"
+    version: "1.3.1"
     toolchain: "0.0.28"
     caps: [.Stdio, .Fs, .Clock, .Net, .Process, .Random, .Scheduler, .Env]
     entry: "i18n_examples.quickstart.main"

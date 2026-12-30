@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 オプションの公式コンパニオンパッケージは同一ワークスペース内の `pkg/i18n_*` にあります。`.Git` 経由で `i18n.time`、`i18n.http`、`i18n.ui`、`i18n.tui` を利用する場合はルートの `grants:` で `source: .Blood` を明示して必要な推移的能力・FFI を許可します（`i18n.time` -> `time`、`i18n.http` -> `http`/`schedule`/`tls`/`tls.io`、`i18n.ui` -> `ui`、`i18n.tui` -> `tui`/`terminal`）。コア `i18n` は `caps` も `grants` も不要です：
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 `Catalog` を一度コンパイルし、`Localizer.Catalog` で `service i18n.Localizer` をスコープ提供（または `Translator.from_compiled` で借用）することで、複製ゼロかつ Blood `0.0.28` の `service` デフォルト引数で `<bdi>` 自動隔離付き MF2 HTML、正確な通貨、バイト単位、RTL 判定を行えます：
@@ -239,7 +239,7 @@ Apple Silicon 上での計測（`blood bench --samples 10`、`v1.3.0`、Blood `0
 
 - **ツールチェインとターゲット:** Blood `0.0.28` 向け。ネイティブ macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM、および機械検証済み 0 インポート `wasm32-unknown-unknown`（最小コア `73,188` B macOS / `75,669` B Ubuntu CI vs `90,000` B 予算、フルプローブ `333,313` B macOS / `342,277` B Ubuntu CI vs `360,000` B 予算、`./scripts/verify-wasm.sh`）で動作確認済み。
 - **標準準拠:** 公式 Unicode MessageFormat 2.0 WG（`LDML48.2`、**461/461** = **100.0%**、除外 `0`）、Unicode 18.0.0 `NormalizationTest.txt` NFC（`blood test` **1,452/1,452**、全量 `20,171/20,171`）、Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 複数形範囲、**166/166** ISO 4217 通貨、**37/37** コア数値記号、**452/452** コア `likelySubtags`）、Unicode 18.0.0（`120/120` `SpecialCasing.txt`、`1,944/1,944` `WordBreakTest.txt`、`512/512` `SentenceBreakTest.txt`）、CLDR 48.2 / UCA 17.0.0 `CollationTest`（`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted、全量 `434,107/434,107`）をオフライン機械検証済み。詳細は [docs/CONFORMANCE.md](../CONFORMANCE.md) を参照。
-- **セキュリティと DoS 上限:** オーバーフロー安全演算（`a > limit || b > limit - a`）による入力長・ネスト深度・分岐数・宣言数・キー数・TMS/codegen・`MAX_DATA_BLOB_BYTES`・`std.SecureMap` `capacity_bytes` 上限、XXE 耐性 XLIFF 2.0 パーサ、コンパニオン安全機構（`ui.Window.show_alert` 不変条件を満たす `localized_alert`/`localizer_alert` を含む）を実装。**35/35** 10 秒 VM ファザー（`837,930` ケース、`0` トラップ）、`229/229` dev テスト、`194/194` `--release --guard` / `--asan` / `--ubsan`、`29` 件の `@budget(max_heap_allocs: 0)` ガード、`752/752` `pub` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`34/34` センサーテストを通過。詳細は [SECURITY.md](../../SECURITY.md) を参照。
+- **セキュリティと DoS 上限:** オーバーフロー安全演算（`a > limit || b > limit - a`）による入力長・ネスト深度・分岐数・宣言数・キー数・TMS/codegen・`MAX_DATA_BLOB_BYTES`・`std.SecureMap` `capacity_bytes` 上限、XXE 耐性 XLIFF 2.0 パーサ、コンパニオン安全機構（`ui.Window.show_alert` 不変条件を満たす `localized_alert`/`localizer_alert` を含む）を実装。**35/35** 10 秒 VM ファザー（`837,930` ケース、`0` トラップ）、`229/229` dev テスト、`194/194` `--release --guard` / `--asan` / `--ubsan`、`29` 件の `@budget(max_heap_allocs: 0)` ガード、`752/752` `pub` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`35/35` センサーテストを通過。詳細は [SECURITY.md](../../SECURITY.md) を参照。
 - **ドキュメントと検証スイート:** [docs/GUIDE.md](../GUIDE.md) および [docs/ARCHITECTURE.md](../ARCHITECTURE.md) を参照するか、ローカルで再現してください:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # 統計マイクロベンチマーク (-
 ---
 
 <a id="roadmap"></a>
-## 安定性とロードマップ (`v1.3.0`)
+## 安定性とロードマップ (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` は完全な **Blood `0.0.28`** 対応を実現します（`v1.0.0`--`v1.2.1` と 100% SemVer 後方互換）：`Localizer` / `localizer_*` / `Translator` / `DataProvider` の `service` デフォルト引数、`i18n.ui` の純 `caps: []` 強化ローカライズ `ui.Alert` ビルダー、そして `std.text` への Unicode 18.0.0 UAX #15 完全統合により重複テーブル `30,069` B を削減しつつ `normalize_nfc_into` を **3.34 倍高速化**（`900.3 ns`）し、0 インポート WASM を最小コア **`73,188` B** macOS / **`75,669` B** Linux、フル **`333,313` B** macOS / **`342,277` B** Linux（Linux 余裕 `17,723` B）へ縮小しました。公式 MF2 WG **461/461 (100.0%、除外 `0`)**、GitHub Releases での `.bdat` + `SHA256SUMS.txt` 自動公開、`752/752` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`lexicon: true` &amp; `--dead` 警告 `0`、`35/35` ファザー、4 つのコンパニオン（`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`）を純粋な `pkg/i18n` `caps: []` のまま維持しています。
+`blood-i18n` `v1.3.1` は完全な **Blood `0.0.28`** 対応（`v1.0.0`--`v1.3.0` と 100% SemVer 後方互換）に、`scripts/markdown_links.py` の厳格な URL ホスト検証（`35/35` センサーテスト、CodeQL CWE-20 解消）を加えています：`Localizer` / `localizer_*` / `Translator` / `DataProvider` の `service` デフォルト引数、`i18n.ui` の純 `caps: []` 強化ローカライズ `ui.Alert` ビルダー、そして `std.text` への Unicode 18.0.0 UAX #15 完全統合により重複テーブル `30,069` B を削減しつつ `normalize_nfc_into` を **3.34 倍高速化**（`900.3 ns`）し、0 インポート WASM を最小コア **`73,188` B** macOS / **`75,669` B** Linux、フル **`333,313` B** macOS / **`342,277` B** Linux（Linux 余裕 `17,723` B）へ縮小しました。公式 MF2 WG **461/461 (100.0%、除外 `0`)**、GitHub Releases での `.bdat` + `SHA256SUMS.txt` 自動公開、`752/752` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`lexicon: true` &amp; `--dead` 警告 `0`、`35/35` ファザー、4 つのコンパニオン（`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`）を純粋な `pkg/i18n` `caps: []` のまま維持しています。
 
 > [!NOTE]
 > **SemVer `1.0.0` 安定性保証:** `i18n`、`i18n.gen`、`i18n.time`、`i18n.http`、`i18n.ui`、`i18n.tui` の公開 API はすべての `1.x` リリースで [Semantic Versioning](https://semver.org/) に厳密準拠し、ツールチェイン固定バージョンは上流の Blood `0.0.x` に追従します。`1.0` 以降の方向性は [docs/ROADMAP.md](../ROADMAP.md) をご覧ください。

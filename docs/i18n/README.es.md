@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 Los paquetes complementarios oficiales opcionales viven en `pkg/i18n_*` dentro del mismo espacio de trabajo. Los consumidores `.Git` que importen `i18n.time`, `i18n.http`, `i18n.ui` o `i18n.tui` autorizan las capacidades y aristas FFI transitivas en su `grants:` raíz con `source: .Blood` explícito (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), mientras que el núcleo `i18n` requiere cero `caps` y cero `grants`:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compila un `Catalog` una vez y proporciona `service i18n.Localizer` mediante `Localizer.Catalog` (o toma prestado con `Translator.from_compiled`) para formatear HTML enriquecido MF2 con aislamiento automático `<bdi>`, divisas exactas, unidades en bytes y comprobaciones RTL sin clonar el catálogo y con parámetros por defecto de `service` en Blood `0.0.28`:
@@ -239,7 +239,7 @@ Medido en Apple Silicon (`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`, `
 
 - **Cadena de herramientas y destinos:** Construido para Blood `0.0.28`; verificado de forma nativa en macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), la máquina virtual de Blood y compilado con verificación mecánica de 0 importaciones a `wasm32-unknown-unknown` (`73,188` B en macOS / `75,669` B en Ubuntu CI para el núcleo mínimo frente a `90,000` B; `333,313` B en macOS / `342,277` B en Ubuntu CI para la sonda completa frente a `360,000` B mediante `./scripts/verify-wasm.sh`).
 - **Conformidad con estándares:** Verificado mecánicamente sin conexión frente a las suites oficiales Unicode MF2 WG (`LDML48.2`, **461/461** = **100.0%**, `0` exclusiones), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** en `blood test`, `20,171/20,171` completa), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinales, **1,174/1,174** ordinales, **441/441** rangos plurales, **166/166** divisas ISO 4217, **37/37** símbolos numéricos base, **452/452** `likelySubtags` base), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) y CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted en `blood test`, `434,107/434,107` completo); consulta [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Seguridad y límites frente a DoS:** Aplica topes estrictos de bytes de entrada, profundidad de anidamiento, ramas, declaraciones, claves de catálogo, TMS/codegen, `MAX_DATA_BLOB_BYTES` y `capacity_bytes` de `std.SecureMap` usando aritmética segura contra desbordamientos (`a > limit || b > limit - a`), junto con análisis XLIFF 2.0 inmune a XXE y controles reforzados en los paquetes complementarios (incluyendo `localized_alert`/`localizer_alert` seguros para `ui.Window.show_alert`); verificado con **35/35** fuzzers en VM de 10 s por objetivo (`837,930` casos, `0` trampas), `229/229` pruebas dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` guardas `@budget(max_heap_allocs: 0)`, `752/752` elementos `pub` + `708/708` campos/variantes/operaciones (`scripts/arch_docs.py`) y `34/34` pruebas de sensores; consulta [SECURITY.md](../../SECURITY.md).
+- **Seguridad y límites frente a DoS:** Aplica topes estrictos de bytes de entrada, profundidad de anidamiento, ramas, declaraciones, claves de catálogo, TMS/codegen, `MAX_DATA_BLOB_BYTES` y `capacity_bytes` de `std.SecureMap` usando aritmética segura contra desbordamientos (`a > limit || b > limit - a`), junto con análisis XLIFF 2.0 inmune a XXE y controles reforzados en los paquetes complementarios (incluyendo `localized_alert`/`localizer_alert` seguros para `ui.Window.show_alert`); verificado con **35/35** fuzzers en VM de 10 s por objetivo (`837,930` casos, `0` trampas), `229/229` pruebas dev, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` guardas `@budget(max_heap_allocs: 0)`, `752/752` elementos `pub` + `708/708` campos/variantes/operaciones (`scripts/arch_docs.py`) y `35/35` pruebas de sensores; consulta [SECURITY.md](../../SECURITY.md).
 - **Documentación y suite de verificación:** Lee [docs/GUIDE.md](../GUIDE.md) y [docs/ARCHITECTURE.md](../ARCHITECTURE.md), o reprodúcelo localmente:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Microbenchmarks estadísticos (-O3, 31 
 ---
 
 <a id="roadmap"></a>
-## Estabilidad y hoja de ruta (`v1.3.0`)
+## Estabilidad y hoja de ruta (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` incorpora soporte completo para **Blood `0.0.28`** (100% compatible SemVer con `v1.0.0`--`v1.2.1`): parámetros por defecto en operaciones de `service` (`Localizer`, `localizer_*`, `Translator` y `DataProvider`), constructores puros `caps: []` de `ui.Alert` localizada endurecida en `i18n.ui`, y consolidación total de Unicode 18.0.0 UAX #15 sobre `std.text` eliminando `30,069` B de tablas duplicadas, acelerando `normalize_nfc_into` **3.34x** (`900.3 ns`) y reduciendo WASM sin importaciones a **`73,188` B** macOS / **`75,669` B** Linux en el núcleo mínimo y **`333,313` B** macOS / **`342,277` B** Linux en la sonda completa (`17,723` B de margen en Linux), junto con **461/461 (100.0%, `0` exclusiones)** en MF2 WG, publicación determinista de `.bdat` + `SHA256SUMS.txt` en GitHub Releases, `752/752` elementos `pub` + `708/708` campos/variantes/operaciones (`scripts/arch_docs.py`), `0` hallazgos en `lexicon: true` y `--dead`, `35/35` objetivos de fuzzing y 4 puentes complementarios endurecidos (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) manteniendo `pkg/i18n` estrictamente en `caps: []`.
+`blood-i18n` `v1.3.1` añade validación endurecida de host de URL en `scripts/markdown_links.py` (`35/35` pruebas de sensores, resolviendo CodeQL CWE-20) sobre el soporte completo de **Blood `0.0.28`** (100% compatible SemVer con `v1.0.0`--`v1.3.0`): parámetros por defecto en operaciones de `service` (`Localizer`, `localizer_*`, `Translator` y `DataProvider`), constructores puros `caps: []` de `ui.Alert` localizada endurecida en `i18n.ui`, y consolidación total de Unicode 18.0.0 UAX #15 sobre `std.text` eliminando `30,069` B de tablas duplicadas, acelerando `normalize_nfc_into` **3.34x** (`900.3 ns`) y reduciendo WASM sin importaciones a **`73,188` B** macOS / **`75,669` B** Linux en el núcleo mínimo y **`333,313` B** macOS / **`342,277` B** Linux en la sonda completa (`17,723` B de margen en Linux), junto con **461/461 (100.0%, `0` exclusiones)** en MF2 WG, publicación determinista de `.bdat` + `SHA256SUMS.txt` en GitHub Releases, `752/752` elementos `pub` + `708/708` campos/variantes/operaciones (`scripts/arch_docs.py`), `0` hallazgos en `lexicon: true` y `--dead`, `35/35` objetivos de fuzzing y 4 puentes complementarios endurecidos (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) manteniendo `pkg/i18n` estrictamente en `caps: []`.
 
 > [!NOTE]
 > **Compromiso de estabilidad SemVer `1.0.0`:** Las APIs públicas de `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` e `i18n.tui` siguen [Semantic Versioning](https://semver.org/) en toda la serie `1.x`, mientras las fijaciones del compilador acompañan a Blood `0.0.x`. Consulta la dirección posterior a `1.0` en [docs/ROADMAP.md](../ROADMAP.md).

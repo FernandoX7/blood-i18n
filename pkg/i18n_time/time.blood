@@ -3,7 +3,7 @@
 namespace i18n.time
 
 /// Semantic version string of the `i18n.time` companion package.
-pub const VERSION: str = "1.3.0"
+pub const VERSION: str = "1.3.1"
 
 /// Maximum accepted byte length of an IANA timezone identifier.
 pub const MAX_ZONE_ID_LEN: u64 = 128u64

@@ -78,7 +78,7 @@ gate_commands:
   - ./scripts/gate.sh
 handoff_contract:
   - 'Keep `pkg/i18n` strictly `caps: []` with zero FFI, zero `std.Unsafe`, flat `namespace i18n` across internal subfolders (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`), and zero `blood-lint.json` (`lexicon: true`) findings.'
-  - 'Keep `i18n.VERSION` synchronized with `pkg/i18n/package.blood` (`1.3.0`) and `tools/cldrgen/cldrgen.py --check` byte-for-byte deterministic with SHA-256 pinning.'
+  - 'Keep `i18n.VERSION` synchronized with `pkg/i18n/package.blood` (`1.3.1`) and `tools/cldrgen/cldrgen.py --check` byte-for-byte deterministic with SHA-256 pinning.'
   - 'Keep pure `service DataProvider` (`DataProvider.Baked`, `DataProvider.Blob`, `BlobProvider.from_bytes`) strictly `caps: []` with downward core layering (no `Localizer` or host services in `needs`) and `MAX_DATA_BLOB_BYTES` bounds.'
   - 'Enforce explicit byte/item/depth bounds and overflow-safe arithmetic (`a > limit || b > limit - a`) on every parser (`Locale.parse`, `parse_accept_language`, `parse_decimal`, `PluralOperands.parse`, `BlobProvider.from_bytes`).'
   - 'Keep every owned `.blood` and `.py` file `<= 500` lines soft target (`<= 650` hard limit) and free of `U+2014` em dashes.'

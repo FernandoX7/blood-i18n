@@ -3,6 +3,18 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-30
+
+Strictly **100% SemVer patch release** with zero API additions and zero breaking changes across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) on **Blood `0.0.28`**.
+
+### Security
+- **CodeQL URL-Host Sanitization Hardening (`scripts/markdown_links.py`, `scripts/sensor_tests_harness.py`):**
+  - Resolved GitHub CodeQL code-scanning alert #2 (`py/incomplete-url-substring-sanitization`, CWE-20) in `scripts/markdown_links.py` by replacing raw domain substring matching (`"img.shields.io" in block` and `"https://tinyblood.com/" not in text`) with strict `urllib.parse.urlparse` scheme/hostname/path validation (`_parsed_http_url`, `_has_shields_badge`, `_has_doc_guide_href`, `_has_tinyblood_link`) and linear-time HTML attribute regexes.
+  - Added adversarial URL-host spoofing regression tests (`test_url_host_sanitization_rejects_spoofed_substrings` covering spoofed paths, prefix/suffix domains, userinfo `@` host tricks, non-HTTP(S) schemes, malformed IPv6 URLs, and `data-*` attribute collisions), expanding `scripts/test-sensors.py` to `35/35` passing tests.
+
+### Changed
+- **Patch Release `v1.3.1`, AI Harness & 15-Language Documentation Parity:** Synchronized `version: "1.3.1"` across all 5 workspace `pkg/*/package.blood` manifests, `examples/package.blood`, `VERSION` constants, version assertions in tests, `scripts/verify-{codegen,wasm}.sh`, `scripts/AGENTS.md`, AI harness (`AGENTS.md`, `.agents/`), `.github/ISSUE_TEMPLATE/bug_report.yml`, `SECURITY.md`, `docs/{GUIDE,ARCHITECTURE,CONFORMANCE,ROADMAP}.md`, `README.md`, and all 14 `docs/i18n/README.<lang>.md` translations.
+
 ## [1.3.0] - 2026-12-30
 
 Strictly **100% SemVer backward-compatible with `v1.0.0`--`v1.2.1`** on **Blood `0.0.28`**: zero breaking changes to any exported API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).

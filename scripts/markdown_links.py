@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import unicodedata
 import urllib.parse
@@ -121,9 +121,62 @@ REQUIRED_DOC_PATHS = (
     "docs/ROADMAP.md",
 )
 P_BLOCK_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.IGNORECASE | re.DOTALL)
+URL_TOKEN_RE = re.compile(r"""https?://[^\s<>"')]+""", re.IGNORECASE)
+IMG_SRC_RE = re.compile(r"""<img\b[^<>]*?\ssrc=["']([^"']+)["']""", re.IGNORECASE)
+A_HREF_RE = re.compile(r"""<a\b[^<>]*?\shref=["']([^"']+)["']""", re.IGNORECASE)
 BENCH_ROW_RE = re.compile(
     r"^\|\s*`(i18n\.bench_[A-Za-z0-9_]+)`\s*\|[^|]+\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|$"
 )
+
+
+def _parsed_http_url(raw_url: str) -> urllib.parse.ParseResult | None:
+    """Parses an HTTP(S) URL, returning `None` on malformed URLs or non-HTTP(S) schemes."""
+    try:
+        parsed = urllib.parse.urlparse(raw_url.strip())
+        host = parsed.hostname
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        return None
+    return parsed
+
+
+def _has_tinyblood_link(text: str) -> bool:
+    """Returns True if `text` contains a valid `https://tinyblood.com/` URL."""
+    for m in URL_TOKEN_RE.finditer(text):
+        parsed = _parsed_http_url(m.group(0))
+        if (
+            parsed is not None
+            and parsed.scheme.lower() == "https"
+            and parsed.hostname == "tinyblood.com"
+            and parsed.netloc.lower() == "tinyblood.com"
+            and parsed.path == "/"
+            and not parsed.query
+            and not parsed.fragment
+        ):
+            return True
+    return False
+
+
+def _has_shields_badge(block: str) -> bool:
+    """Returns True if `block` contains an `<img>` whose parsed URL host is `img.shields.io`."""
+    for m in IMG_SRC_RE.finditer(block):
+        parsed = _parsed_http_url(m.group(1))
+        if parsed is not None and parsed.hostname == "img.shields.io":
+            return True
+    return False
+
+
+def _has_doc_guide_href(block: str) -> bool:
+    """Returns True if `block` contains an `<a href>` targeting `GUIDE.md` or `ARCHITECTURE.md`."""
+    for m in A_HREF_RE.finditer(block):
+        try:
+            path = urllib.parse.urlparse(m.group(1).strip()).path
+        except ValueError:
+            continue
+        if PurePosixPath(path).name in ("GUIDE.md", "ARCHITECTURE.md"):
+            return True
+    return False
 
 
 def _extract_readme_anchors(text: str) -> list[str]:
@@ -172,7 +225,7 @@ def check_readme_parity(
         missing_others = sorted(o.relative_to(root).as_posix() for o in (all_resolved - {p.resolve()} - links))
         if missing_others:
             errors.append(f"{rel}: missing cross-links to other READMEs: {', '.join(missing_others[:5])}")
-        if "https://tinyblood.com/" not in text:
+        if not _has_tinyblood_link(text):
             errors.append(f"{rel}: must link to https://tinyblood.com/ in Used in Production")
         if mark_path not in links and "assets/blood-i18n-mark.svg" not in text:
             errors.append(f"{rel}: must include assets/blood-i18n-mark.svg")
@@ -181,7 +234,7 @@ def check_readme_parity(
                 errors.append(f"{rel}: missing required link to `{doc_rel}`")
         for pm in P_BLOCK_RE.finditer(text):
             block = pm.group(1)
-            if "img.shields.io" in block and re.search(r"""href=["'][^"']*(?:GUIDE|ARCHITECTURE)\.md["']""", block):
+            if _has_shields_badge(block) and _has_doc_guide_href(block):
                 errors.append(f"{rel}: GUIDE.md/ARCHITECTURE.md links must live in the nav bar, not the badge row")
                 break
         if expected_tc and expected_tc not in text:
