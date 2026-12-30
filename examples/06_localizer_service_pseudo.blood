@@ -1,6 +1,6 @@
 /// Algebraic effect `service i18n.Localizer` with zero-clone `Localizer.Catalog`,
-/// pseudolocalization (`Localizer.Pseudo(.EnXa)` / `Localizer.Pseudo(.ArXb)`), and
-/// diagnostic `Localizer.Keys` providers.
+/// Blood `0.0.28` trailing service defaults, pseudolocalization (`Localizer.Pseudo`),
+/// and diagnostic `Localizer.Keys` providers.
 namespace i18n_examples.localizer_service_pseudo
 
 priv fn render_banner(count: i64, name: str) -> str needs { i18n.Localizer } fails { i18n.Error } {
@@ -14,17 +14,27 @@ priv fn render_banner(count: i64, name: str) -> str needs { i18n.Localizer } fai
     "[$tag|$dir] $out"
 }
 
+priv fn render_defaults_summary() -> str needs { i18n.Localizer } fails { i18n.Error } {
+    let title = i18n.Localizer.t("hero.title")?
+    let price = i18n.Localizer.currency_minor(1999i64, .USD)
+    let items = i18n.Localizer.list(["Docs", "Tests", "WASM"])
+    "$title | $price | $items"
+}
+
 pub fn main() fails { i18n.Error, std.sys.IoError } {
     let en = i18n.Locale.parse("en-US")?
     let cat = i18n.Catalog.from_json(
         en,
         en,
-        r#"{"hero": {"save": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold} for {$name}}} * {{Save {#bold}{$n} files{/bold} for {$name}}}"}}"#,
+        r#"{"hero": {"title": "Workspace", "save": ".input {$n :number} .match $n one {{Save {#bold}{$n} file{/bold} for {$name}}} * {{Save {#bold}{$n} files{/bold} for {$name}}}"}}"#,
     )?
     let compiled = cat.compile()?
 
     let catalog_out = provide { i18n.Localizer.Catalog(en, compiled) } {
         render_banner(3i64, "Ada")?
+    }
+    let defaults_out = provide { i18n.Localizer.Catalog(en, compiled) } {
+        render_defaults_summary()?
     }
     let enxa_out = provide { i18n.Localizer.Catalog(en, compiled), i18n.Localizer.Pseudo(.EnXa) } {
         render_banner(3i64, "Ada")?
@@ -38,6 +48,7 @@ pub fn main() fails { i18n.Error, std.sys.IoError } {
 
     provide { std.sys.SystemStdio } {
         std.sys.Stdio.write_out("catalog: $catalog_out\n")?
+        std.sys.Stdio.write_out("defaults: $defaults_out\n")?
         std.sys.Stdio.write_out("en_xa: $enxa_out\n")?
         std.sys.Stdio.write_out("ar_xb: $arxb_out\n")?
         std.sys.Stdio.write_out("keys: $keys_out\n")?

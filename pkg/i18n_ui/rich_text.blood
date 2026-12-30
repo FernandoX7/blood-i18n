@@ -369,7 +369,7 @@ pub fn render_message<Msg>(
     mut view: ui.View<Msg>,
     key: str,
     msg_key: str,
-    args: [i18n.ArgEntry],
+    args: [i18n.ArgEntry] = [],
     palette: StylePalette = StylePalette.default(),
 ) needs { i18n.Localizer } {
     let locale = i18n.Localizer.locale()

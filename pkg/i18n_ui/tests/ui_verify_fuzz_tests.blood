@@ -129,3 +129,94 @@ test "fuzz i18n.ui safe_link_href and parts_to_rich_doc never trap or allow unsa
         }
     }
 }
+
+priv fn fuzz_alert_chunk(mut t: std.Tape, max_reps: u64) -> str {
+    let pieces = [
+        "", "\x00", "a", "OK", "€", "漢", "🚀", "مرحبا",
+        "x\x00y", "e\u{0301}", "\x00\x00\x00", "Warn\x00ing!",
+    ]
+    let reps = t.uint_span(0u64, max_reps)
+    let buf = std.bytes.Bytes.with_capacity(64u64)
+    let i = 0u64
+    while i < reps {
+        buf.push_str(pieces[t.pick(pieces.len())])
+        i = i + 1u64
+    }
+    (try buf.into_str()).ok() ?? ""
+}
+
+priv fn assert_valid_show_alert(alert: ui.Alert) {
+    let tb: [u8] = alert.title
+    assert !tb.is_empty() && tb.len() <= 4096u64
+    for b in tb { assert b != 0u8 }
+
+    let mb: [u8] = alert.message
+    assert mb.len() <= 4096u64
+    for b in mb { assert b != 0u8 }
+
+    let cb: [u8] = alert.confirm
+    assert !cb.is_empty() && cb.len() <= 256u64
+    for b in cb { assert b != 0u8 }
+
+    if alert.cancel is .Some(c) {
+        let kb: [u8] = c
+        assert !kb.is_empty() && kb.len() <= 256u64
+        for b in kb { assert b != 0u8 }
+    }
+}
+
+@tag("fuzz")
+test "fuzz i18n.ui localized_alert and localizer_alert always satisfy ui.Window.show_alert invariants" (_seed: u64, mut t: std.Tape) {
+    let en = (try i18n.Locale.parse("en-US")).ok() ?? i18n.Locale.parse("en")?
+    let de = (try i18n.Locale.parse("de-DE")).ok() ?? en.clone()
+    let ar = (try i18n.Locale.parse("ar-SA")).ok() ?? en.clone()
+    let loc = match t.pick(3u64) {
+        0u64 => en.clone()
+        1u64 => de
+        _ => ar
+    }
+
+    let catalog = i18n.Catalog.new(loc)
+    catalog.insert(loc, "k.title", fuzz_alert_chunk(mut t, 240u64))
+    catalog.insert(loc, "k.msg", fuzz_alert_chunk(mut t, 240u64))
+    catalog.insert(loc, "k.ok", fuzz_alert_chunk(mut t, 90u64))
+    catalog.insert(loc, "k.cancel", fuzz_alert_chunk(mut t, 90u64))
+
+    let title_key = if t.pick(2u64) == 0u64 { "k.title" } else { fuzz_alert_chunk(mut t, 80u64) }
+    let msg_key = match t.pick(3u64) {
+        0u64 => ""
+        1u64 => "k.msg"
+        _ => fuzz_alert_chunk(mut t, 80u64)
+    }
+    let ok_key = if t.pick(2u64) == 0u64 { "k.ok" } else { fuzz_alert_chunk(mut t, 80u64) }
+    let cancel_key: Option<str> = match t.pick(3u64) {
+        0u64 => .None
+        1u64 => .Some("k.cancel")
+        _ => .Some(fuzz_alert_chunk(mut t, 80u64))
+    }
+    let style: ui.Alert.Style = match t.pick(3u64) {
+        0u64 => .Warning
+        1u64 => .Informational
+        _ => .Critical
+    }
+    let action: ui.Alert.Action = if t.pick(2u64) == 0u64 { .Default } else { .Destructive }
+    let replace = t.pick(2u64) == 1u64
+
+    let tr = i18n.Translator.new(loc, catalog)
+    let a1 = i18n.ui.localized_alert(tr, title_key, msg_key, ok_key, [], cancel_key, style, action, replace)
+    assert_valid_show_alert(a1)
+
+    if (try catalog.compile()) is .Ok(compiled) {
+        provide { i18n.Localizer.Catalog(loc, compiled) } {
+            let a2 = i18n.ui.localizer_alert(title_key, msg_key, ok_key, [], cancel_key, style, action, replace)
+            assert_valid_show_alert(a2)
+        }
+        provide { i18n.Localizer.Keys(loc) } {
+            let a3 = i18n.ui.localizer_alert(title_key, msg_key, ok_key, [], cancel_key, style, action, replace)
+            assert_valid_show_alert(a3)
+            if msg_key.is_empty() {
+                assert a3.message == ""
+            }
+        }
+    }
+}
