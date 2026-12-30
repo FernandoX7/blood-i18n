@@ -37,29 +37,29 @@
       "sha256": "5a02c630bde8c678eeccb719bdfc35172c5be0390aeb4629fd73b3da807bf2e0"
     },
     "pkg/i18n/data/cldr_dates.blood": {
-      "bytes": 77569,
-      "lines": 81,
-      "sha256": "aff4a79dd155d576d41ae974465618ef619880d2cf666f94fde7bde5ded9916d"
+      "bytes": 71199,
+      "lines": 152,
+      "sha256": "90dfe583144296ffa95852b29d2114c525aa5622134bce9206a46e5bf35eb298"
     },
     "pkg/i18n/data/cldr_display.blood": {
-      "bytes": 59270,
-      "lines": 91,
-      "sha256": "3860b7cada8026b380ade6f75519d450a82768cbb695056326187506670da3e2"
+      "bytes": 56592,
+      "lines": 99,
+      "sha256": "118be39b813d99377fad2bd88f3f362d2debdd6c59d7d4dee0faf52e8c2b652e"
     },
     "pkg/i18n/data/cldr_locale.blood": {
-      "bytes": 32156,
-      "lines": 310,
-      "sha256": "0e97c1f69e3e94269777fd85a75f1a7ef2b140ca37f1313e9ce506fed143976a"
+      "bytes": 32901,
+      "lines": 341,
+      "sha256": "e5c7ef8fdf55a1b8f66ec06d9f62bc5142bd31f3c17e935eb100284eed7093f2"
     },
     "pkg/i18n/data/cldr_numbers.blood": {
-      "bytes": 19612,
-      "lines": 96,
-      "sha256": "1dde63d5e999cfe0eb96a1270b08ab6317cb17138b2c91faea413f8ae768fcc3"
+      "bytes": 21712,
+      "lines": 130,
+      "sha256": "2fe7c1acc49a93e6656fbd44155a5f32cdfd516f61c3b2339c6b9b9508e81446"
     },
     "pkg/i18n/data/cldr_plurals.blood": {
-      "bytes": 18036,
-      "lines": 152,
-      "sha256": "3742675cbaf0a514947590d7d0726d726e0d8bf4d171582cecabd4e1823a1d37"
+      "bytes": 22148,
+      "lines": 185,
+      "sha256": "2e36e01d433425badd1cc5bd075c5c70a5a2abe53cb4f9f84b6547573ca0f517"
     },
     "pkg/i18n/data/cldr_ranges_skeletons.blood": {
       "bytes": 37383,
@@ -67,9 +67,9 @@
       "sha256": "8b5d5b0b6b366e8f91fdd816e794cb18fe55f8a883d85b19205ad8848135d417"
     },
     "pkg/i18n/data/cldr_units.blood": {
-      "bytes": 77202,
-      "lines": 125,
-      "sha256": "df06b8d211b2185fc6994451874674f3a0b7f0bd771ecf4ff6d916af8df96ee3"
+      "bytes": 69371,
+      "lines": 134,
+      "sha256": "6b6000bb6e2641d287e13a68898ee6ef53d880715fcb4a029d27850a3c26e780"
     },
     "pkg/i18n/data/unicode_break.blood": {
       "bytes": 161378,
@@ -77,9 +77,14 @@
       "sha256": "2c0de6f27d9567167c3289a8489b4007867a26a6c0011ea79f0b7b6a9dd8faad"
     },
     "pkg/i18n/data/unicode_casing.blood": {
-      "bytes": 35232,
-      "lines": 72,
-      "sha256": "4baf57874d20a59a47cce7862331607a9945fc2a6725cb34890405ad18ba9a80"
+      "bytes": 31659,
+      "lines": 78,
+      "sha256": "daa1c837b8045b9942e2b811c7bf66655ddff7d8e563891893cb84a56202151c"
+    },
+    "pkg/i18n/data/unicode_nfc.blood": {
+      "bytes": 30443,
+      "lines": 128,
+      "sha256": "f2a4b5891547aa019543468e6c4ec8427b31f75de1015553dea1ffd2a7165b60"
     }
   },
   "ir_snapshot": {
@@ -89,9 +94,9 @@
   },
   "schema_version": 1,
   "text_ir_snapshot": {
-    "bytes": 235081,
+    "bytes": 243852,
     "path": "tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz",
-    "sha256": "718bf8d8e7f7bb278f065cd98089d3b93de497dd137c28045a1be776bd4eb1c0"
+    "sha256": "3f7844c47f172e2f9fb8fb1de248c1163b2da6487b7d67d4721f43658d46a1c2"
   },
   "upstream": {
     "archive": "cldr-48.2.3-json-full.zip",

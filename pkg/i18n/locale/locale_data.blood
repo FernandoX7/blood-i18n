@@ -38,7 +38,7 @@ pub fn NumberingSystem.as_str(ns: NumberingSystem) -> str {
 
 /// Parses a CLDR numbering system identifier (ASCII case-insensitive).
 pub fn NumberingSystem.parse(input: str) -> Option<NumberingSystem> {
-    match std.text.ascii_lower_str(input) {
+    match ascii_lower_compact(input) {
         "latn" => .Some(.Latn)
         "arab" => .Some(.Arab)
         "arabext" => .Some(.ArabExt)
@@ -163,20 +163,22 @@ pub struct NumberSymbols {
 
 priv fn lookup_baked_num_sym(locale: Locale, ns: NumberingSystem) -> Option<NumberSymbols> {
     let ns_id = numbering_system_to_id(ns)
+    let off_opt: Option<u64> = .None
     if locale.r#region is .Some(r) {
-        if cldr_lookup_num_sym_key(locale.language, r.raw, ns_id) is .Some(off) {
-            return .Some(cldr_decode_num_sym(off, ns))
+        off_opt = cldr_lookup_num_sym_key(locale.language, r.raw, ns_id)
+    }
+    if off_opt.is_none() {
+        if locale.script is .Some(s) {
+            off_opt = cldr_lookup_num_sym_key(locale.language, s.raw, ns_id)
         }
     }
-    if locale.script is .Some(s) {
-        if cldr_lookup_num_sym_key(locale.language, s.raw, ns_id) is .Some(off) {
-            return .Some(cldr_decode_num_sym(off, ns))
-        }
+    if off_opt.is_none() {
+        off_opt = cldr_lookup_num_sym_key(locale.language, 0u32, ns_id)
     }
-    if cldr_lookup_num_sym_key(locale.language, 0u32, ns_id) is .Some(off) {
-        return .Some(cldr_decode_num_sym(off, ns))
+    match off_opt {
+        .Some(off) => .Some(cldr_decode_num_sym(off, ns))
+        .None => .None
     }
-    .None
 }
 
 /// Returns CLDR v48 number formatting symbols for `locale`, honoring BCP 47 `-u-nu-*`
@@ -184,6 +186,11 @@ priv fn lookup_baked_num_sym(locale: Locale, ns: NumberingSystem) -> Option<Numb
 /// locale-specific minus signs (e.g. `U+2212` `−` for `fa`/`sv`/`fi`/`nb`), and regional
 /// grouping overrides (`hi-IN`, `en-IN`, `de-CH`, `es-MX`, `ar-MA`). Zero heap allocs.
 pub fn number_symbols(locale: Locale) -> NumberSymbols {
+    if locale.extensions.numbering_system().is_none() {
+        if cldr_fast_num_sym(locale) is .Some(fast) {
+            return fast
+        }
+    }
     let ns = effective_numbering_system(locale)
     if lookup_baked_num_sym(locale, ns) is .Some(syms) {
         return syms

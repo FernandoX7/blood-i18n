@@ -49,7 +49,8 @@ blood lint --dead \
   --entry i18n.bench_segmenter_word_sentence \
   --entry i18n.bench_catalog_from_arb \
   --entry i18n.bench_catalog_from_xliff_po \
-  --entry i18n.bench_i18n_gen_codegen
+  --entry i18n.bench_i18n_gen_codegen \
+  --entry i18n.bench_normalize_nfc_into
 python3 -B - <<'PY'
 import json, subprocess, sys
 

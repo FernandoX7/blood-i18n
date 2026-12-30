@@ -123,10 +123,10 @@ pub fn format_currency_minor_into(
     options: CurrencyOptions,
     mut out: std.bytes.Bytes,
 ) {
-    let meta = currency_meta(currency)
+    let minor_units = cldr_currency_minor_by_index(currency_code_to_index(currency))
     let mag = minor_amount.unsigned_abs()
     let neg = minor_amount < 0i64 && mag > 0u64
-    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, meta.minor_units)).ok() ?? decimal.Decimal.ZERO
+    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, minor_units)).ok() ?? decimal.Decimal.ZERO
     format_currency_into(locale, d, currency, options, mut out)
 }
 
@@ -151,14 +151,18 @@ pub fn format_currency_into(
     options: CurrencyOptions,
     mut out: std.bytes.Bytes,
 ) {
-    let meta = currency_meta(currency)
+    let idx = currency_code_to_index(currency)
     let dp = match options.fraction_digits {
         .Some(v) => std.num.min<u8>(v, decimal.Decimal.MAX_SCALE)
-        .None => meta.minor_units
+        .None => cldr_currency_minor_by_index(idx)
+    }
+    let label = match options.display {
+        .Code => cldr_currency_iso_by_index(idx)
+        .NarrowSymbol => cldr_currency_str_field(idx, 1u64)
+        .Symbol => if currency == default_currency(locale) { cldr_currency_str_field(idx, 1u64) } else { cldr_currency_str_field(idx, 0u64) }
     }
     let syms = number_symbols(locale)
-    let home = if options.display == .Symbol { default_currency(locale) } else { currency }
-    format_currency_with_data_into(locale, amount, currency, options, dp, dp, meta, home, syms, mut out)
+    format_currency_with_label_into(locale, amount, options, dp, dp, label, syms, mut out)
 }
 
 /// Buffer writer for currency values using metadata and symbols from `service DataProvider`.
@@ -232,6 +236,24 @@ priv fn format_currency_with_data_into(
     syms: NumberSymbols,
     mut out: std.bytes.Bytes,
 ) {
+    let label = match options.display {
+        .Code => meta.iso
+        .NarrowSymbol => meta.narrow_symbol
+        .Symbol => if currency == home { meta.narrow_symbol } else { meta.symbol }
+    }
+    format_currency_with_label_into(locale, amount, options, min_dp_in, max_dp_in, label, syms, mut out)
+}
+
+priv fn format_currency_with_label_into(
+    locale: Locale,
+    amount: decimal.Decimal,
+    options: CurrencyOptions,
+    min_dp_in: u8,
+    max_dp_in: u8,
+    label: str,
+    syms: NumberSymbols,
+    mut out: std.bytes.Bytes,
+) {
     let min_dp = std.num.min<u8>(min_dp_in, decimal.Decimal.MAX_SCALE)
     let max_dp = std.num.min<u8>(std.num.max<u8>(max_dp_in, min_dp), decimal.Decimal.MAX_SCALE)
     let rounded = if amount.scale() > max_dp {
@@ -246,12 +268,6 @@ priv fn format_currency_with_data_into(
         max_fraction_digits: max_dp
         use_grouping: true
         rounding: options.rounding
-    }
-
-    let label = match options.display {
-        .Code => meta.iso
-        .NarrowSymbol => meta.narrow_symbol
-        .Symbol => if currency == home { meta.narrow_symbol } else { meta.symbol }
     }
 
     let layout = currency_layout(locale, options.display == .Code)

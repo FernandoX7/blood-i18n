@@ -222,3 +222,22 @@ test "v1.1.0 Translator methods and needs { Localizer } free helpers cover all v
         assert seg_loc.next().is_some()
     }
 }
+
+test "CompiledMessage: NFC canonicalization for MF2 variable names and :string selector keys" {
+    let en = Locale.parse("en-US")?
+    // Non-NFC (NFD) variable name in template matches NFC arg name, and vice versa
+    let c1 = CompiledMessage.compile("Hi {$$cafe\u{0301}}!")?
+    assert c1.format(en, [arg_str("caf\u{00E9}", "Ada")]) == "Hi Ada!"
+    assert c1.format(en, [arg_str("cafe\u{0301}", "Ada")]) == "Hi Ada!"
+
+    // Non-NFC :string selector operand matches NFC variant key (and NFD variant key matches NFC operand)
+    let c2 = CompiledMessage.compile(".input {$$k :string} .match $$k caf\u{00E9} {{matched-nfc}} * {{fallback}}")?
+    assert c2.format(en, [arg_str("k", "cafe\u{0301}")]) == "matched-nfc"
+    assert c2.format(en, [arg_str("k", "caf\u{00E9}")]) == "matched-nfc"
+    assert c2.format(en, [arg_str("k", "other")]) == "fallback"
+
+    // Duplicate variant keys that are canonically equivalent under NFC are rejected at compile time
+    assert (try CompiledMessage.compile(".input {$$k :string} .match $$k caf\u{00E9} {{a}} cafe\u{0301} {{b}} * {{c}}")).is_err()
+    // Duplicate declarations that are canonically equivalent under NFC are rejected at compile time
+    assert (try CompiledMessage.compile(".local $$caf\u{00E9} = {1} .local $$cafe\u{0301} = {2} {{ok}}")).is_err()
+}

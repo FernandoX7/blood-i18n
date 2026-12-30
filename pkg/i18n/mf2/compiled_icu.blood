@@ -3,31 +3,12 @@
 /// blocks into flat `CompiledMessage` IR with fail-fast syntax validation.
 namespace i18n
 
+priv const ICU_ERR_MSGS: str = "unmatched closing brace\nexpected placeholder identifier\nunclosed placeholder brace\nexpected '}' or ',' in expression\nunclosed expression\nexpected format style token\nexpected '}' closing typed formatter\nunsupported number style\nunsupported bytes style\nexpected ',' after expression kind\nunsupported expression kind\nunclosed branching expression\ntoo many branches in expression\ninvalid branch selector\nnon-ASCII branch selector\ninvalid plural branch selector\nduplicate branch selector\nexpected '{' after branch selector\nbranching expression requires an 'other' clause"
+
 priv fn icu_err_to_error(at: u64, code: u8) -> Error {
     if code == 1u8 { return Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH } }
-    let detail = match code {
-        2u8 => "unmatched closing brace"
-        3u8 => "expected placeholder identifier"
-        4u8 => "unclosed placeholder brace"
-        5u8 => "expected '}' or ',' in expression"
-        6u8 => "unclosed expression"
-        7u8 => "expected format style token"
-        8u8 => "expected '}' closing typed formatter"
-        9u8 => "unsupported number style"
-        10u8 => "unsupported bytes style"
-        11u8 => "expected ',' after expression kind"
-        12u8 => "unsupported expression kind"
-        13u8 => "unclosed branching expression"
-        14u8 => "too many branches in expression"
-        15u8 => "invalid branch selector"
-        16u8 => "non-ASCII branch selector"
-        17u8 => "invalid plural branch selector"
-        18u8 => "duplicate branch selector"
-        19u8 => "expected '{' after branch selector"
-        20u8 => "branching expression requires an 'other' clause"
-        _ => "invalid currency code"
-    }
-    Error.InvalidTemplate { at, detail }
+    let idx = if code >= 2u8 { code - 1u8 } else { 0u8 }
+    Error.InvalidTemplate { at, detail: nth_line_msg(ICU_ERR_MSGS, idx, "invalid currency code") }
 }
 
 priv fn compile_icu1_ir(template: str) -> CompiledMessage fails { Error } {
@@ -136,7 +117,7 @@ priv fn compile_icu1_typed_expr(
         pos = skip_ws(raw, pos, limit)
     }
     if pos >= limit || raw[pos] != 125u8 { return .Err((pos, 8u8)) }
-    let style_low = std.text.ascii_lower_str(style)
+    let style_low = ascii_lower_compact(style)
     let spec = CompiledFormatSpec {}
     if kind == "number" {
         if style_low.is_empty() { spec.kind = .Number }

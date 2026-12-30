@@ -164,6 +164,92 @@ def render_cldr_numbers_blood(ir: dict) -> str:
             + pack_u16_le(start_i) + pack_u16_le(pat_count)
         )
 
+    # 4. Mechanically generated bit-packed O(1) fast path for core locales (1 shared constructor,
+    #    zero binary searches, zero UTF-8 pool validation; verified at codegen time against tables).
+    _DEC_BITS = {".": 0, ",": 1, "\u066b": 2}
+    _GRP_BITS = {",": 0, ".": 1, "'": 2, "\u00a0": 3, "\u202f": 4, "\u066c": 5}
+    _MIN_BITS = {"-": 0, "\u2212": 1}
+    _PCT_BITS = {"%": 0, "\u066a": 1}
+
+    def _fast_sym_desc(loc_key: str) -> int:
+        entry = _resolve_num_entry(ir_nums, loc_key)
+        assert entry is not None
+        ns_name = entry["ns"]
+        syms = entry["sym"][ns_name]
+        gp, gs, gm = entry["grp"]
+        pp = int(entry["pp"])
+        assert gp == 3 and gs in (2, 3) and gm in (1, 2) and pp in (0, 1, 2)
+        assert entry["ps"] == ("\u00a0" if pp == 1 else ""), f"unexpected percent_sep for {loc_key}: {entry['ps']!r}"
+        return (
+            0x4000
+            | _DEC_BITS[syms["dec"]]
+            | (_GRP_BITS[syms["grp"]] << 2)
+            | (_MIN_BITS[syms["min"]] << 5)
+            | (_PCT_BITS[syms["pct"]] << 6)
+            | (pp << 7)
+            | ((1 if gs == 2 else 0) << 9)
+            | ((1 if gm == 2 else 0) << 10)
+            | (NS_TO_ID[ns_name] << 11)
+        )
+
+    def _reg_overrides_for(lang: str) -> set[int]:
+        l3 = pack_lang3_u32(lang)
+        re_ns = {q for (k_l3, q), _ in sorted_ns if k_l3 == l3 and q != 0 and (q & 0xFFFF) == 0}
+        re_sy = {k[1] for k, _ in dedup_sym_rows if k[0] == l3 and k[1] != 0 and (k[1] & 0xFFFF) == 0}
+        return re_ns | re_sy
+
+    assert _reg_overrides_for("en") == {pack_region_u32("IN")}
+    assert _reg_overrides_for("de") == {pack_region_u32("CH")}
+    uncond_fast_langs = ("fr", "hi", "ja", "zh", "ko", "he", "nl", "id", "ru", "pl", "fi", "sv", "tr")
+    for ul in uncond_fast_langs:
+        assert not _reg_overrides_for(ul), f"unexpected regional override for {ul}: {_reg_overrides_for(ul)}"
+    fa_uncond = not _reg_overrides_for("fa")
+
+    uncond_groups: dict[int, list[str]] = {}
+    for ul in uncond_fast_langs:
+        uncond_groups.setdefault(_fast_sym_desc(ul), []).append(ul)
+    if fa_uncond:
+        uncond_groups.setdefault(_fast_sym_desc("fa"), []).append("fa")
+
+    fast_arms: list[str] = [
+        f"        0x{pack_lang3_u32('en'):06X}u32 => if reg == .Some(Region {{ raw: 0x{pack_region_u32('IN'):08X}u32 }}) {{ 0x{_fast_sym_desc('en-IN'):04X}u16 }} else {{ 0x{_fast_sym_desc('en'):04X}u16 }}",
+        f"        0x{pack_lang3_u32('de'):06X}u32 => if reg == .Some(Region {{ raw: 0x{pack_region_u32('CH'):08X}u32 }}) {{ 0x{_fast_sym_desc('de-CH'):04X}u16 }} else {{ 0x{_fast_sym_desc('de'):04X}u16 }}",
+        f"        0x{pack_lang3_u32('es'):06X}u32 => match reg {{ .None | .Some(Region {{ raw: 0x{pack_region_u32('ES'):08X}u32 }}) => 0x{_fast_sym_desc('es'):04X}u16, .Some(Region {{ raw: 0x{pack_region_u32('MX'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('US'):08X}u32 }}) => 0x{_fast_sym_desc('es-MX'):04X}u16, _ => 0u16 }}",
+        f"        0x{pack_lang3_u32('ar'):06X}u32 => match reg {{ .None => 0x{_fast_sym_desc('ar'):04X}u16, .Some(Region {{ raw: 0x{pack_region_u32('SA'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('EG'):08X}u32 }}) => 0x{_fast_sym_desc('ar-SA'):04X}u16, _ => 0u16 }}",
+    ]
+    if not fa_uncond:
+        fast_arms.append(
+            f"        0x{pack_lang3_u32('fa'):06X}u32 => match reg {{ .None | .Some(Region {{ raw: 0x{pack_region_u32('IR'):08X}u32 }}) => 0x{_fast_sym_desc('fa'):04X}u16, _ => 0u16 }}"
+        )
+    for desc, langs in sorted(uncond_groups.items()):
+        pat = " | ".join(f"0x{pack_lang3_u32(l):06X}u32" for l in langs)
+        fast_arms.append(f"        {pat} => 0x{desc:04X}u16")
+
+    fast_num_lines = [
+        "priv fn cldr_fast_num_sym(locale: Locale) -> Option<NumberSymbols> {",
+        "    if locale.script.is_some() { return .None }",
+        "    let .Some(k) = lang_to_key24(locale.language) else { return .None }",
+        "    let reg = locale.r#region",
+        "    let d: u16 = match k {",
+        *fast_arms,
+        "        _ => 0u16",
+        "    }",
+        "    if d == 0u16 { return .None }",
+        "    let pp_bits = (d >> 7u16) & 3u16",
+        "    .Some(NumberSymbols {",
+        "        decimal_sep: match d & 3u16 { 1u16 => \",\", 2u16 => \"\\u{066B}\", _ => \".\" }",
+        "        group_sep: match (d >> 2u16) & 7u16 { 1u16 => \".\", 2u16 => \"'\", 3u16 => NBSP, 4u16 => NNBSP, 5u16 => \"\\u{066C}\", _ => \",\" }",
+        "        minus_sign: if ((d >> 5u16) & 1u16) != 0u16 { \"\\u{2212}\" } else { \"-\" }",
+        "        percent_sign: if ((d >> 6u16) & 1u16) != 0u16 { \"\\u{066A}\" } else { \"%\" }",
+        "        percent_placement: match pp_bits { 1u16 => .SuffixSpaced, 2u16 => .Prefix, _ => .Suffix }",
+        "        percent_sep: if pp_bits == 1u16 { NBSP } else { \"\" }",
+        "        grouping: GroupingSpec { primary: 3u8, secondary: if ((d >> 9u16) & 1u16) != 0u16 { 2u8 } else { 3u8 }, min_digits: if ((d >> 10u16) & 1u16) != 0u16 { 2u8 } else { 1u8 } }",
+        "        numbering_system: numbering_system_from_id(((d >> 11u16) & 7u16).to_u8())",
+        "    })",
+        "}",
+        "",
+    ]
+
     pool_bytes = pool.raw_bytes()
     lines = [
         f"/// @generated by tools/cldrgen from Unicode CLDR {CLDR_VERSION} (--profile core). DO NOT EDIT.",
@@ -177,6 +263,7 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         f"priv const CLDR_COMPACT_PATS: [u8; {len(cmp_pat_buf)}] = {format_blood_bytes_literal(bytes(cmp_pat_buf))}",
         f"priv const CLDR_NUM_STRS: [u8; {len(pool_bytes)}] = {format_blood_bytes_literal(pool_bytes)}",
         "",
+        *fast_num_lines,
         "priv fn cldr_lookup_default_ns_key(lang: Language, qual_raw: u32) -> Option<u8> {",
         "    let .Some(k1) = lang_to_key24(lang) else { return .None }",
         f"    let lo = 0u64; let hi = {len(sorted_ns)}u64",

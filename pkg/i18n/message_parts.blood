@@ -91,7 +91,7 @@ pub fn parts_to_html(parts: [MessagePart]) -> html.Html {
                 }
             }
             .StandaloneTag { name, attrs: _ } => {
-                let lower = std.text.ascii_lower_str(name)
+                let lower = ascii_lower_compact(name)
                 if lower == "br" {
                     out.push_str("<br>")
                 } else if lower == "wbr" {
@@ -124,7 +124,7 @@ priv struct HtmlTagFrame {
 /// (e.g. `"bold"` -> `.Some("strong")`, `"underline"` -> `.Some("u")`, `"strike"` -> `.Some("del")`,
 /// `"link"` -> `.Some("a")`, standalone `"br"` -> `.Some("br")`), or `.None` when disallowed.
 pub fn allowlisted_html_tag(name: str, standalone: bool) -> Option<str> {
-    let lower = std.text.ascii_lower_str(name)
+    let lower = ascii_lower_compact(name)
     if standalone {
         if lower == "br" { return .Some("br") }
         if lower == "wbr" { return .Some("wbr") }
@@ -242,7 +242,7 @@ priv fn emit_safe_open_tag(html_tag: str, attrs: [TagAttr], mut out: std.bytes.B
     let href_val: Option<str> = .None
     let i = 0u64
     while i < attrs.len() {
-        let aname = std.text.ascii_lower_str(attrs[i].name)
+        let aname = ascii_lower_compact(attrs[i].name)
         let aval = attrs[i].value
         if is_anchor && aname == "href" && href_val.is_none() {
             if sanitize_href(aval) is .Some(safe_u) { href_val = .Some(move safe_u) }
@@ -320,7 +320,7 @@ priv fn has_ws_token_ci(haystack: str, needle_lower: str) -> bool {
         i = skip_ws(raw, i, n)
         let s = i
         while i < n && !is_ws(raw[i]) { i = i + 1u64 }
-        if i > s && std.text.ascii_lower_str(haystack[s..i].clone()) == needle_lower {
+        if i > s && ascii_lower_compact(haystack[s..i].clone()) == needle_lower {
             return true
         }
     }

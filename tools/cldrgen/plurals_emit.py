@@ -12,6 +12,7 @@ from cldr_common import (
     PLURAL_CAT_TO_ID,
     PLURAL_CATS,
     format_blood_bytes_literal,
+    pack_lang3_u32,
     pack_lang_u64,
 )
 from plurals_compile import _parse_sample_operands, eval_dnf_py, parse_condition
@@ -19,6 +20,101 @@ from plurals_compile import _parse_sample_operands, eval_dnf_py, parse_condition
 _VAR_TO_ID = {"i": 0, "n": 1, "v": 2, "f": 3, "t": 4, "c": 5, "e": 5}
 _MOD_TO_ID = {None: 0, 10: 1, 100: 2, 1000: 3, 100000: 4, 1000000: 5}
 _ID_TO_MOD = (0, 10, 100, 1000, 100000, 1000000)
+
+_FAST_PLURAL_LANGS = (
+    "ar", "de", "en", "es", "fa", "fr", "he", "hi", "it",
+    "ja", "ko", "lt", "nl", "pl", "pt", "ru", "sl", "sv", "tr", "uk", "zh",
+)
+_FAST_CARD_LANGS = (
+    "tr", "ja", "en", "hi", "ar", "ru", "es", "fr", "lt", "pl", "sl",
+)
+_FAST_ORD_LANGS = ("de", "en")
+
+
+def _cat_variant(cat: str) -> str:
+    return "." + cat.capitalize()
+
+
+def _emit_range_expr(val_expr: str, ranges: list[tuple[int, int]], suffix: str) -> str:
+    parts: list[str] = []
+    for lo, hi in ranges:
+        if lo == hi:
+            parts.append(f"{val_expr} == {lo}{suffix}")
+        else:
+            parts.append(f"({val_expr} >= {lo}{suffix} && {val_expr} <= {hi}{suffix})")
+    return parts[0] if len(parts) == 1 else "(" + " || ".join(parts) + ")"
+
+
+def _emit_rel_blood(var: str, mod_v: int | None, negated: bool, ranges: list[tuple[int, int]], use_mod_vars: bool = False) -> str:
+    if var in ("f", "t") and mod_v is None and ranges == [(0, 0)]:
+        return "op.f_nonzero" if negated else "!op.f_nonzero"
+    if var == "i":
+        if mod_v is None:
+            pos = f"(!op.i_big && {_emit_range_expr('op.i', ranges, 'u64')})"
+        else:
+            ve = "m10" if (use_mod_vars and mod_v == 10) else ("m100" if (use_mod_vars and mod_v == 100) else f"(op.i_mod_1m % {mod_v}u64)")
+            pos = _emit_range_expr(ve, ranges, "u64")
+    elif var == "n":
+        if mod_v is None:
+            pos = f"(!op.f_nonzero && !op.i_big && {_emit_range_expr('op.i', ranges, 'u64')})"
+        else:
+            ve = "m10" if (use_mod_vars and mod_v == 10) else ("m100" if (use_mod_vars and mod_v == 100) else f"(op.i_mod_1m % {mod_v}u64)")
+            pos = f"(!op.f_nonzero && {_emit_range_expr(ve, ranges, 'u64')})"
+    elif var == "v":
+        ve = "op.v" if mod_v is None else f"(op.v % {mod_v}u32)"
+        pos = _emit_range_expr(ve, ranges, "u32")
+    elif var in ("c", "e"):
+        ve = "op.c" if mod_v is None else f"(op.c % {mod_v}u32)"
+        pos = _emit_range_expr(ve, ranges, "u32")
+    elif var == "f":
+        if mod_v is None:
+            ve = "op.f"
+        elif mod_v <= 100:
+            ve = f"(op.f_mod_100.to_u64() % {mod_v}u64)"
+        else:
+            ve = f"(op.f % {mod_v}u64)"
+        pos = _emit_range_expr(ve, ranges, "u64")
+    else:
+        if mod_v is None:
+            ve = "op.t"
+        elif mod_v <= 100:
+            ve = f"(op.t_mod_100.to_u64() % {mod_v}u64)"
+        else:
+            ve = f"(op.t % {mod_v}u64)"
+        pos = _emit_range_expr(ve, ranges, "u64")
+    return f"!({pos})" if negated else pos
+
+
+_ROMANCE_MANY_EXPR = "e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5"
+
+
+def _emit_dnf_blood(expr: str, use_mod_vars: bool = False) -> str:
+    if expr == _ROMANCE_MANY_EXPR:
+        return "cldr_is_romance_many(op)"
+    dnf = parse_condition(expr)
+    or_parts: list[str] = []
+    for conj in dnf:
+        and_parts = [_emit_rel_blood(v, m, neg, r, use_mod_vars=use_mod_vars) for v, m, neg, r in conj]
+        or_parts.append(and_parts[0] if len(and_parts) == 1 else "(" + " && ".join(and_parts) + ")")
+    return or_parts[0] if len(or_parts) == 1 else " || ".join(or_parts)
+
+
+def _emit_fast_rule_arm(idx: int, sig: tuple[tuple[str, str], ...], extra_ids: list[int] | None = None) -> str:
+    pat = " | ".join(f"{r}u8" for r in ([idx] + (extra_ids or [])))
+    if not sig:
+        return f"        {pat} => .Other"
+    use_m10 = any("% 10 " in e or "% 10=" in e for _, e in sig)
+    use_m100 = any("% 100 " in e or "% 100=" in e for _, e in sig)
+    use_mod = use_m10 or use_m100
+    pre = ""
+    if use_m100 and use_m10:
+        pre = "let m100 = op.i_mod_1m % 100u64; let m10 = m100 % 10u64; "
+    elif use_m100:
+        pre = "let m100 = op.i_mod_1m % 100u64; "
+    elif use_m10:
+        pre = "let m10 = op.i_mod_1m % 10u64; "
+    arms = [f"if {_emit_dnf_blood(expr, use_mod_vars=use_mod)} {{ {_cat_variant(cat)} }}" for cat, expr in sig]
+    return f"        {pat} => {{ {pre}{' else '.join(arms)} else {{ .Other }} }}"
 
 
 def _pack_lang15(code: str) -> int:
@@ -219,9 +315,16 @@ def render_cldr_plurals_blood(compiled: dict[str, object]) -> str:
     default_card = card_map["en"]
     card_cnt = len(card_sigs)
 
+    fast_lang_arms = [
+        f"0x{pack_lang3_u32(k):06X}u32 => return ({card_map.get(k, 63)}u8, {ord_map.get(k, 0)}u8, {range_map.get(k, 15)}u8)"
+        for k in _FAST_PLURAL_LANGS
+    ]
+    fast_card_ids = sorted({card_map[k] for k in _FAST_CARD_LANGS})
+    fast_ord_ids = sorted({ord_map.get(k, 0) for k in _FAST_ORD_LANGS})
+
     lines: list[str] = [
         f"/// @generated by tools/cldrgen from Unicode CLDR {CLDR_VERSION} (--profile core). DO NOT EDIT.",
-        f"/// Bytecode-compiled CLDR v48 cardinal ({len(card_map)} locales -> {card_cnt} rules),",
+        f"/// Hybrid O(1) hot-path + bytecode VM CLDR v48 cardinal ({len(card_map)} locales -> {card_cnt} rules),",
         f"/// ordinal ({len(ord_map)} locales -> {len(ord_sigs)} rules), and plural range",
         f"/// ({len(range_map)} locales -> {len(range_tables)} tables) evaluators (zero heap allocs).",
         "namespace i18n",
@@ -235,6 +338,11 @@ def render_cldr_plurals_blood(compiled: dict[str, object]) -> str:
         f"priv const CLDR_PLURAL_RULES: [u8; {len(vm_bytes)}] = {format_blood_bytes_literal(vm_bytes)}",
         "",
         "priv fn cldr_plural_lookup(lang: Language) -> (u8, u8, u8) {",
+        "    let .Some(k24) = lang_to_key24(lang) else { return (63u8, 0u8, 15u8) }",
+        "    match k24 {",
+        *["        " + ", ".join(fast_lang_arms[i : i + 2]) for i in range(0, len(fast_lang_arms), 2)],
+        "        _ => ()",
+        "    }",
         "    let .Some(key15) = lang_to_key15(lang) else { return (63u8, 0u8, 15u8) }",
         "    let target = key15.to_u32()",
         "    let lo = 0u64",
@@ -309,22 +417,15 @@ def render_cldr_plurals_blood(compiled: dict[str, object]) -> str:
         "    let pc = read_u16_le(CLDR_PLURAL_RULE_OFFS, rule_idx * 2u64).to_u64()",
         "    while CLDR_PLURAL_RULES[pc] != 0xFFu8 {",
         "        let cat = CLDR_PLURAL_RULES[pc]",
-        "        let n_or = CLDR_PLURAL_RULES[pc + 1u64].to_u64()",
-        "        pc = pc + 2u64",
-        "        let clause_ok = false",
-        "        let oi = 0u64",
+        "        let n_or = CLDR_PLURAL_RULES[pc + 1u64].to_u64(); pc = pc + 2u64",
+        "        let clause_ok = false; let oi = 0u64",
         "        while oi < n_or {",
-        "            let n_and = CLDR_PLURAL_RULES[pc].to_u64()",
-        "            pc = pc + 1u64",
-        "            let conj_ok = true",
-        "            let ai = 0u64",
+        "            let n_and = CLDR_PLURAL_RULES[pc].to_u64(); pc = pc + 1u64",
+        "            let conj_ok = true; let ai = 0u64",
         "            while ai < n_and {",
-        "                let hdr = CLDR_PLURAL_RULES[pc]",
-        "                pc = pc + 1u64",
-        "                let vid = hdr & 7u8",
-        "                let mid = (hdr >> 3u8) & 7u8",
-        "                let neg = (hdr & 0x40u8) != 0u8",
-        "                let is_list = (hdr & 0x80u8) != 0u8",
+        "                let hdr = CLDR_PLURAL_RULES[pc]; pc = pc + 1u64",
+        "                let vid = hdr & 7u8; let mid = (hdr >> 3u8) & 7u8",
+        "                let neg = (hdr & 0x40u8) != 0u8; let is_list = (hdr & 0x80u8) != 0u8",
         "                let mod_v: u64 = match mid { 1u8 => 10u64, 2u8 => 100u64, 3u8 => 1000u64, 4u8 => 100000u64, 5u8 => 1000000u64, _ => 0u64 }",
         "                let ok_type = true",
         "                let val: u64 = match vid {",
@@ -363,14 +464,31 @@ def render_cldr_plurals_blood(compiled: dict[str, object]) -> str:
         "    .Other",
         "}",
         "",
+        "priv fn cldr_is_romance_many(op: PluralOperands) -> bool {",
+        "    (op.c == 0u32 && (op.i_big || op.i != 0u64) && (op.i_mod_1m % 1000000u64) == 0u64 && op.v == 0u32) || op.c > 5u32",
+        "}",
+        "",
         "priv fn cldr_eval_cardinal_rule(rule_id: u8, op: PluralOperands) -> PluralCategory {",
-        f"    if rule_id.to_u64() >= {card_cnt}u64 {{ return if !op.i_big && op.i == 1u64 && op.v == 0u32 {{ .One }} else {{ .Other }} }}",
-        "    cldr_plural_eval_vm(rule_id.to_u64(), op)",
+        "    match rule_id {",
+        *[
+            _emit_fast_rule_arm(rid, card_sigs[rid], [card_map["pt"]] if rid == card_map["fr"] else None)
+            for rid in fast_card_ids
+        ],
+        "        _ => {",
+        f"            if rule_id.to_u64() >= {card_cnt}u64 {{ return if !op.i_big && op.i == 1u64 && op.v == 0u32 {{ .One }} else {{ .Other }} }}",
+        "            cldr_plural_eval_vm(rule_id.to_u64(), op)",
+        "        }",
+        "    }",
         "}",
         "",
         "priv fn cldr_eval_ordinal_rule(rule_id: u8, op: PluralOperands) -> PluralCategory {",
-        f"    if rule_id.to_u64() >= {len(ord_sigs)}u64 {{ return .Other }}",
-        f"    cldr_plural_eval_vm({card_cnt}u64 + rule_id.to_u64(), op)",
+        "    match rule_id {",
+        *[_emit_fast_rule_arm(rid, ord_sigs[rid]) for rid in fast_ord_ids],
+        "        _ => {",
+        f"            if rule_id.to_u64() >= {len(ord_sigs)}u64 {{ return .Other }}",
+        f"            cldr_plural_eval_vm({card_cnt}u64 + rule_id.to_u64(), op)",
+        "        }",
+        "    }",
         "}",
         "",
     ]

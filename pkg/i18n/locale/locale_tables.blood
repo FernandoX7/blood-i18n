@@ -103,6 +103,26 @@ priv fn is_rtl_language(lang: Language) -> bool {
     cldr_is_rtl_language(lang)
 }
 
+priv fn ascii_lower_compact(s: str) -> str {
+    let raw: [u8] = s
+    let n = raw.len()
+    let has_upper = false
+    let i = 0u64
+    while i < n {
+        if raw[i] >= 65u8 && raw[i] <= 90u8 { has_upper = true; break }
+        i = i + 1u64
+    }
+    if !has_upper { return s.clone() }
+    let out = std.bytes.Bytes.with_capacity(n)
+    let j = 0u64
+    while j < n {
+        let ch = raw[j]
+        out.push_byte(if ch >= 65u8 && ch <= 90u8 { ch + 32u8 } else { ch })
+        j = j + 1u64
+    }
+    (try out.into_str()).ok() ?? ""
+}
+
 priv fn is_ascii_alpha(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
 }

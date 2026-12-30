@@ -191,6 +191,11 @@ priv fn find_arg_idx(msg: CompiledMessage, arg_idx: u16, args: [ArgEntry]) -> Op
         if args[i].name == want { return .Some(i) }
         i = i + 1u64
     }
+    let j = 0u64
+    while j < args.len() {
+        if nfc_eq(args[j].name, want) { return .Some(j) }
+        j = j + 1u64
+    }
     .None
 }
 

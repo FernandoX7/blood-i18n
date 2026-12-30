@@ -14,55 +14,28 @@ priv fn mf2_err(kind: FormatErrorKind, at: u64, code: u8) -> Mf2ParseErr {
     Mf2ParseErr { kind, at, code }
 }
 
-priv fn mf2_err_to_format_error(e: Mf2ParseErr) -> FormatError {
-    let detail = match e.code {
-        1u8 => "expected MF2 name"
-        2u8 => "invalid MF2 name start"
-        3u8 => "MF2 name exceeds length limit"
-        4u8 => "expected '$' variable name"
-        5u8 => "expected MF2 unquoted literal"
-        6u8 => "NUL byte forbidden in MF2 template"
-        7u8 => "dangling escape sequence"
-        8u8 => "invalid escape sequence"
-        9u8 => "unclosed '|' quoted literal"
-        10u8 => "expected '=' after MF2 option name"
-        11u8 => "expected MF2 option value"
-        12u8 => "expected '@' attribute"
-        13u8 => "attribute value must be a literal"
-        14u8 => "expected whitespace before MF2 element"
-        15u8 => "too many MF2 options or attributes"
-        16u8 => "unclosed MF2 expression"
-        17u8 => "expression cannot contain only attributes"
-        18u8 => "unknown MF2 function"
-        19u8 => "duplicate MF2 option name"
-        20u8 => "empty MF2 expression"
-        21u8 => "expected '}' closing MF2 expression"
-        22u8 => "invalid MF2 function option value"
-        23u8 => "too many MF2 declarations"
-        24u8 => "expected '{' in declaration"
-        25u8 => ".input expression must reference a variable"
-        26u8 => "duplicate, forward-referenced, or self-referential MF2 declaration"
-        27u8 => "expected '=' in .local declaration"
-        28u8 => "expected '{{' quoted pattern"
-        29u8 => "unexpected trailing content after MF2 pattern"
-        30u8 => "invalid start character in simple MF2 message"
-        31u8 => "too many .match selectors"
-        32u8 => ".match requires at least one selector"
-        33u8 => "too many .match variants"
-        34u8 => "duplicate .match variant key tuple"
-        35u8 => "variant key count does not match selector count"
-        36u8 => ".match requires a catch-all '*' variant"
-        37u8 => "selector requires a function annotation"
-        38u8 => "unmatched '}' inside MF2 pattern"
-        39u8 => "nested '{' inside MF2 expression"
-        40u8 => "unclosed '{{' MF2 quoted pattern"
-        41u8 => "MF2 template exceeds MAX_TEMPLATE_LEN"
-        42u8 => "template nesting depth exceeded"
-        43u8 => "mismatched closing markup tag"
-        44u8 => "unclosed inline markup tag"
-        _ => "invalid MF2 syntax"
+priv const MF2_ERR_MSGS: str = "expected MF2 name\ninvalid MF2 name start\nMF2 name exceeds length limit\nexpected '$' variable name\nexpected MF2 unquoted literal\nNUL byte forbidden in MF2 template\ndangling escape sequence\ninvalid escape sequence\nunclosed '|' quoted literal\nexpected '=' after MF2 option name\nexpected MF2 option value\nexpected '@' attribute\nattribute value must be a literal\nexpected whitespace before MF2 element\ntoo many MF2 options or attributes\nunclosed MF2 expression\nexpression cannot contain only attributes\nunknown MF2 function\nduplicate MF2 option name\nempty MF2 expression\nexpected '}' closing MF2 expression\ninvalid MF2 function option value\ntoo many MF2 declarations\nexpected '{' in declaration\n.input expression must reference a variable\nduplicate, forward-referenced, or self-referential MF2 declaration\nexpected '=' in .local declaration\nexpected '{{' quoted pattern\nunexpected trailing content after MF2 pattern\ninvalid start character in simple MF2 message\ntoo many .match selectors\n.match requires at least one selector\ntoo many .match variants\nduplicate .match variant key tuple\nvariant key count does not match selector count\n.match requires a catch-all '*' variant\nselector requires a function annotation\nunmatched '}' inside MF2 pattern\nnested '{' inside MF2 expression\nunclosed '{{' MF2 quoted pattern\nMF2 template exceeds MAX_TEMPLATE_LEN\ntemplate nesting depth exceeded\nmismatched closing markup tag\nunclosed inline markup tag"
+
+priv fn nth_line_msg(tbl: str, one_based: u8, fallback: str) -> str {
+    if one_based == 0u8 { return fallback.clone() }
+    let raw: [u8] = tbl
+    let n = raw.len()
+    let cur = 1u8
+    let start = 0u64
+    let i = 0u64
+    while i <= n {
+        if i == n || raw[i] == 10u8 {
+            if cur == one_based { return tbl[start..i].clone() }
+            cur = cur + 1u8
+            start = i + 1u64
+        }
+        i = i + 1u64
     }
-    FormatError { kind: e.kind, at: e.at, detail }
+    fallback.clone()
+}
+
+priv fn mf2_err_to_format_error(e: Mf2ParseErr) -> FormatError {
+    FormatError { kind: e.kind, at: e.at, detail: nth_line_msg(MF2_ERR_MSGS, e.code, "invalid MF2 syntax") }
 }
 
 priv fn has_ascii_byte(s: str, target: u8) -> bool {
@@ -77,20 +50,11 @@ priv fn has_ascii_byte(s: str, target: u8) -> bool {
 
 priv fn mf2_decode_cp(raw: [u8], at: u64, limit: u64) -> Option<(u32, u64)> {
     if at >= limit { return .None }
-    let b = raw[at]
-    if b < 0x80u8 { return .Some((b.to_u32(), 1u64)) }
-    let d_opt = try {
-        Option.Some(std.bytes.decode_utf8_at(raw[0u64..limit], at)?)
-    } catch {
-        std.Malformed { .. } => .None,
-    }
-    match d_opt {
-        .Some(d) => {
-            let cp: u32 = d.c
-            .Some((cp, d.len))
-        }
-        .None => .None
-    }
+    let b0 = raw[at]
+    if b0 < 0x80u8 { return .Some((b0.to_u32(), 1u64)) }
+    let clen: u64 = if b0 < 0xE0u8 { 2u64 } else if b0 < 0xF0u8 { 3u64 } else { 4u64 }
+    if clen > limit - at { return .None }
+    .Some(nfc_decode_utf8(raw, at))
 }
 
 priv fn mf2_is_ws_cp(cp: u32) -> bool {
@@ -163,10 +127,12 @@ priv fn parse_mf2_name(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str
     let start = i
     let .Some((cp1, clen1)) = mf2_decode_cp(raw, i, limit) else { return .Err(mf2_err(.SyntaxError, pos, 1u8)) }
     if !mf2_is_name_start(cp1) { return .Err(mf2_err(.SyntaxError, pos, 2u8)) }
+    let has_non_ascii = cp1 >= 0x80u32
     i = i + clen1
     while i < limit {
         let .Some((cp, clen)) = mf2_decode_cp(raw, i, limit) else { break }
         if !mf2_is_name_char(cp) { break }
+        if cp >= 0x80u32 { has_non_ascii = true }
         i = i + clen
     }
     let name_end = i
@@ -174,7 +140,9 @@ priv fn parse_mf2_name(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str
     if mf2_decode_cp(raw, i, limit) is .Some((cp_t, clen_t)) {
         if mf2_is_bidi_cp(cp_t) { i = i + clen_t }
     }
-    .Ok((src[start..name_end].clone(), i))
+    let raw_name = src[start..name_end].clone()
+    let canon = if has_non_ascii && !is_nfc(raw_name) { normalize_nfc(raw_name) } else { move raw_name }
+    .Ok((move canon, i))
 }
 
 /// Parses LDML 48.2 `identifier = [namespace ":"] name`.

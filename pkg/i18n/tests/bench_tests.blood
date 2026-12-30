@@ -42,18 +42,11 @@ pub fn bench_negotiate_lookup(mut b: std.perf.Bencher) -> u64 {
 
 /// Benchmark zero-allocation CLDR cardinal plural evaluation across English, Polish, Russian, French.
 pub fn bench_plural_cardinal(mut b: std.perf.Bencher) -> u64 {
-    let pl = bench_loc("pl")
-    let ru = bench_loc("ru")
-    let fr = bench_loc("fr")
-    let acc = 0u64
-    let n = 0i64
+    let pl = bench_loc("pl"); let ru = bench_loc("ru"); let fr = bench_loc("fr")
+    let acc = 0u64; let n = 0i64
     while b.step() {
-        let c1 = plural_cardinal_i64(pl, n)
-        let c2 = plural_cardinal_i64(ru, n)
-        let c3 = plural_cardinal_i64(fr, n)
-        acc = acc.wrapping_add(if c1 == .Few { 1u64 } else { 0u64 })
-        acc = acc.wrapping_add(if c2 == .One { 2u64 } else { 0u64 })
-        acc = acc.wrapping_add(if c3 == .Many { 4u64 } else { 0u64 })
+        let c1 = plural_cardinal_i64(pl, n); let c2 = plural_cardinal_i64(ru, n); let c3 = plural_cardinal_i64(fr, n)
+        acc = acc.wrapping_add((if c1 == .Few { 1u64 } else { 0u64 }) + (if c2 == .One { 2u64 } else { 0u64 }) + (if c3 == .Many { 4u64 } else { 0u64 }))
         n = (n + 1i64) % 10000i64
     }
     acc
@@ -478,9 +471,7 @@ pub fn bench_catalog_from_xliff_po(mut b: std.perf.Bencher) -> u64 {
 
 /// Benchmark `i18n.gen` compile-time audit + codegen and zero-alloc `resolve_static_locale`.
 pub fn bench_i18n_gen_codegen(mut b: std.perf.Bencher) -> u64 {
-    let en = bench_loc("en-US")
-    let de = bench_loc("de-DE")
-    let de_at = bench_loc("de-AT")
+    let en = bench_loc("en-US"); let de = bench_loc("de-DE"); let de_at = bench_loc("de-AT")
     let cat = Catalog.new(en)
     cat.add_locale(en, [("nav.home", "Home"), ("save", BENCH_EN_SAVE)])
     cat.add_locale(de, [("nav.home", "Startseite"), ("save", BENCH_EN_SAVE)])
@@ -491,6 +482,18 @@ pub fn bench_i18n_gen_codegen(mut b: std.perf.Bencher) -> u64 {
         let res = i18n.gen.generate_from_catalog(cat, opts)
         if res.file is .Some(f) { acc = acc.wrapping_add(f.content.len()) }
         acc = acc.wrapping_add(resolve_static_locale(de_at, tags, 0u64))
+    }
+    acc
+}
+
+/// Benchmark zero-allocation Unicode 18.0.0 NFC normalization (`is_nfc` fast path + `normalize_nfc_into`).
+pub fn bench_normalize_nfc_into(mut b: std.perf.Bencher) -> u64 {
+    let out = std.bytes.Bytes.with_capacity(64u64); let acc = 0u64
+    while b.step() {
+        if is_nfc("Hello, pure-Blood Unicode 18.0.0!") { acc = acc.wrapping_add(1u64) }
+        out.clear()
+        normalize_nfc_into("cafe\u{0301} na\u{0069}\u{0308}ve \u{1100}\u{1161}\u{11A8}", mut out)
+        acc = acc.wrapping_add(out.len())
     }
     acc
 }

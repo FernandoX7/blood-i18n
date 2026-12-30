@@ -121,9 +121,42 @@ def render_unicode_casing_blood(text_ir: dict) -> str:
     sd_tbl = _pack_ranges_u24(casing["soft_dotted_ranges"])
 
     ccc_buf = bytearray()
+    prev_end = 0x0300
     for start, count, val in nfd["ccc_runs"]:
-        ccc_buf.extend(_pack_u24_le(start) + bytes([count - 1, val]))
+        delta = start - prev_end
+        has_cnt = 1 if count > 1 else 0
+        if 0 <= delta < 126:
+            ccc_buf.append((has_cnt << 7) | delta)
+        elif 0 <= delta <= 0xFFFF:
+            ccc_buf.append((has_cnt << 7) | 126)
+            ccc_buf.extend(pack_u16_le(delta))
+        else:
+            ccc_buf.append((has_cnt << 7) | 127)
+            ccc_buf.extend(_pack_u24_le(start))
+        if has_cnt:
+            ccc_buf.append(count - 1)
+        ccc_buf.append(val)
+        prev_end = start + count
     ccc_tbl = bytes(ccc_buf)
+    # Self-verify CCC delta stream lossless round-trip
+    _dec_ccc: list[list[int]] = []
+    _p, _pe = 0, 0x0300
+    while _p < len(ccc_tbl):
+        _h = ccc_tbl[_p]; _p += 1
+        _hc = _h >> 7; _dc = _h & 0x7F
+        if _dc < 126:
+            _st = _pe + _dc
+        elif _dc == 126:
+            _st = _pe + int.from_bytes(ccc_tbl[_p : _p + 2], "little"); _p += 2
+        else:
+            _st = ccc_tbl[_p] | (ccc_tbl[_p + 1] << 8) | (ccc_tbl[_p + 2] << 16); _p += 3
+        _cnt = (ccc_tbl[_p] + 1) if _hc else 1
+        if _hc:
+            _p += 1
+        _cv = ccc_tbl[_p]; _p += 1
+        _dec_ccc.append([_st, _cnt, _cv])
+        _pe = _st + _cnt
+    assert _dec_ccc == nfd["ccc_runs"], "CCC delta stream roundtrip mismatch"
 
     n_spec = len(casing["special_uncond"])
     n_cased = len(casing["cased_ranges"])
@@ -178,13 +211,19 @@ def render_unicode_casing_blood(text_ir: dict) -> str:
         "",
         "priv fn unicode_ccc(cp: u32) -> u8 {",
         "    if cp < 0x0300u32 { return 0u8 }",
-        f"    let lo = 0u64; let hi = {n_ccc}u64",
-        "    while lo < hi {",
-        "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 5u64",
-        "        let start = read_u24_le(UNICODE_CCC_TBL, off)",
-        "        let end = start + UNICODE_CCC_TBL[off + 3u64].to_u32()",
-        "        if cp < start { hi = mid } else if cp > end { lo = mid + 1u64 } else { return UNICODE_CCC_TBL[off + 4u64] }",
+        "    let pos = 0u64; let prev_end = 0x0300u32",
+        f"    let n = {len(ccc_tbl)}u64",
+        "    while pos < n {",
+        "        let h = UNICODE_CCC_TBL[pos]; pos = pos + 1u64",
+        "        let dc = h & 0x7Fu8",
+        "        let start: u32 = if dc < 126u8 { prev_end + dc.to_u32() }",
+        "            else if dc == 126u8 { let v = prev_end + read_u16_le(UNICODE_CCC_TBL, pos).to_u32(); pos = pos + 2u64; v }",
+        "            else { let v = read_u24_le(UNICODE_CCC_TBL, pos); pos = pos + 3u64; v }",
+        "        let cnt: u32 = if (h & 0x80u8) != 0u8 { let c = UNICODE_CCC_TBL[pos].to_u32() + 1u32; pos = pos + 1u64; c } else { 1u32 }",
+        "        let val = UNICODE_CCC_TBL[pos]; pos = pos + 1u64",
+        "        if cp < start { return 0u8 }",
+        "        prev_end = start + cnt",
+        "        if cp < prev_end { return val }",
         "    }",
         "    0u8",
         "}",

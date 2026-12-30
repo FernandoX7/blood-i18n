@@ -38,6 +38,11 @@ priv fn lookup_arg(name: str, args: [ArgEntry]) -> Option<MessageArg> {
         if args[i].name == name { return .Some(args[i].value.clone()) }
         i = i + 1u64
     }
+    let j = 0u64
+    while j < args.len() {
+        if nfc_eq(args[j].name, name) { return .Some(args[j].value.clone()) }
+        j = j + 1u64
+    }
     .None
 }
 
@@ -326,7 +331,7 @@ priv fn has_duplicate_variant_keys(variants: [Mf2Variant], keys: [str], quoted: 
             while j < keys.len() {
                 let v_star = is_catchall_key(v.keys[j], v.key_quoted[j])
                 let k_star = is_catchall_key(keys[j], quoted[j])
-                if v.keys[j] != keys[j] || v_star != k_star { same = false; break }
+                if v_star != k_star || !nfc_eq(v.keys[j], keys[j]) { same = false; break }
                 j = j + 1u64
             }
             if same { return true }

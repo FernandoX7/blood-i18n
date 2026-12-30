@@ -36,7 +36,7 @@ pub fn PluralCategory.as_str(c: PluralCategory) -> str {
 
 /// Parses a CLDR plural category keyword (case-insensitive ASCII).
 pub fn PluralCategory.parse(s: str) -> Option<PluralCategory> {
-    match std.text.ascii_lower_str(s) {
+    match ascii_lower_compact(s) {
         "zero" => .Some(.Zero)
         "one" => .Some(.One)
         "two" => .Some(.Two)

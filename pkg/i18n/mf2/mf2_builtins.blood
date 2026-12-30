@@ -291,7 +291,7 @@ priv fn eval_icu_typed_formatter(
         fail Error.InvalidTemplate { at: pos, detail: "expected '}' closing typed formatter" }
     }
 
-    let style_low = std.text.ascii_lower_str(style)
+    let style_low = ascii_lower_compact(style)
     if kind == "number" && !style_low.is_empty() && style_low != "integer" && style_low != "percent" && style_low != "compact" {
         fail Error.InvalidTemplate { at: pos_in, detail: "unsupported number style '$style'" }
     }
