@@ -116,6 +116,9 @@ def check_ci_and_sync(errors: list[str], root: Path) -> None:
     ci_tc = _extract_workflow_env(ci_doc0, ci_clean, "BLOOD_VERSION")
     if not m_pkg_tc or not ci_tc or m_pkg_tc.group(1) != ci_tc:
         errors.append(f"toolchain mismatch between {tc_path.relative_to(root).as_posix()} and .github/workflows/ci.yml")
+    ci_sha = _extract_workflow_env(ci_doc0, ci_clean, "BLOOD_LINUX_X86_64_SHA256")
+    if not ci_sha:
+        errors.append(".github/workflows/ci.yml: missing `BLOOD_LINUX_X86_64_SHA256` checksum pin")
 
     for pat, desc in (
         (r"sha256sum\s+-c\s+-", "must verify downloaded Blood tarball via `sha256sum -c -`"),
@@ -133,9 +136,8 @@ def check_ci_and_sync(errors: list[str], root: Path) -> None:
         rel_tc = _extract_workflow_env(rel_doc0, rel_clean, "BLOOD_VERSION")
         if not m_pkg_tc or not rel_tc or m_pkg_tc.group(1) != rel_tc:
             errors.append(f"toolchain mismatch between {tc_path.relative_to(root).as_posix()} and .github/workflows/release.yml")
-        ci_sha = _extract_workflow_env(ci_doc0, ci_clean, "BLOOD_LINUX_X86_64_SHA256")
         rel_sha = _extract_workflow_env(rel_doc0, rel_clean, "BLOOD_LINUX_X86_64_SHA256")
-        if ci_sha and rel_sha != ci_sha:
+        if not rel_sha or (ci_sha and rel_sha != ci_sha):
             errors.append(".github/workflows/release.yml: `BLOOD_LINUX_X86_64_SHA256` mismatch vs .github/workflows/ci.yml")
         for pat, desc in (
             (r"sha256sum\s+-c\s+-", "must verify downloaded Blood tarball via `sha256sum -c -`"),

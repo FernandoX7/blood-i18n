@@ -121,12 +121,27 @@ REQUIRED_DOC_PATHS = (
     "docs/ROADMAP.md",
 )
 P_BLOCK_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.IGNORECASE | re.DOTALL)
+BENCH_ROW_RE = re.compile(
+    r"^\|\s*`(i18n\.bench_[A-Za-z0-9_]+)`\s*\|[^|]+\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|$"
+)
+
+
+def _extract_readme_anchors(text: str) -> list[str]:
+    return [m.group(1).strip() for m in ANCHOR_TAG_RE.finditer(text)]
+
+
+def _extract_readme_benchmarks(text: str) -> list[tuple[str, str, str]]:
+    rows: list[tuple[str, str, str]] = []
+    for line in text.splitlines():
+        if m := BENCH_ROW_RE.match(line.strip()):
+            rows.append((m.group(1), m.group(2), m.group(3)))
+    return rows
 
 
 def check_readme_parity(
     resolved_links: dict[Path, set[Path]], errors: list[str], root: Path
 ) -> None:
-    """Enforces 15-language README cross-links, emblem, doc links, nav placement, and manifest pins."""
+    """Enforces 15-language README cross-links, emblem, doc links, nav placement, anchors, benchmarks, and manifest pins."""
     readmes = [root / "README.md"] + [root / "docs" / "i18n" / f"README.{lang}.md" for lang in README_LANGS]
     missing = [p for p in readmes if not p.is_file()]
     if missing:
@@ -147,6 +162,8 @@ def check_readme_parity(
     expected_path = 'path: "pkg/i18n"' if core_pkg.is_file() else None
     root_readme_text = (root / "README.md").read_text(encoding="utf-8", errors="ignore")
     require_ubsan = "--ubsan" in root_readme_text
+    root_anchors = _extract_readme_anchors(root_readme_text)
+    root_benches = _extract_readme_benchmarks(root_readme_text)
 
     for p in readmes:
         rel = p.relative_to(root)
@@ -175,3 +192,8 @@ def check_readme_parity(
             errors.append(f"{rel}: must cite `{expected_path}` in quick start dependency snippet")
         if require_ubsan and "--ubsan" not in text:
             errors.append(f"{rel}: must include `--ubsan` verification command matching README.md")
+        if p != root / "README.md":
+            if root_anchors and _extract_readme_anchors(text) != root_anchors:
+                errors.append(f"{rel}: section `<a id=...>` anchors drift from README.md")
+            if root_benches and _extract_readme_benchmarks(text) != root_benches:
+                errors.append(f"{rel}: benchmark table rows/numbers drift from README.md")

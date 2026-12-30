@@ -85,4 +85,5 @@ elif res.returncode != 0:
 else:
     sys.exit("error: blood lint --json returned unexpected empty or non-object payload")
 PY
+  python3 -B scripts/arch_docs.py
 fi

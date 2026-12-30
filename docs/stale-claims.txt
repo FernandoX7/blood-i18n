@@ -29,3 +29,6 @@ display_names_data.blood
 # Retired scratch-slot CLI flags and typo CLI flags
 re:--slot\s+m1_
 re:cldrgen\.py[^\n]*\s--bdat\b
+
+# Retired pre-lexicon error enum name (renamed to `i18n.time.Error`)
+re:\bTimeError\b
