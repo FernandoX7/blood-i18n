@@ -1,6 +1,6 @@
-# `blood-i18n` Developer Guide (`v1.2.1`)
+# `blood-i18n` Developer Guide (`v1.3.0`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.2.1`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.28`) with `blood-i18n` (`v1.3.0`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -29,7 +29,7 @@ A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and Web
 <a id="installation--workspace-dependencies"></a>
 ## 1. Installation & Workspace Dependencies
 
-`blood-i18n` ships as a multi-package Blood `0.0.26` workspace (`workspace.blood`, `members: ["pkg/*"]`):
+`blood-i18n` ships as a multi-package Blood `0.0.28` workspace (`workspace.blood`, `members: ["pkg/*"]`):
 
 - **Core `i18n` (`pkg/i18n`, `caps: []`)**: Zero host capabilities, zero FFI, zero `std.Unsafe`, zero `grants`, 0-import `wasm32-unknown-unknown`.
 - **Optional companion bridges (`pkg/i18n_*`)**: Opt into only the ecosystem integrations you need so your capability surface stays minimal.
@@ -37,38 +37,46 @@ A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and Web
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
         }
         // Optional companion packages (include only what your app uses):
         Dep {
             name: "i18n.time"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_time" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }
             caps: [.Fs]
         }
         Dep {
             name: "i18n.http"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_http" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }
             caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
         }
         Dep {
             name: "i18n.ui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_ui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" }
         }
         Dep {
             name: "i18n.tui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_tui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }
             caps: [.Env]
         }
+    ]
+    // Required on Blood 0.0.28 only when opting into companion packages above
+    // (every root Grant must declare explicit `source: .Blood` or `.Git { ... }`):
+    grants: [
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }
     ]
 }
 ```
 
-When using companion packages from `.Git`, add the corresponding transitive `grants:` in your root `package.blood` or `workspace.blood` (e.g. `i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). Core `i18n` requires zero `caps` and zero `grants`. Run `blood pkg lock` to pin exact package hashes in `package.lock`.
+When using companion packages from `.Git`, authorize the corresponding transitive capability and FFI edges in your root `package.blood` or `workspace.blood` with explicit `source: .Blood` (or `.Git { url, path? }`) on every `Grant` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). Core `i18n` requires zero `caps` and zero `grants`. Run `blood pkg lock` to pin exact package hashes in `package.lock`.
 
 ---
 
@@ -152,6 +160,31 @@ let expanded = provide { i18n.Localizer.Catalog(en, compiled), i18n.Localizer.Ps
 }
 let rtl_mirror = provide { i18n.Localizer.Catalog(en, compiled), i18n.Localizer.Pseudo(.ArXb) } {
     render_banner(3i64, "Ada")?
+}
+```
+
+### Shorthand Default Parameters (`service Localizer`, `localizer_*`, `Translator`, `DataProvider`)
+
+Starting in `v1.3.0` on Blood `0.0.28`, trailing default parameter values work directly on `service` operations (`Localizer` and `DataProvider`) as well as `localizer_*` helpers and mirror `Translator` methods, so common calls drop boilerplate `[]` and `.default()` arguments:
+
+```blood
+provide { i18n.Localizer.Catalog(de, compiled) } {
+    let title = i18n.Localizer.t("nav.home")?                   // args defaults to []
+    let fallback = i18n.Localizer.t_or_key("nav.settings")      // args defaults to []
+    let num = i18n.Localizer.number(amt)                        // NumberOptions {}
+    let price = i18n.Localizer.currency_minor(1999i64, .EUR)    // CurrencyOptions {}
+    let day = i18n.Localizer.date(d)                            // .Medium
+    let clock = i18n.Localizer.time(tod)                        // .Short, .Auto
+    let items = i18n.Localizer.list(["Docs", "Tests", "WASM"])  // .Conjunction
+    let speed = i18n.localizer_measure(amt, unit)               // MeasureOptions {}
+    let dur = i18n.localizer_duration(fields)                   // .Long
+    let coll = i18n.localizer_collator()                        // CollatorOptions {}
+}
+
+// Mirror defaults work identically on `Translator` and `service DataProvider`:
+let label = tr.t("nav.home")?
+let jan = provide { i18n.DataProvider.Baked } {
+    i18n.DataProvider.month_name(de, std.time.Month(1u8))       // short: false, form: .Standalone
 }
 ```
 
@@ -400,7 +433,12 @@ priv layer MyLocalizedApp(
 }
 ```
 
-Use `i18n.http.build_hreflang_links` + `i18n.http.render_hreflang_tags` to emit XSS-safe alternate language tags, and `i18n.http.handle_localized` / `layer LocalizedHeadersApp` for lightweight handler composition. See [examples/09_http_middleware.blood](../examples/09_http_middleware.blood).
+Use `i18n.http.build_hreflang_links` + `i18n.http.render_hreflang_tags` to emit XSS-safe alternate language tags, and `i18n.http.handle_localized` / `layer LocalizedHeadersApp` for lightweight handler composition.
+
+> [!NOTE]
+> **Blood `0.0.28` `http` TLS & Static Files Pairing:** When pairing `i18n.http` with live `http.BoundServer.run_tls*` or `http.Client.Live`, `provide` an explicit `tls.Tls` backend at `main` (`tls.awslc.Sys` + `tls.awslc.Live` for cross-platform statically linked AWS-LC TLS 1.3 client/server, `tls.Unaudited` for pure-Blood pre-alpha testing, or `tls.Disabled` for plaintext-only services). When serving RFC 8615 `/.well-known` discovery files alongside localized routes via `http.serve_file` / `http.open_static_file`, opt in explicitly with `http.FileOptions { dotfiles: .WellKnown }` (the default `DotfilePolicy.Forbid` returns `404` for all dot-prefixed segments).
+
+See [examples/09_http_middleware.blood](../examples/09_http_middleware.blood).
 
 ---
 
@@ -435,14 +473,29 @@ See [examples/10_zoned_datetime.blood](../examples/10_zoned_datetime.blood).
 <a id="gui-rich-text--rtl-layout-i18nui"></a>
 ## 10. GUI Rich Text & RTL Layout (`i18n.ui`)
 
-`i18n.ui` (`caps: []`, zero C/FFI in `pkg/i18n_ui`) turns structured `MessagePart` sequences into `ui.tokens.RichDoc` documents or interactive `ui.View<Msg>` nodes while mirroring logical padding/alignment for RTL locales:
+`i18n.ui` (`caps: []`, zero C/FFI in `pkg/i18n_ui`) turns structured `MessagePart` sequences into `ui.tokens.RichDoc` documents or interactive `ui.View<Msg>` nodes, mirrors logical padding/alignment for RTL locales, and constructs hardened localized `ui.Alert` dialogs:
 
 ```blood
 let .Ok(rich) = i18n.ui.parts_to_rich_doc(ar, parts.view_of()) else { return }
 let pad = i18n.ui.mirror_insets(ar, 8.0, 4.0, 24.0, 4.0) // swaps left/right for RTL
 let just = i18n.ui.mirror_justify(ar, .Start)            // .End for RTL
 i18n.ui.apply_locale_a11y(mut view, ar)                  // attaches BCP 47 accessibility tag
+
+// Hardened native ui.Alert builders (`localized_alert` for Translator, `localizer_alert` for Localizer):
+let alert = provide { i18n.Localizer.Catalog(en, compiled) } {
+    i18n.ui.localizer_alert(
+        "alert.title",
+        "alert.msg",                                     // pass "" for a message-less alert
+        "alert.confirm",
+        [i18n.arg_i64("count", 3i64)],                   // optional `args: [i18n.ArgEntry] = []`
+        .Some("alert.cancel"),                           // optional cancel key -> .None if empty
+        .Critical,
+        .Destructive,
+    )
+}
 ```
+
+Both `localized_alert` and `localizer_alert` enforce all `ui.Window.show_alert` safety invariants via a total byte-scan `ensures` contract: embedded NUL bytes are stripped, UTF-8 text is truncated cleanly on scalar boundaries (`<= 4096` B for `title`/`message`, `<= 256` B for `confirm`/`cancel`), empty `message_key` short-circuits to `""`, empty sanitized `cancel` yields `.None`, and empty `title`/`confirm` fall back to non-empty `"Alert"` / `"OK"`.
 
 See [examples/12_ui_tui_rich_text.blood](../examples/12_ui_tui_rich_text.blood).
 
@@ -485,7 +538,7 @@ Applications needing all 459 CLDR number locales and 7,788 global likely subtags
 
 ```sh
 # Option A: Download and verify prebuilt CLDR v48 packs from GitHub Releases
-RELEASE="https://github.com/FernandoX7/blood-i18n/releases/download/v1.2.1"
+RELEASE="https://github.com/FernandoX7/blood-i18n/releases/download/v1.3.0"
 curl -fsSLO "$RELEASE/cldr48-core.bdat" -O "$RELEASE/cldr48-full.bdat" -O "$RELEASE/SHA256SUMS.txt"
 sha256sum -c SHA256SUMS.txt
 
@@ -505,13 +558,14 @@ provide {
 }
 ```
 
-### Tuning WebAssembly (`wasm32-unknown-unknown`) Binary Size
+### Tuning WebAssembly (`wasm32-unknown-unknown`) Binary Size & Host Safety
 
 Compile with `--release --opt z --lto full --frozen` so LLVM LTO tree-shakes every unused table and companion feature automatically:
 
-1. **Minimal Core Profile (`~76 KB` macOS / `~79 KB` Ubuntu CI, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B macOS / `78,699` B Ubuntu `x86_64` CI on Blood `0.0.26`, `<= 90,000` B budget).
-2. **Full Interactive Web Profile (`~338 KB` macOS / `~348 KB` Ubuntu CI, `<= 360,000` B budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time` (`338,190` B macOS / `347,867` B Ubuntu `x86_64` CI).
+1. **Minimal Core Profile (`~73 KB` macOS / `~76 KB` Ubuntu CI, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`73,188` B macOS / `75,669` B Ubuntu `x86_64` CI, `<= 90,000` B budget).
+2. **Full Interactive Web Profile (`~333 KB` macOS / `~342 KB` Ubuntu CI, `<= 360,000` B budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + `std.text`-backed Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time` (`333,313` B macOS / `342,277` B Ubuntu `x86_64` CI).
 3. **Avoid accidental table pulls:** Keep `Collator` (38,787-entry DUCET), `WordSegmenter`/`SentenceSegmenter`, and `i18n.gen` out of tiny WASM entrypoints unless needed -- each data module (`data/cldr_*.blood`) is split into independent constants specifically for LTO dead-code elimination.
+4. **Blood `0.0.28` Shadow Stack & Trap Retirement:** Pass `--wasm-stack-size BYTES` (default `1048576` = 1 MiB, non-zero multiple of 16) if a host wrapper builds deep frame stacks on `wasm32`. When calling Blood `wasm32` exports from JS/TS hosts, remember that a WebAssembly trap retires the instance's allocator and linear memory state: discard and recreate `WebAssembly.Instance` after any trap, and never call `blood_free` unconditionally inside a JS `finally` block.
 
 ---
 

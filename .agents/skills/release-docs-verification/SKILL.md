@@ -25,10 +25,10 @@ blood test --fuzz 10s --tag fuzz
 blood test --asan --skip-tag fuzz
 blood test --ubsan --skip-tag fuzz
 blood bench --samples 10
-blood bench --compare REF   # exits 1 on 0 hits in Blood 0.0.26
+blood bench --compare REF   # exits 1 on 0 hits in Blood 0.0.28
 ```
 
-Never fabricate benchmark numbers. Every performance figure in `README.md` or `docs/i18n/` must come from a live `blood bench --samples 10` run on the pinned Blood `0.0.26` toolchain.
+Never fabricate benchmark numbers. Every performance figure in `README.md` or `docs/i18n/` must come from a live `blood bench --samples 10` run on the pinned Blood `0.0.28` toolchain.
 
 ## 3. 15-Language Documentation Parity & Stale Claims
 
@@ -36,7 +36,7 @@ Never fabricate benchmark numbers. Every performance figure in `README.md` or `d
   - Full cross-links to all other 14 READMEs.
   - `assets/blood-i18n-mark.svg` visual mark and links to `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/CONFORMANCE.md`, and `docs/ROADMAP.md`.
   - `https://tinyblood.com/` in Used in Production (never link private proprietary repos).
-  - Exact `toolchain` (`0.0.26`), `tag: "v<version>"` matching `pkg/i18n/package.blood`, `path: "pkg/i18n"`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`).
+  - Exact `toolchain` (`0.0.28`), `tag: "v<version>"` matching `pkg/i18n/package.blood`, `path: "pkg/i18n"`, and subfolder module paths (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`).
 - Record retired filenames, deprecated CLIs, removed Blood APIs, old skill names, or superseded toolchain pins in `docs/stale-claims.txt` so `scripts/check-harness.py` blocks regressions automatically.
 
 ## 4. AI Harness & CI Maintenance

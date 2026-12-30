@@ -1,22 +1,32 @@
 /// Pure-Blood Unicode 18.0.0 NFD canonical decomposition + canonical combining class (CCC)
-/// reordering used by the UCA/CLDR collation engine (`caps: []`, zero-alloc stack path).
+/// reordering used by the UCA/CLDR collation engine (`caps: []`, zero-alloc stack path),
+/// backed by `std.text.decompose` and `std.text.combining_class`.
 namespace i18n
 
-/// Looks up the pre-expanded canonical decomposition span `(val_idx, val_len)` for `cp` in `UNICODE_NFD_KEYS`.
-priv fn nfd_lookup_decomp(cp: u32) -> Option<(u64, u64)> {
-    if cp < 0x00C0u32 { return .None }
-    let lo = 0u64
-    let hi = UNICODE_NFD_COUNT
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2u64
-        let off = mid * 6u64
-        let cur = read_u24_le(UNICODE_NFD_KEYS, off)
-        if cur == cp {
-            return .Some((read_u16_le(UNICODE_NFD_KEYS, off + 3u64).to_u64(), UNICODE_NFD_KEYS[off + 5u64].to_u64()))
-        }
-        if cur < cp { lo = mid + 1u64 } else { hi = mid }
+/// Returns canonical combining class for a validated Unicode scalar `cp` with `< U+0300` fast path.
+priv fn scalar_ccc(cp: u32) -> u8 {
+    if cp < 0x0300u32 { 0u8 } else { std.text.combining_class(std.text.Char(cp)) }
+}
+
+/// Recursively expands a 1-step `std.text.Decomposition` into full NFD scalars in `out[0..4]`
+/// (including algorithmic 3-Jamo Hangul `LVT -> Pair(LV, T) -> [L, V, T]`).
+priv fn nfd_expand_decomp(first: std.text.Decomposition, mut out: [u32; 4]) -> u64 {
+    let rev = [0u32; 4]
+    let rlen = 0u64
+    let cur = match first {
+        .Single(a) => a
+        .Pair(a, b) => { let bv: u32 = b; rev[0u64] = bv; rlen = 1u64; a }
     }
-    .None
+    while rlen < 4u64 {
+        match std.text.decompose(cur) {
+            .None => { let cv: u32 = cur; rev[rlen] = cv; rlen = rlen + 1u64; break }
+            .Some(.Single(a)) => { cur = a }
+            .Some(.Pair(a, b)) => { let bv: u32 = b; rev[rlen] = bv; rlen = rlen + 1u64; cur = a }
+        }
+    }
+    let k = 0u64
+    while k < rlen { out[k] = rev[rlen - 1u64 - k]; k = k + 1u64 }
+    rlen
 }
 
 /// Decomposes `input` into NFD scalars into a fixed 256-slot stack buffer (zero heap allocations).
@@ -36,30 +46,25 @@ priv fn nfd_decompose_stack(input: str, mut buf: [u32; 256]) -> Option<u64> {
             continue
         }
         let d = std.text.decode_char(input, i)
-        let cp: u32 = d.c
         i = i + d.len
-        if cp >= 0xAC00u32 && cp <= 0xD7A3u32 {
-            let s_idx = cp - 0xAC00u32
-            let lv_l = 0x1100u32 + s_idx / 588u32
-            let lv_v = 0x1161u32 + (s_idx % 588u32) / 28u32
-            let lv_t = s_idx % 28u32
-            let need = if lv_t != 0u32 { 3u64 } else { 2u64 }
-            if need > 256u64 - len { return .None }
-            buf[len] = lv_l; buf[len + 1u64] = lv_v
-            if lv_t != 0u32 { buf[len + 2u64] = 0x11A7u32 + lv_t }
-            len = len + need
-        } else if nfd_lookup_decomp(cp) is .Some((vidx, vlen)) {
-            if vlen > 256u64 - len { return .None }
-            let k = 0u64
-            while k < vlen {
-                buf[len + k] = read_u24_le(UNICODE_NFD_VALS, (vidx + k) * 3u64)
-                k = k + 1u64
+        match std.text.decompose(d.c) {
+            .None => {
+                if len >= 256u64 { return .None }
+                let cp: u32 = d.c
+                buf[len] = cp
+                len = len + 1u64
             }
-            len = len + vlen
-        } else {
-            if len >= 256u64 { return .None }
-            buf[len] = cp
-            len = len + 1u64
+            .Some(dec) => {
+                let parts = [0u32; 4]
+                let plen = nfd_expand_decomp(dec, mut parts)
+                if plen > 256u64 - len { return .None }
+                let k = 0u64
+                while k < plen {
+                    buf[len + k] = parts[k]
+                    k = k + 1u64
+                }
+                len = len + plen
+            }
         }
     }
     nfd_canonical_order_slice(mut buf[0u64..len])
@@ -80,22 +85,18 @@ priv fn nfd_decompose_vec(input: str) -> Vec<u32> {
             continue
         }
         let d = std.text.decode_char(input, i)
-        let cp: u32 = d.c
         i = i + d.len
-        if cp >= 0xAC00u32 && cp <= 0xD7A3u32 {
-            let s_idx = cp - 0xAC00u32
-            out.push(0x1100u32 + s_idx / 588u32)
-            out.push(0x1161u32 + (s_idx % 588u32) / 28u32)
-            let lv_t = s_idx % 28u32
-            if lv_t != 0u32 { out.push(0x11A7u32 + lv_t) }
-        } else if nfd_lookup_decomp(cp) is .Some((vidx, vlen)) {
-            let k = 0u64
-            while k < vlen {
-                out.push(read_u24_le(UNICODE_NFD_VALS, (vidx + k) * 3u64))
-                k = k + 1u64
+        match std.text.decompose(d.c) {
+            .None => { let cp: u32 = d.c; out.push(cp) }
+            .Some(dec) => {
+                let parts = [0u32; 4]
+                let plen = nfd_expand_decomp(dec, mut parts)
+                let k = 0u64
+                while k < plen {
+                    out.push(parts[k])
+                    k = k + 1u64
+                }
             }
-        } else {
-            out.push(cp)
         }
     }
     nfd_canonical_order_vec(mut out)
@@ -106,11 +107,11 @@ priv fn nfd_canonical_order_slice(mut buf: [u32]) {
     let n = buf.len()
     let i = 1u64
     while i < n {
-        let ci = unicode_ccc(buf[i])
+        let ci = scalar_ccc(buf[i])
         if ci != 0u8 {
             let j = i
             while j > 0u64 {
-                let cj = unicode_ccc(buf[j - 1u64])
+                let cj = scalar_ccc(buf[j - 1u64])
                 if cj > ci {
                     let tmp = buf[j - 1u64]
                     buf[j - 1u64] = buf[j]
@@ -129,11 +130,11 @@ priv fn nfd_canonical_order_vec(mut out: Vec<u32>) {
     let n = out.len()
     let i = 1u64
     while i < n {
-        let ci = unicode_ccc(out[i])
+        let ci = scalar_ccc(out[i])
         if ci != 0u8 {
             let j = i
             while j > 0u64 {
-                let cj = unicode_ccc(out[j - 1u64])
+                let cj = scalar_ccc(out[j - 1u64])
                 if cj > ci {
                     out.swap(j - 1u64, j)
                     j = j - 1u64

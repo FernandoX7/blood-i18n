@@ -305,3 +305,156 @@ test "AuditReport.to_json and AuditReport.to_sarif emit valid RFC 8259 JSON and 
     assert res0.field("properties")?.field("locale")?.as_str()? == "pl"
     assert res0.field("properties")?.field("kind")?.as_str()? == "MissingPluralBranch"
 }
+
+priv fn verify_localizer_formatting_defaults(
+    price: decimal.Decimal,
+    r1: decimal.Decimal,
+    r2: decimal.Decimal,
+    d: std.time.Date,
+    tod: std.time.TimeOfDay,
+    dt: std.time.DateTime,
+    dur: DurationFields,
+) needs { Localizer } {
+    assert Localizer.number(price) == Localizer.number(price, NumberOptions {})
+    assert Localizer.currency(price, .EUR) == Localizer.currency(price, .EUR, CurrencyOptions {})
+    assert Localizer.currency_minor(1999i64, .EUR) == Localizer.currency_minor(1999i64, .EUR, CurrencyOptions {})
+    assert Localizer.date(d) == Localizer.date(d, .Medium)
+    assert Localizer.time(tod) == Localizer.time(tod, .Short, .Auto)
+    assert Localizer.time(tod, .Medium) == Localizer.time(tod, .Medium, .Auto)
+    assert Localizer.datetime(dt) == Localizer.datetime(dt, .Medium, .Short)
+    assert Localizer.datetime(dt, .Long) == Localizer.datetime(dt, .Long, .Short)
+    assert Localizer.relative(-1i64, .Day) == Localizer.relative(-1i64, .Day, .Auto)
+    assert Localizer.list(["A", "B", "C"]) == Localizer.list(["A", "B", "C"], .Conjunction)
+    assert localizer_measure(price, .Length(.Kilometer))
+        == localizer_measure(price, .Length(.Kilometer), MeasureOptions {})
+    assert localizer_duration(dur) == localizer_duration(dur, .Long)
+    assert localizer_number_range(r1, r2) == localizer_number_range(r1, r2, NumberOptions {})
+    assert localizer_currency_range(r1, r2, .EUR)
+        == localizer_currency_range(r1, r2, .EUR, CurrencyOptions {})
+    assert localizer_collator().compare("ä", "z")
+        == localizer_collator(CollatorOptions {}).compare("ä", "z")
+}
+
+priv fn verify_translator_defaults(
+    tr: Translator,
+    price: decimal.Decimal,
+    r1: decimal.Decimal,
+    r2: decimal.Decimal,
+    d: std.time.Date,
+    tod: std.time.TimeOfDay,
+    dt: std.time.DateTime,
+    dur: DurationFields,
+) fails { Error } {
+    assert tr.t("nav.home")? == tr.t("nav.home", [])?
+    assert tr.t_or_key("nav.home") == tr.t_or_key("nav.home", [])
+    assert tr.t_or_key("missing.key") == "missing.key"
+    assert tr.html("rich")?.as_str() == tr.html("rich", [])?.as_str()
+    assert tr.parts("rich")? == tr.parts("rich", [])?
+    assert tr.number(price) == tr.number(price, NumberOptions {})
+    assert tr.currency(price, .EUR) == tr.currency(price, .EUR, CurrencyOptions {})
+    assert tr.currency_minor(1999i64, .EUR) == tr.currency_minor(1999i64, .EUR, CurrencyOptions {})
+    assert tr.date(d) == tr.date(d, .Medium)
+    assert tr.time(tod) == tr.time(tod, .Short, .Auto)
+    assert tr.time(tod, .Medium) == tr.time(tod, .Medium, .Auto)
+    assert tr.datetime(dt) == tr.datetime(dt, .Medium, .Short)
+    assert tr.datetime(dt, .Long) == tr.datetime(dt, .Long, .Short)
+    assert tr.relative(-1i64, .Day) == tr.relative(-1i64, .Day, .Auto)
+    assert tr.list(["A", "B", "C"]) == tr.list(["A", "B", "C"], .Conjunction)
+    assert tr.measure(price, .Length(.Kilometer))
+        == tr.measure(price, .Length(.Kilometer), MeasureOptions {})
+    assert tr.duration(dur) == tr.duration(dur, .Long)
+    assert tr.number_range(r1, r2) == tr.number_range(r1, r2, NumberOptions {})
+    assert tr.currency_range(r1, r2, .EUR) == tr.currency_range(r1, r2, .EUR, CurrencyOptions {})
+    assert tr.collator().compare("ä", "z") == tr.collator(CollatorOptions {}).compare("ä", "z")
+}
+
+test "Localizer, localizer_* helpers, and Translator trailing defaults match explicit calls across all 7 layers" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let cat = Catalog.from_json(
+        en,
+        en,
+        r#"{"nav": {"home": "Home"}, "rich": "Read {#bold}docs{/bold}"}"#,
+    )?
+    cat.merge_json(
+        de,
+        r#"{"nav": {"home": "Startseite"}, "rich": "{#bold}Doku{/bold} lesen"}"#,
+    )?
+    let compiled = cat.compile()?
+
+    let price = decimal.Decimal.parse("19.99")?
+    let r1 = decimal.Decimal.parse("10")?
+    let r2 = decimal.Decimal.parse("25")?
+    let d = std.time.date(2026i32, 12u8, 26u8)?
+    let tod = std.time.TimeOfDay { hour: 14u8, minute: 5u8, second: 9u8, nano: 0u32 }
+    let dt = std.time.DateTime { date: d, time: tod }
+    let dur = DurationFields { hours: 2i64, minutes: 30i64 }
+
+    // 1. Translator trailing defaults (both raw Catalog and CompiledCatalog).
+    verify_translator_defaults(Translator.new(de, cat), price, r1, r2, d, tod, dt, dur)?
+    verify_translator_defaults(Translator.from_compiled(de, compiled), price, r1, r2, d, tod, dt, dur)?
+
+    // 2. Localizer.Catalog
+    provide { Localizer.Catalog(de, compiled) } {
+        assert Localizer.t("nav.home")? == "Startseite"
+        assert Localizer.t_or_key("nav.home") == "Startseite"
+        assert Localizer.t_or_key("missing.key") == "missing.key"
+        assert Localizer.html("rich")?.as_str() == "<strong>Doku</strong> lesen"
+        assert Localizer.parts("rich")? == Localizer.parts("rich", [])?
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 3. Localizer.CatalogWithProviders
+    provide { DataProvider.Baked, Mf2Functions.Empty, Localizer.CatalogWithProviders(de, compiled) } {
+        assert Localizer.t("nav.home")? == "Startseite"
+        assert Localizer.t_or_key("nav.home") == "Startseite"
+        assert Localizer.html("rich")?.as_str() == "<strong>Doku</strong> lesen"
+        assert Localizer.parts("rich")? == Localizer.parts("rich", [])?
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 4. Localizer.CatalogWithFunctions
+    provide { Mf2Functions.Empty, Localizer.CatalogWithFunctions(de, compiled) } {
+        assert Localizer.t("nav.home")? == "Startseite"
+        assert Localizer.t_or_key("nav.home") == "Startseite"
+        assert Localizer.html("rich")?.as_str() == "<strong>Doku</strong> lesen"
+        assert Localizer.parts("rich")? == Localizer.parts("rich", [])?
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 5. Localizer.Static
+    provide { Localizer.Static(de) } {
+        assert Localizer.t_or_key("nav.home") == "nav.home"
+        assert (try Localizer.t("nav.home")).is_err()
+        assert (try Localizer.html("rich")).is_err()
+        assert (try Localizer.parts("rich")).is_err()
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 6. Localizer.StaticWithData
+    provide { DataProvider.Baked, Localizer.StaticWithData(de) } {
+        assert Localizer.t_or_key("nav.home") == "nav.home"
+        assert (try Localizer.t("nav.home")).is_err()
+        assert (try Localizer.html("rich")).is_err()
+        assert (try Localizer.parts("rich")).is_err()
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 7. Localizer.Keys
+    provide { Localizer.Keys(de) } {
+        assert Localizer.t("nav.home")? == "[nav.home]"
+        assert Localizer.t_or_key("nav.home") == "[nav.home]"
+        assert Localizer.html("rich")?.as_str() == "[rich]"
+        assert Localizer.parts("rich")? == [MessagePart.Text("[rich]")]
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+
+    // 8. Localizer.Pseudo
+    provide { Localizer.Catalog(en, compiled), Localizer.Pseudo(.EnXa) } {
+        assert Localizer.t("nav.home")? == Localizer.t("nav.home", [])?
+        assert Localizer.t_or_key("nav.home") == Localizer.t_or_key("nav.home", [])
+        assert Localizer.html("rich")?.as_str() == Localizer.html("rich", [])?.as_str()
+        assert Localizer.parts("rich")? == Localizer.parts("rich", [])?
+        verify_localizer_formatting_defaults(price, r1, r2, d, tod, dt, dur)
+    }
+}

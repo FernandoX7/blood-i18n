@@ -37,7 +37,7 @@ pub fn main() fails { i18n.Error, std.sys.IoError } {
         ],
     )?
 
-    // 1. i18n.ui: RichDoc conversion + RTL mirroring + ui.Scene rendering
+    // 1. i18n.ui: RichDoc conversion + RTL mirroring + ui.Scene rendering + localized ui.Alert
     let .Ok(rich) = i18n.ui.parts_to_rich_doc(ar, parts.view_of()) else {
         provide { std.sys.SystemStdio } {
             std.sys.Stdio.write_out("rich_doc_err\n")?
@@ -56,6 +56,24 @@ pub fn main() fails { i18n.Error, std.sys.IoError } {
     )
     let ui_dir = scene.slab.shown.style[0].direction
 
+    let alert_cat = i18n.Catalog.from_json(
+        en,
+        en,
+        r#"{"alert": {"title": "Delete {$count :number} files?", "msg": "Cannot be undone.", "confirm": "Delete", "cancel": "Cancel"}}"#,
+    )?
+    let alert_compiled = alert_cat.compile()?
+    let alert = provide { i18n.Localizer.Catalog(en, alert_compiled) } {
+        i18n.ui.localizer_alert(
+            "alert.title",
+            "alert.msg",
+            "alert.confirm",
+            [i18n.arg_i64("count", 3i64)],
+            .Some("alert.cancel"),
+            .Critical,
+            .Destructive,
+        )
+    }
+
     // 2. i18n.tui: Terminal hazard scrubbing + ANSI SGR/OSC 8 + tui.TestApp
     let hazard = i18n.tui.sanitize_terminal_text("ok\u{001B}[31mALERT\u{202E}")
     let ansi = i18n.tui.parts_to_ansi(parts.view_of(), i18n.tui.AnsiRenderOptions.default())
@@ -72,7 +90,9 @@ pub fn main() fails { i18n.Error, std.sys.IoError } {
         let link_cnt = rich.links.len()
         let dir_label = if ui_dir == .RightToLeft { "rtl" } else { "ltr" }
         let just_label = if rtl_just == .End { "end" } else { "other" }
+        let cancel_txt = alert.cancel ?? ""
         std.sys.Stdio.write_out("rich_links: $link_cnt | dir=$dir_label | insets_left=${rtl_insets.left} | justify=$just_label\n")?
+        std.sys.Stdio.write_out("ui_alert: ${alert.title} [${alert.confirm}/$cancel_txt]\n")?
         std.sys.Stdio.write_out("tui_hazard: $hazard\n")?
         std.sys.Stdio.write_out("tui_ansi: osc8=$has_osc8 js=$has_js\n")?
         std.sys.Stdio.write_out("tui_row0: $row0\n")?

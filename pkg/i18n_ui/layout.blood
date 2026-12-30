@@ -86,3 +86,204 @@ pub fn locale_style(locale: i18n.Locale, base: ui.Style = ui.Style.plain()) -> u
 pub fn apply_locale_a11y<Msg>(mut view: ui.View<Msg>, locale: i18n.Locale) {
     view.describe_locale(locale.to_bcp47())
 }
+
+priv const ALERT_TEXT_MAX_BYTES: u64 = 4096u64
+priv const ALERT_BUTTON_MAX_BYTES: u64 = 256u64
+
+priv fn alert_text_valid(s: str, max_bytes: u64, require_non_empty: bool) -> bool {
+    let raw: [u8] = s
+    if require_non_empty && raw.len() == 0u64 {
+        return false
+    }
+    if raw.len() > max_bytes {
+        return false
+    }
+    for b in raw {
+        if b == 0u8 {
+            return false
+        }
+    }
+    true
+}
+
+priv fn sanitize_alert_text(raw: str, max_bytes: u64) -> str
+    ensures { r => alert_text_valid(r, max_bytes, false) }
+{
+    if raw.is_empty() || max_bytes == 0u64 {
+        return ""
+    }
+    let bytes: [u8] = raw
+    let scan_limit = if bytes.len() < max_bytes { bytes.len() } else { max_bytes }
+    let has_nul = false
+    let i = 0u64
+    while i < scan_limit {
+        if bytes[i] == 0u8 {
+            has_nul = true
+            break
+        }
+        i = i + 1u64
+    }
+    if !has_nul {
+        let cut = std.text.floor_char_boundary(raw, max_bytes)
+        return raw[0u64..cut].clone()
+    }
+    let cap = if bytes.len() < max_bytes { bytes.len() } else { max_bytes + 4u64 }
+    let buf = std.bytes.Bytes.with_capacity(cap)
+    let j = 0u64
+    while j < bytes.len() {
+        let b = bytes[j]
+        if b != 0u8 {
+            if buf.len() < max_bytes {
+                buf.push_byte(b)
+            } else if (b & 0xC0u8) == 0x80u8 {
+                buf.push_byte(b)
+            } else {
+                break
+            }
+        }
+        j = j + 1u64
+    }
+    let clean = (try buf.into_str()).ok() ?? ""
+    let cut = std.text.floor_char_boundary(clean, max_bytes)
+    clean[0u64..cut].clone()
+}
+
+priv fn resolve_alert_required(
+    looked_up: str,
+    key: str,
+    max_bytes: u64,
+    fallback: str,
+) -> str {
+    let clean = sanitize_alert_text(looked_up, max_bytes)
+    if !clean.is_empty() {
+        return clean
+    }
+    let key_clean = sanitize_alert_text(key, max_bytes)
+    if !key_clean.is_empty() {
+        return key_clean
+    }
+    fallback.clone()
+}
+
+priv fn resolve_alert_cancel(looked_up: str, key: str) -> Option<str> {
+    let clean = sanitize_alert_text(looked_up, ALERT_BUTTON_MAX_BYTES)
+    if !clean.is_empty() {
+        return .Some(clean)
+    }
+    let key_clean = sanitize_alert_text(key, ALERT_BUTTON_MAX_BYTES)
+    if !key_clean.is_empty() {
+        return .Some(key_clean)
+    }
+    .None
+}
+
+/// Builds a hardened, localized `ui.Alert` from `translator` guaranteed to satisfy all
+/// `ui.Window.show_alert` safety invariants: zero embedded NUL bytes, valid UTF-8
+/// scalar-boundary truncation (`<= 4096` bytes for `title`/`message`, `<= 256` bytes for
+/// `confirm`/`cancel`), non-empty `title`/`confirm` fallbacks, empty `message_key`
+/// short-circuiting, and `.None` when sanitized `cancel` is empty.
+pub fn localized_alert(
+    translator: i18n.Translator,
+    title_key: str,
+    message_key: str,
+    confirm_key: str,
+    args: [i18n.ArgEntry] = [],
+    cancel_key: Option<str> = .None,
+    style: ui.Alert.Style = .Warning,
+    action: ui.Alert.Action = .Default,
+    replace: bool = false,
+) -> ui.Alert
+    ensures { r =>
+        alert_text_valid(r.title, ALERT_TEXT_MAX_BYTES, true)
+            && alert_text_valid(r.message, ALERT_TEXT_MAX_BYTES, false)
+            && alert_text_valid(r.confirm, ALERT_BUTTON_MAX_BYTES, true)
+            && match r.cancel {
+                .Some(c) => alert_text_valid(c, ALERT_BUTTON_MAX_BYTES, true)
+                .None => true
+            }
+    }
+{
+    let title = resolve_alert_required(
+        translator.t_or_key(title_key, args),
+        title_key,
+        ALERT_TEXT_MAX_BYTES,
+        "Alert",
+    )
+    let message = if message_key.is_empty() {
+        ""
+    } else {
+        sanitize_alert_text(translator.t_or_key(message_key, args), ALERT_TEXT_MAX_BYTES)
+    }
+    let confirm = resolve_alert_required(
+        translator.t_or_key(confirm_key, args),
+        confirm_key,
+        ALERT_BUTTON_MAX_BYTES,
+        "OK",
+    )
+    let cancel: Option<str> = match cancel_key {
+        .Some(ck) => {
+            if ck.is_empty() {
+                .None
+            } else {
+                resolve_alert_cancel(translator.t_or_key(ck, args), ck)
+            }
+        }
+        .None => .None
+    }
+    ui.Alert { title, message, confirm, cancel, style, action, replace }
+}
+
+/// Builds a hardened, localized `ui.Alert` from the active `i18n.Localizer` service
+/// guaranteed to satisfy all `ui.Window.show_alert` safety invariants: zero embedded NUL
+/// bytes, valid UTF-8 scalar-boundary truncation (`<= 4096` bytes for `title`/`message`,
+/// `<= 256` bytes for `confirm`/`cancel`), non-empty `title`/`confirm` fallbacks, empty
+/// `message_key` short-circuiting, and `.None` when sanitized `cancel` is empty.
+pub fn localizer_alert(
+    title_key: str,
+    message_key: str,
+    confirm_key: str,
+    args: [i18n.ArgEntry] = [],
+    cancel_key: Option<str> = .None,
+    style: ui.Alert.Style = .Warning,
+    action: ui.Alert.Action = .Default,
+    replace: bool = false,
+) -> ui.Alert needs { i18n.Localizer }
+    ensures { r =>
+        alert_text_valid(r.title, ALERT_TEXT_MAX_BYTES, true)
+            && alert_text_valid(r.message, ALERT_TEXT_MAX_BYTES, false)
+            && alert_text_valid(r.confirm, ALERT_BUTTON_MAX_BYTES, true)
+            && match r.cancel {
+                .Some(c) => alert_text_valid(c, ALERT_BUTTON_MAX_BYTES, true)
+                .None => true
+            }
+    }
+{
+    let title = resolve_alert_required(
+        i18n.Localizer.t_or_key(title_key, args),
+        title_key,
+        ALERT_TEXT_MAX_BYTES,
+        "Alert",
+    )
+    let message = if message_key.is_empty() {
+        ""
+    } else {
+        sanitize_alert_text(i18n.Localizer.t_or_key(message_key, args), ALERT_TEXT_MAX_BYTES)
+    }
+    let confirm = resolve_alert_required(
+        i18n.Localizer.t_or_key(confirm_key, args),
+        confirm_key,
+        ALERT_BUTTON_MAX_BYTES,
+        "OK",
+    )
+    let cancel: Option<str> = match cancel_key {
+        .Some(ck) => {
+            if ck.is_empty() {
+                .None
+            } else {
+                resolve_alert_cancel(i18n.Localizer.t_or_key(ck, args), ck)
+            }
+        }
+        .None => .None
+    }
+    ui.Alert { title, message, confirm, cancel, style, action, replace }
+}

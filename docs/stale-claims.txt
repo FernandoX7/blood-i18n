@@ -16,12 +16,24 @@ re:(?i)\bgemini[\s-]+cli\b
 # Retired monolithic contributor skill (split into 4 progressive skills)
 blood-i18n-contributor
 
-# Superseded pre-0.0.26 Blood toolchain versions (prose and manifest pins)
-re:(?<![0-9.])0\.0\.2[0-5](?![0-9.])
+# Superseded pre-0.0.28 Blood toolchain versions (prose and manifest pins)
+re:(?<![0-9.])0\.0\.2[0-7](?![0-9.])
 
 # Dropped in Blood 0.0.26: `blood daemon` / `BLOOD_DAEMON*` (#9314) and `std.bytes.Writer` (#8654)
 re:(?i)\b(?:blood\s+daemon|BLOOD_DAEMON\w*)\b
 re:\bstd\.bytes\.Writer\b
+
+# Retired in Blood 0.0.27 & 0.0.28
+re:\bhttp\.ClientTls(?:Error|Host|Open|Roots|Step)?\b
+re:\bhttp\.Client\.ReactorWithTls\b
+re:\btls\.UnauditedStore\b
+re:\btls\.UnauditedFromStore\b
+re:\btls\.io\.Stream\.from_session\b
+re:\btls\.io\.Wire\.step_client_handshake\b
+re:\bstd\.sys\.win_join_wide_path\b
+re:\bui\.doc\.Change\b
+re:\bcrypto\.openssl\b
+re:\btls\.openssl\b
 
 # Retired handwritten table module replaced by offline CLDR v48 generator (data/cldr_display.blood)
 display_names_data.blood
@@ -32,3 +44,7 @@ re:cldrgen\.py[^\n]*\s--bdat\b
 
 # Retired pre-lexicon error enum name (renamed to `i18n.time.Error`)
 re:\bTimeError\b
+
+# Retired duplicated Unicode 18.0.0 NFC table module & emitter (consolidated onto std.text UAX #15 in Blood 0.0.28)
+unicode_nfc.blood
+emit_blood_nfc.py

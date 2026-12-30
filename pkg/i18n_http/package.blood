@@ -1,6 +1,6 @@
 Package {
     name: "i18n.http"
-    version: "1.2.1"
+    version: "1.3.0"
     caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
     deps: [
         Dep { name: "i18n" }

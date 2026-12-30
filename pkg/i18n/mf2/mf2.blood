@@ -161,7 +161,7 @@ priv fn parse_mf2_message_inner(
     src: str,
     strict_builtin_check: bool,
     strict_selector_ann: bool,
-) -> Result<Mf2Message, Mf2ParseErr> {
+) -> Result<Mf2Message, Mf2ParseError> {
     if src.len() > MAX_TEMPLATE_LEN { return .Err(mf2_err(.SyntaxError, 0u64, 41u8)) }
     let raw: [u8] = src
     let n = raw.len()
@@ -238,7 +238,7 @@ priv fn parse_mf2_match_body(
     n: u64,
     move decls: Vec<Mf2Decl>,
     strict_selector_ann: bool,
-) -> Result<Mf2Message, Mf2ParseErr> {
+) -> Result<Mf2Message, Mf2ParseError> {
     let (pos, saw_s) = mf2_skip_s(raw, match_pos + 6u64, n)
     if !saw_s { return .Err(mf2_err(.SyntaxError, pos, 14u8)) }
     let selectors: Vec<str> = []
@@ -343,7 +343,7 @@ priv fn mf2_selector_has_annotation(sel_name: str, decls: [Mf2Decl]) -> bool {
     false
 }
 
-priv fn find_mf2_pattern_end_inner(raw: [u8], open_pos: u64, limit: u64) -> Result<u64, Mf2ParseErr> {
+priv fn find_mf2_pattern_end_inner(raw: [u8], open_pos: u64, limit: u64) -> Result<u64, Mf2ParseError> {
     let i = open_pos + 2u64
     let in_expr = false
     while i < limit {
@@ -371,7 +371,7 @@ priv fn find_mf2_pattern_end_inner(raw: [u8], open_pos: u64, limit: u64) -> Resu
     .Err(mf2_err(.SyntaxError, open_pos, 40u8))
 }
 
-priv fn skip_mf2_quoted_bytes_inner(raw: [u8], open_pipe: u64, limit: u64) -> Result<u64, Mf2ParseErr> {
+priv fn skip_mf2_quoted_bytes_inner(raw: [u8], open_pipe: u64, limit: u64) -> Result<u64, Mf2ParseError> {
     let i = open_pipe + 1u64
     while i < limit {
         if raw[i] == 92u8 {

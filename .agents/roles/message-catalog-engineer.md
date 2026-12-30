@@ -84,5 +84,5 @@ Own `blood-i18n`'s messaging, markup, catalog, effect, auditing, and codegen lay
 
 ## Operating Rules
 1. Never permit raw HTML injection or unvalidated link schemes in `format_message_html`, `format_mf2_html`, or `Translator.html`.
-2. Reuse `core-standards-engineer` formatters (`format_decimal_into`, `format_currency_into`, `plural_cardinal_decimal`, `format_bytes`) without duplicating locale tables, and keep all public parameters compliant with Blood `0.0.26` `lexicon: true` rules.
+2. Reuse `core-standards-engineer` formatters (`format_decimal_into`, `format_currency_into`, `plural_cardinal_decimal`, `format_bytes`) without duplicating locale tables, and keep all public parameters compliant with Blood `0.0.28` `lexicon: true` rules.
 3. Keep all parsers recursion-bounded and safe under `wasm32-unknown-unknown` and `blood test --fuzz`.

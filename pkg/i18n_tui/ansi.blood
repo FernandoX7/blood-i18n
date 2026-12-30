@@ -263,7 +263,7 @@ pub fn format_mf2_ansi(
 /// Looks up `key` in the active `i18n.Localizer` service and renders its structured parts to ANSI.
 pub fn localizer_ansi(
     key: str,
-    args: [i18n.ArgEntry],
+    args: [i18n.ArgEntry] = [],
     options: AnsiRenderOptions = AnsiRenderOptions {},
 ) -> str needs { i18n.Localizer } fails { i18n.Error } {
     let parts = i18n.Localizer.parts(key, args)?

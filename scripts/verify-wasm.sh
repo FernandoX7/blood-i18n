@@ -10,9 +10,9 @@ export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=338190
+WASM_BASELINE_BYTES=333313
 WASM_MINIMAL_MAX_BYTES="${WASM_MINIMAL_MAX_BYTES:-90000}"
-WASM_MINIMAL_BASELINE_BYTES=76261
+WASM_MINIMAL_BASELINE_BYTES=73188
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -71,7 +71,7 @@ cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "probe", "core_probe"]
 }
 EOF
@@ -79,7 +79,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "1.2.1"
+    version: "1.3.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -95,7 +95,7 @@ EOF
 cat > "$TMP_DIR/core_probe/package.blood" <<'EOF'
 Package {
     name: "i18n_core_wasm_probe"
-    version: "1.2.1"
+    version: "1.3.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }

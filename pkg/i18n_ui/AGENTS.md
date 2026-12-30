@@ -1,6 +1,6 @@
 # `pkg/i18n_ui` Agent Map
 
-Pure-Blood `ui` companion (`Package { name: "i18n.ui", caps: [] }`, `namespace i18n.ui`) providing RTL layout mirroring, `ui.tokens.RichDoc` rich-text conversion, and `ui.View` `MessagePart` rendering.
+Pure-Blood `ui` companion (`Package { name: "i18n.ui", caps: [] }`, `namespace i18n.ui`) providing RTL layout mirroring, `ui.tokens.RichDoc` rich-text conversion, `ui.View` `MessagePart` rendering, and hardened localized `ui.Alert` builders (`localized_alert`, `localizer_alert`).
 
 ## Non-Discoverable Invariants
 

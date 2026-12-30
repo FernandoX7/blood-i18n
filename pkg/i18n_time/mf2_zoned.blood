@@ -148,7 +148,7 @@ pub fn format_mf2_zoned(
     tz: time.TimeZone,
     zone_id: str,
     template: str,
-    args: [i18n.ArgEntry],
+    args: [i18n.ArgEntry] = [],
 ) -> str fails { i18n.Error } {
     provide { ZonedFunctions(tz, zone_id) } {
         i18n.format_mf2_with_service(locale, template, args)?

@@ -4,7 +4,7 @@ namespace i18n.http
 /// Negotiates the request locale from `req` and invokes `body` with `(detected, translator)`,
 /// where `translator` is a zero-clone `i18n.Translator` bound to `detected.locale` and `catalog`.
 ///
-/// Note: in Blood `0.0.26`, `service i18n.Localizer` evidence is lexically scoped at closure/layer
+/// Note: in Blood `0.0.28`, `service i18n.Localizer` evidence is lexically scoped at closure/layer
 /// creation sites, so route handlers that invoke `i18n.Localizer.*` directly should wrap their
 /// request body in `provide { i18n.Localizer.Catalog(detected.locale, catalog) } { ... }`.
 pub fn with_request_translator<R>(

@@ -4,7 +4,7 @@ Thank you for helping improve `blood-i18n`. Every contribution must preserve the
 
 ## Prerequisites
 
-- Blood `0.0.26` (automatically selected by `workspace.blood` via `toolchain: "0.0.26"`).
+- Blood `0.0.28` (automatically selected by `workspace.blood` via `toolchain: "0.0.28"`).
 - `python3` and `bash` for hygiene, harness, and WASM binary checks.
 - Optional: `wasm-ld` (LLVM `lld`) and `node` for the 0-import `wasm32-unknown-unknown` verification lane.
 
@@ -47,7 +47,7 @@ Run the full 8-stage gate (harness, architecture, sensor regression tests, CLDR/
 For deeper testing after touching parsers, numeric routines, or formatters:
 
 ```sh
-# Coverage-guided VM fuzzing across all 34 fuzz targets (core + all 4 companions)
+# Coverage-guided VM fuzzing across all 35 fuzz targets (core + all 4 companions)
 blood test --fuzz 10s --tag fuzz
 
 # Native AddressSanitizer and UndefinedBehaviorSanitizer suites

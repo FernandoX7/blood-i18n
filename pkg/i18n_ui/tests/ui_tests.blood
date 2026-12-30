@@ -1,7 +1,7 @@
 namespace i18n.ui.tests
 
 test "i18n.ui palettes expose expected semantic styles and version" {
-    assert i18n.ui.VERSION == "1.2.1"
+    assert i18n.ui.VERSION == "1.3.0"
 
     let light = i18n.ui.RichStylePalette.default()
     let dark = i18n.ui.RichStylePalette.dark()
@@ -326,10 +326,10 @@ priv struct LocalizerUiApp {
 }
 
 priv fn draw_from_localizer(app: LocalizerUiApp, mut v: ui.View<UiTestMsg>) needs { i18n.Localizer } {
-    i18n.ui.render_message(mut v, "greeting", app.msg_key, [])
+    i18n.ui.render_message(mut v, "greeting", app.msg_key)
 }
 
-test "i18n.ui render_message formats catalog parts and falls back on missing keys" {
+test "i18n.ui render_message formats catalog parts with defaulted args and falls back on missing keys" {
     let en = i18n.Locale.parse("en-US")?
     let catalog = i18n.Catalog.new(en)
     catalog.insert(en, "welcome", "Welcome {#bold}friend{/bold}!")
@@ -355,5 +355,144 @@ test "i18n.ui render_message formats catalog parts and falls back on missing key
             draw_from_localizer,
         )
         assert scene_missing.slab.shown.kind.len() == 2u64
+    }
+}
+
+priv fn prefix_repeat(prefix: str, piece: str, count: u64) -> str {
+    let buf = std.bytes.Bytes.with_capacity(prefix.len() + piece.len() * count)
+    buf.push_str(prefix)
+    let i = 0u64
+    while i < count {
+        buf.push_str(piece)
+        i = i + 1u64
+    }
+    (try buf.into_str()).ok() ?? ""
+}
+
+priv fn has_nul_byte(s: str) -> bool {
+    let raw: [u8] = s
+    for b in raw {
+        if b == 0u8 {
+            return true
+        }
+    }
+    false
+}
+
+test "i18n.ui localized_alert and localizer_alert localize, sanitize, truncate, and fail soft" {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+    let ar = i18n.Locale.parse("ar-SA")?
+
+    let catalog = i18n.Catalog.new(en)
+    catalog.insert(en, "alert.title", r#"Delete {$count :number} files?"#)
+    catalog.insert(en, "alert.msg", "This action cannot be undone.")
+    catalog.insert(en, "alert.confirm", "Delete")
+    catalog.insert(en, "alert.cancel", "Cancel")
+    catalog.insert(en, "alert.empty", "")
+    catalog.insert(en, "alert.nul", "Warn\x00ing\x00!")
+    catalog.insert(en, "alert.only_nul", "\x00\x00\x00")
+    catalog.insert(en, "alert.long_btn", prefix_repeat("a", "🚀", 70u64))
+    catalog.insert(en, "alert.long_btn_nul", prefix_repeat("a\x00", "🚀", 70u64))
+    catalog.insert(en, "alert.long_title", prefix_repeat("x", "€", 1500u64))
+    catalog.insert(en, "alert.long_msg_nul", prefix_repeat("\x00\x00x", "🚀", 1100u64))
+
+    catalog.insert(de, "alert.title", r#"{$count :number} Dateien löschen?"#)
+    catalog.insert(de, "alert.msg", "Diese Aktion kann nicht rückgängig gemacht werden.")
+    catalog.insert(de, "alert.confirm", "Löschen")
+    catalog.insert(de, "alert.cancel", "Abbrechen")
+
+    catalog.insert(ar, "alert.title", r#"حذف {$count :number} ملفات؟"#)
+    catalog.insert(ar, "alert.msg", "لا يمكن التراجع عن هذا الإجراء.")
+    catalog.insert(ar, "alert.confirm", "حذف")
+    catalog.insert(ar, "alert.cancel", "إلغاء")
+    catalog.insert(ar, "alert.long_ar_btn", prefix_repeat("", "م", 150u64))
+
+    let .Ok(compiled) = (try catalog.compile()) else { assert false; return }
+    let count_args = [i18n.arg_i64("count", 1234i64)]
+
+    // 1. Parameterized en/de/ar localization, cancel_key, style, action, replace, and defaults.
+    let tr_en = i18n.Translator.from_compiled(en, compiled)
+    let a_en = i18n.ui.localized_alert(
+        tr_en, "alert.title", "alert.msg", "alert.confirm",
+        count_args, .Some("alert.cancel"), .Critical, .Destructive, true,
+    )
+    assert a_en.title == "Delete 1,234 files?"
+    assert a_en.message == "This action cannot be undone."
+    assert a_en.confirm == "Delete"
+    assert a_en.cancel == .Some("Cancel")
+    assert a_en.style == .Critical && a_en.action == .Destructive && a_en.replace
+
+    let tr_de = i18n.Translator.from_compiled(de, compiled)
+    let a_de = i18n.ui.localized_alert(tr_de, "alert.title", "", "alert.confirm", count_args)
+    assert a_de.title == "1.234 Dateien löschen?"
+    assert a_de.message == ""
+    assert a_de.confirm == "Löschen"
+    assert a_de.cancel.is_none()
+    assert a_de.style == .Warning && a_de.action == .Default && !a_de.replace
+
+    provide { i18n.Localizer.Catalog(ar, compiled) } {
+        let a_ar = i18n.ui.localizer_alert(
+            "alert.title", "alert.msg", "alert.confirm",
+            count_args, .Some("alert.cancel"),
+        )
+        assert a_ar.title == "حذف ١٬٢٣٤ ملفات؟"
+        assert a_ar.message == "لا يمكن التراجع عن هذا الإجراء."
+        assert a_ar.confirm == "حذف"
+        assert a_ar.cancel == .Some("إلغاء")
+
+        let a_ar_long = i18n.ui.localizer_alert("alert.title", "", "alert.long_ar_btn", count_args)
+        assert a_ar_long.confirm.len() == 256u64
+        assert !has_nul_byte(a_ar_long.confirm)
+    }
+
+    // 2. Empty message_key short-circuits to "" even under Localizer.Keys; missing keys fail soft.
+    provide { i18n.Localizer.Keys(en) } {
+        let a_keys = i18n.ui.localizer_alert("nav.title", "", "nav.ok")
+        assert a_keys.title == "[nav.title]"
+        assert a_keys.message == ""
+        assert a_keys.confirm == "[nav.ok]"
+        assert a_keys.cancel.is_none()
+    }
+    let a_missing = i18n.ui.localized_alert(
+        tr_en, "missing.title", "missing.msg", "missing.ok", [], .Some("missing.cancel"),
+    )
+    assert a_missing.title == "missing.title"
+    assert a_missing.message == "missing.msg"
+    assert a_missing.confirm == "missing.ok"
+    assert a_missing.cancel == .Some("missing.cancel")
+
+    // 3. Embedded NUL stripping, empty-translation fallback to key, and empty/NUL-only hard fallbacks.
+    let a_nul = i18n.ui.localized_alert(tr_en, "alert.nul", "alert.nul", "alert.nul", [], .Some("alert.nul"))
+    assert a_nul.title == "Warning!" && a_nul.message == "Warning!"
+    assert a_nul.confirm == "Warning!" && a_nul.cancel == .Some("Warning!")
+
+    let a_empty_val = i18n.ui.localized_alert(
+        tr_en, "alert.empty", "alert.only_nul", "alert.only_nul", [], .Some("alert.empty"),
+    )
+    assert a_empty_val.title == "alert.empty"
+    assert a_empty_val.message == ""
+    assert a_empty_val.confirm == "alert.only_nul"
+    assert a_empty_val.cancel == .Some("alert.empty")
+
+    let a_hard_fb = i18n.ui.localized_alert(tr_en, "\x00\x00", "", "", [], .Some("\x00\x00"))
+    assert a_hard_fb.title == "Alert"
+    assert a_hard_fb.message == ""
+    assert a_hard_fb.confirm == "OK"
+    assert a_hard_fb.cancel.is_none()
+
+    let a_empty_cancel = i18n.ui.localized_alert(tr_en, "alert.confirm", "", "alert.confirm", [], .Some(""))
+    assert a_empty_cancel.cancel.is_none()
+
+    // 4. Multi-byte UTF-8 scalar-boundary truncation (<= 4096 B title/message, <= 256 B confirm/cancel).
+    let a_trunc = i18n.ui.localized_alert(
+        tr_en, "alert.long_title", "alert.long_msg_nul", "alert.long_btn", [], .Some("alert.long_btn_nul"),
+    )
+    assert a_trunc.title.len() == 4096u64 && !has_nul_byte(a_trunc.title)
+    assert a_trunc.message.len() == 4093u64 && !has_nul_byte(a_trunc.message)
+    assert a_trunc.confirm.len() == 253u64 && !has_nul_byte(a_trunc.confirm)
+    assert match a_trunc.cancel {
+        .Some(c) => c.len() == 253u64 && !has_nul_byte(c)
+        .None => false
     }
 }

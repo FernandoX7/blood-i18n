@@ -359,7 +359,7 @@ pub fn CompiledMessage.placeholders(msg: CompiledMessage) -> Vec<str> {
     dedup_sorted_strings(names)
 }
 
-priv fn mf2_parse_err_to_error(e: Mf2ParseErr) -> Error {
+priv fn mf2_parse_err_to_error(e: Mf2ParseError) -> Error {
     if e.code == 42u8 { return Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH } }
     let fe = mf2_err_to_format_error(e)
     Error.InvalidTemplate { at: fe.at, detail: move fe.detail }

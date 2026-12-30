@@ -400,3 +400,69 @@ test "service DataProvider works with BakedProvider and zero-copy BlobProvider p
 priv fn ja_loc() -> Locale {
     (try Locale.parse("ja-JP")).ok() ?? Locale { language: LANG_JA }
 }
+
+priv fn verify_data_provider_defaults(
+    en: Locale,
+    de: Locale,
+    pl: Locale,
+    fi: Locale,
+) needs { DataProvider } {
+    assert DataProvider.likely_subtags(LANG_ZH)
+        == DataProvider.likely_subtags(LANG_ZH, .None)
+    assert DataProvider.likely_subtags(LANG_ZH)
+        == DataProvider.likely_subtags(LANG_ZH, .None, .None)
+    assert DataProvider.likely_subtags(LANG_ZH, .Some(SCR_HANT))
+        == DataProvider.likely_subtags(LANG_ZH, .Some(SCR_HANT), .None)
+
+    assert DataProvider.month_name(pl, 1u8) == "styczeń"
+    assert DataProvider.month_name(pl, 1u8) == DataProvider.month_name(pl, 1u8, false)
+    assert DataProvider.month_name(pl, 1u8) == DataProvider.month_name(pl, 1u8, false, .Standalone)
+    assert DataProvider.month_name(pl, 1u8, true) == DataProvider.month_name(pl, 1u8, true, .Standalone)
+
+    assert DataProvider.weekday_name(fi, .Mon) == "maanantai"
+    assert DataProvider.weekday_name(fi, .Mon) == DataProvider.weekday_name(fi, .Mon, false)
+    assert DataProvider.weekday_name(fi, .Mon) == DataProvider.weekday_name(fi, .Mon, false, .Standalone)
+    assert DataProvider.weekday_name(de, .Mon, true) == "Mo"
+    assert DataProvider.weekday_name(de, .Mon, true) == DataProvider.weekday_name(de, .Mon, true, .Standalone)
+
+    assert DataProvider.quarter_name(pl, .Q1) == "I kwartał"
+    assert DataProvider.quarter_name(pl, .Q1) == DataProvider.quarter_name(pl, .Q1, false)
+    assert DataProvider.quarter_name(pl, .Q1) == DataProvider.quarter_name(pl, .Q1, false, .Standalone)
+    assert DataProvider.quarter_name(en, .Q3, true) == "Q3"
+    assert DataProvider.quarter_name(en, .Q3, true) == DataProvider.quarter_name(en, .Q3, true, .Standalone)
+
+    assert DataProvider.era_name(en, .Ce) == "Anno Domini"
+    assert DataProvider.era_name(en, .Ce) == DataProvider.era_name(en, .Ce, false)
+
+    assert DataProvider.unit_pattern(en, .Length(.Kilometer))
+        == DataProvider.unit_pattern(en, .Length(.Kilometer), .Short)
+    assert DataProvider.unit_pattern(en, .Length(.Kilometer))
+        == DataProvider.unit_pattern(en, .Length(.Kilometer), .Short, .Other)
+    assert DataProvider.unit_pattern(en, .Length(.Kilometer), .Long)
+        == DataProvider.unit_pattern(en, .Length(.Kilometer), .Long, .Other)
+    assert DataProvider.unit_per_pattern(en) == DataProvider.unit_per_pattern(en, .Short)
+}
+
+test "service DataProvider trailing defaults match explicit calls on Baked and Blob" {
+    let en = Locale.parse("en-US")?
+    let de = Locale.parse("de-DE")?
+    let pl = Locale.parse("pl-PL")?
+    let fi = Locale.parse("fi-FI")?
+
+    provide { DataProvider.Baked } {
+        verify_data_provider_defaults(en, de, pl, fi)
+    }
+
+    let raw = make_test_bdat_pack()
+    let blob = BlobProvider.from_bytes(move raw)?
+    let chr = Locale.parse("chr")?
+    let haw = Locale.parse("haw")?
+    provide { DataProvider.Blob(blob) } {
+        verify_data_provider_defaults(en, de, pl, fi)
+        let ls = DataProvider.likely_subtags(chr.language)
+        assert ls == DataProvider.likely_subtags(chr.language, .None, .None)
+        assert ls.0 == .Some(Script.parse("Cher")?) && ls.1 == .Some(REG_US)
+        assert DataProvider.month_name(haw, 1u8) == "Ianuali"
+        assert DataProvider.month_name(haw, 1u8) == DataProvider.month_name(haw, 1u8, false, .Standalone)
+    }
+}

@@ -18,8 +18,8 @@ pub service DataProvider {
     /// Resolves CLDR likely `(script, region)` subtags for `(language, script, region_subtag)`.
     fn likely_subtags(
         language: Language,
-        script: Option<Script>,
-        region_subtag: Option<Region>,
+        script: Option<Script> = .None,
+        region_subtag: Option<Region> = .None,
     ) -> (Option<Script>, Option<Region>);
     /// Evaluates the CLDR cardinal plural category for `locale` and `operands`.
     fn plural_cardinal(locale: Locale, operands: PluralOperands) -> PluralCategory;
@@ -36,13 +36,13 @@ pub service DataProvider {
     /// Returns the default ISO 4217 currency for `locale`.
     fn default_currency(locale: Locale) -> CurrencyCode;
     /// Returns the localized month name (`1..=12`, short or long, format or standalone).
-    fn month_name(locale: Locale, month: std.time.Month, short: bool, form: MonthForm) -> str;
+    fn month_name(locale: Locale, month: std.time.Month, short: bool = false, form: MonthForm = .Standalone) -> str;
     /// Returns the localized weekday name (short or long, format or standalone).
-    fn weekday_name(locale: Locale, weekday: std.time.Weekday, short: bool, form: CalendarForm) -> str;
+    fn weekday_name(locale: Locale, weekday: std.time.Weekday, short: bool = false, form: CalendarForm = .Standalone) -> str;
     /// Returns the localized quarter name (short or long, format or standalone).
-    fn quarter_name(locale: Locale, quarter: Quarter, short: bool, form: CalendarForm) -> str;
+    fn quarter_name(locale: Locale, quarter: Quarter, short: bool = false, form: CalendarForm = .Standalone) -> str;
     /// Returns the localized Gregorian era name (`Bce` or `Ce`, short or long).
-    fn era_name(locale: Locale, era: Era, short: bool) -> str;
+    fn era_name(locale: Locale, era: Era, short: bool = false) -> str;
     /// Returns the localized AM/PM day period label for `locale`.
     fn day_period_name(locale: Locale, period: DayPeriod) -> str;
     /// Returns the localized display name of `target` language in `display_locale`.
@@ -54,9 +54,9 @@ pub service DataProvider {
     /// Returns the localized display name of ISO 4217 currency `code` in `display_locale`.
     fn currency_name(display_locale: Locale, code: CurrencyCode) -> str;
     /// Returns the localized CLDR unit pattern (`"{0} km"`, `"{0} kilometrów"`) for `unit`, `width`, and `category`.
-    fn unit_pattern(locale: Locale, unit: SimpleUnit, width: UnitWidth, category: PluralCategory) -> str;
+    fn unit_pattern(locale: Locale, unit: SimpleUnit, width: UnitWidth = .Short, category: PluralCategory = .Other) -> str;
     /// Returns the localized CLDR compound `per` unit pattern (`"{0}/{1}"`, `"{0} per {1}"`, `"每{1}{0}"`).
-    fn unit_per_pattern(locale: Locale, width: UnitWidth) -> str;
+    fn unit_per_pattern(locale: Locale, width: UnitWidth = .Short) -> str;
     /// Returns the localized CLDR numeric range pattern (`"{0}–{1}"`, `"{0}～{1}"`).
     fn range_pattern(locale: Locale) -> str;
     /// Returns the localized CLDR clock time separator (`":"`, `"."` in `fi`).

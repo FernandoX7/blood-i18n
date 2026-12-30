@@ -32,7 +32,7 @@ priv fn count_occurrences(haystack: str, needle: str) -> u64 {
 }
 
 test "sanitize_terminal_text neutralizes ESC, C0/C1 controls, DEL, and BiDi overrides" {
-    assert VERSION == "1.2.1"
+    assert VERSION == "1.3.0"
     let clean = "Grüße, 日本語, العربية"
     assert sanitize_terminal_text(clean) == clean
 
@@ -236,8 +236,11 @@ test "format_mf2_ansi and localizer_ansi format MF2 and Catalog messages safely"
     let compiled = cat.compile()?
     provide { i18n.Localizer.Catalog(en, compiled) } {
         let loc_out = localizer_ansi("docs", [], AnsiRenderOptions.default())?
+        let loc_default = localizer_ansi("docs")?
+        assert loc_default == loc_out
         assert std.text.contains(loc_out, "\u{001B}]8;;https://example.com/docs\u{001B}\\the docs\u{001B}]8;;\u{001B}\\")
         assert (try localizer_ansi("missing.key", [], AnsiRenderOptions.plain())).is_err()
+        assert (try localizer_ansi("missing.key")).is_err()
     }
 }
 
@@ -325,20 +328,22 @@ test "render_parts and render_localizer render styled spans, safe OSC 8 links, R
     let cat = i18n.Catalog.from_json(
         en,
         en,
-        r#"{"greeting": "Hi {#mark}{$user}{/mark}"}"#,
+        r#"{"greeting": "Hi {#mark}{$user}{/mark}", "banner": "Ready"}"#,
     )?
     let compiled = cat.compile()?
-    let loc_app = tui.TestApp.new<i32>(40u16, 4u16)
+    let loc_app = tui.TestApp.new<i32>(40u16, 5u16)
     provide { i18n.Localizer.Catalog(en, compiled) } {
         let _ = loc_app.draw(|mut v| {
-            v.col(tui.Box { width: .fixed(40u16), height: .fixed(4u16) }, |mut c| {
+            v.col(tui.Box { width: .fixed(40u16), height: .fixed(5u16) }, |mut c| {
                 render_localizer(mut c, "greeting", [i18n.arg_str("user", "Ada")])
-                render_localizer(mut c, "missing\u{001B}[31mKey", [])
+                render_localizer(mut c, "banner")
+                render_localizer(mut c, "missing\u{001B}[31mKey")
                 render_parts(mut c, en, deep_parts.view_of())
             })
         })
     }
     assert loc_app.contains("Hi Ada")
+    assert loc_app.contains("Ready")
     assert loc_app.contains("missing\\x1b[31mKey")
     assert loc_app.contains("Bounded")
 

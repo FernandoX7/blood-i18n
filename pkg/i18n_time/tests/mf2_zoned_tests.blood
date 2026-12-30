@@ -12,6 +12,8 @@ test "MF2 :time:zoned handles RFC 3339, unix secs, civil DateTime/Date, options,
     let rfc_args = [i18n.arg_str("when", "2026-07-15T16:30:00Z")]
     assert format_mf2_zoned(en, ny, "America/New_York", tpl_default, rfc_args)? == "Meeting: Jul 15, 2026, 12:30\u{00A0}PM EDT"
     assert format_mf2_zoned(fr, paris, "Europe/Paris", tpl_default, rfc_args)? == "Meeting: 15 juil. 2026, 18:30 UTC+2"
+    assert format_mf2_zoned(en, ny, "America/New_York", r#"Window: {|2026-07-15T16:30:00Z| :time:zoned}"#)?
+        == "Window: Jul 15, 2026, 12:30\u{00A0}PM EDT"
 
     // Integer Unix seconds operand + options
     let ts_jan = std.time.parse_rfc3339("2026-01-15T17:05:00Z")?

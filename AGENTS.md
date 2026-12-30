@@ -1,6 +1,6 @@
 # blood-i18n Agent Map
 
-Pure-Blood (`0.0.26`) workspace (`v1.2.1`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
+Pure-Blood (`0.0.28`) workspace (`v1.3.0`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
 
 **Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version` and `blood update --check` at session start, then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the `v1.0.0` SemVer stability policy.
 
@@ -36,18 +36,18 @@ One-time local hook setup: `git config core.hooksPath .githooks`
 | [pkg/i18n/tests/AGENTS.md](pkg/i18n/tests/AGENTS.md) | Test ownership split, `@tag("fuzz")` & `Tape` rules, `bench_*` `--entry` lockstep, and `@budget` guards. |
 | [pkg/i18n_time/AGENTS.md](pkg/i18n_time/AGENTS.md) | `i18n.time` (`caps: [.Fs]` confined to `load_zone*`), overflow-safe DST civil resolution & `:time:zoned`. |
 | [pkg/i18n_http/AGENTS.md](pkg/i18n_http/AGENTS.md) | `i18n.http` negotiation security (`//` open-redirect guard), `Vary` merging, `hreflang` & `Localizer` middleware. |
-| [pkg/i18n_ui/AGENTS.md](pkg/i18n_ui/AGENTS.md) | `i18n.ui` (`caps: []` zero C/FFI), `RichDoc`, RTL layout mirroring, and XSS-safe `safe_link_href`. |
+| [pkg/i18n_ui/AGENTS.md](pkg/i18n_ui/AGENTS.md) | `i18n.ui` (`caps: []` zero C/FFI), `RichDoc`, RTL mirroring, `safe_link_href`, and localized `ui.Alert`. |
 | [pkg/i18n_tui/AGENTS.md](pkg/i18n_tui/AGENTS.md) | `i18n.tui` (`caps: [.Env]`), `escape_term_hazards`, strict OSC 8 URL sanitization, and `tui.View` RTL helpers. |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Zero-overlap 4-role ownership model, progressive skills index, and harness enforcement. |
 | [examples/AGENTS.md](examples/AGENTS.md) | Standalone `examples/` capability contract and full workspace staging in `scripts/verify-examples.sh`. |
-| [docs/AGENTS.md](docs/AGENTS.md) | 15-language README parity rules, factual Blood `0.0.26` benchmark sourcing, and `docs/stale-claims.txt`. |
+| [docs/AGENTS.md](docs/AGENTS.md) | 15-language README parity rules, factual Blood `0.0.28` benchmark sourcing, and `docs/stale-claims.txt`. |
 | [scripts/AGENTS.md](scripts/AGENTS.md) | Modular deterministic sensors, workspace/service/lexicon/WASM guards, `test-sensors.py`, and `gate.sh` lockstep. |
 | [tools/AGENTS.md](tools/AGENTS.md) | Offline stdlib-only CLDR v48 & conformance generators (`tools/`), SHA-256 locks, and staging exclusion. |
 | [.github/AGENTS.md](.github/AGENTS.md) | CI toolchain/SHA256 pin sync, 40-char Action SHA pinning, and least-privilege workflow rules. |
 
 ## Progressive Skills (`.agents/skills/`)
 
-- [`blood-ground-truth`](.agents/skills/blood-ground-truth/SKILL.md): Live Blood `0.0.26` compiler queries, `caps: []` zero-FFI discipline, `lexicon: true`, overflow-safe & zero-alloc idioms.
+- [`blood-ground-truth`](.agents/skills/blood-ground-truth/SKILL.md): Live Blood `0.0.28` compiler queries, `caps: []` zero-FFI discipline, `lexicon: true`, overflow-safe & zero-alloc idioms.
 - [`cldr-data-pipeline`](.agents/skills/cldr-data-pipeline/SKILL.md): Offline SHA-256-pinned CLDR v48 codegen (`tools/cldrgen/`), baked `pkg/i18n/data/cldr_*.blood`, `.bdat` packs, and pure `service DataProvider`.
 - [`cldr-mf2-standards`](.agents/skills/cldr-mf2-standards/SKILL.md): BCP 47, RFC 9110/4647, CLDR v48 plurals/months/symbols, `decimal.Decimal`/ISO 4217, MF2, XSS-safe HTML & `CatalogAudit`.
 - [`release-docs-verification`](.agents/skills/release-docs-verification/SKILL.md): 8-stage release gate, 0-import WASM + byte-size budget, examples, 15-README parity, fuzz/ASan/bench & harness checks.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Blood 0.0.26 architecture, purity, lexicon, layering, benchmark, fuzz-tag, and examples sensor."""
+"""Deterministic Blood 0.0.28 architecture, purity, lexicon, layering, benchmark, fuzz-tag, and examples sensor."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 CORE_MODULES = {
     "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "measure.blood", "measure_types.blood", "display_names.blood", "list.blood",
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood", "data/cldr_dates.blood",
-    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_nfc.blood", "data/unicode_break.blood",
+    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_break.blood",
     "data/cldr_collation.blood", "data/cldr_collation_han.blood", "data/blob.blood", "data/blob_lookup.blood", "data/blob_ext.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood",
     "locale/negotiate.blood", "locale/bidi.blood", "number/number.blood", "number/compact.blood", "number/number_parse.blood", "number/currency.blood",
@@ -164,8 +164,8 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
             lint_data = json.loads(lint_cfg.read_text(encoding="utf-8"))
             if not isinstance(lint_data, dict) or lint_data.get("lexicon") is not True:
                 errors.append('blood-lint.json must set `"lexicon": true`')
-            elif lint_data.get("allow"):
-                errors.append('blood-lint.json must not suppress lint rules via `"allow"`')
+            elif lint_data.get("allow") or lint_data.get("affine") or lint_data.get("blood_repo"):
+                errors.append('blood-lint.json must not suppress lint rules via `"allow"`, `"affine"`, or `"blood_repo"`')
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"blood-lint.json is not valid JSON: {exc}")
 

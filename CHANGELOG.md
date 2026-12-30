@@ -3,6 +3,33 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-30
+
+Strictly **100% SemVer backward-compatible with `v1.0.0`--`v1.2.1`** on **Blood `0.0.28`**: zero breaking changes to any exported API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).
+
+### Added
+- **Blood `0.0.28` `service` Operation Trailing Defaults & Mirror Ergonomics (`pkg/i18n/{catalog,data}/`, `pkg/i18n_{ui,tui,time}/`):**
+  - Added closed trailing default parameter values to `service i18n.Localizer` (12 ops: `t`, `t_or_key`, `html`, `parts`, `number`, `currency`, `currency_minor`, `date`, `time`, `datetime`, `relative`, `list`), 5 `needs { Localizer }` helpers (`localizer_measure`, `localizer_duration`, `localizer_number_range`, `localizer_currency_range`, `localizer_collator`), 17 mirror `Translator` methods, and `service i18n.DataProvider` (7 ops: `likely_subtags`, `month_name`, `weekday_name`, `quarter_name`, `era_name`, `unit_pattern`, `unit_per_pattern`), covered by unit tests across all 7 `Localizer` layers and both `DataProvider.{Baked,Blob}`.
+  - Added default `args: [i18n.ArgEntry] = []` on `i18n.ui.render_message`, `i18n.tui.localizer_ansi`, `i18n.tui.render_localizer`, and `i18n.time.format_mf2_zoned`, and showcased shorthand defaults in `examples/06_localizer_service_pseudo.blood`.
+- **Hardened Localized `ui.Alert` Builders (`pkg/i18n_ui/layout.blood`, `examples/12_ui_tui_rich_text.blood`):**
+  - Added pure `caps: []` `i18n.ui.localized_alert` and `i18n.ui.localizer_alert` builders constructing native `ui.Alert` dialogs guaranteed to satisfy every `ui.Window.show_alert` invariant via a total byte-scan `ensures` contract (`alert_text_valid`): optional `args: [i18n.ArgEntry] = []` interpolation, NUL byte stripping, UTF-8 scalar-boundary truncation (`<= 4096` B for `title`/`message`, `<= 256` B for `confirm`/`cancel`), non-empty `"Alert"` / `"OK"` fallbacks, empty `message_key` short-circuiting, `.None` on empty `cancel`, full unit tests, and a 35th `@tag("fuzz")` VM tape fuzzer.
+
+### Performance & WASM Size Efficiency
+- **Full `std.text` Unicode 18.0.0 UAX #15 Consolidation (`pkg/i18n/{text,collation,data}/`, `tools/cldrgen/`):**
+  - Consolidated collation NFD (`collation/uca_nfd.blood`), collation/casing combining classes (`collation/uca_eval.blood`, `text/case_map.blood`), and NFC normalization (`text/normalize.blood`) directly onto Blood `0.0.28` `std.text.{combining_class, compose, decompose, mark_kind}` and `std.bytes.Bytes.push_scalar`, eliminating **`30,069` B** of duplicated UAX #15 tables (`UNICODE_NFD_KEYS`/`UNICODE_NFD_VALS` `22,836` B, `UNICODE_CCC_TBL` `1,123` B, and deleting `pkg/i18n/data/unicode_nfc.blood` `6,110` B + `tools/cldrgen/emit_blood_nfc.py`; `12` generated Blood modules in `cldr-lock.json`, `57` `CORE_MODULES`).
+  - Sped up **`bench_normalize_nfc_into`** from `3,008.3 ns` to **`900.3 ns` (`3.34x` faster)** alongside Blood `0.0.28` `-O3` gains (`bench_parse_decimal_de` `39.45 -> 27.56 ns` [`1.43x`], `bench_parse_decimal_arab` `46.53 -> 36.58 ns` [`1.27x`], `bench_locale_parse` `127.5 -> 111.5 ns`, `bench_collator_ascii_simd` `10.97 ns`, `bench_plural_arabic_slovenian` `12.65 ns`, `bench_plural_cardinal` `14.44 ns`; peak RSS `2.5-3.1 MiB` across all 31 benchmarks).
+  - Shrunk 0-import `wasm32-unknown-unknown` binaries to **`73,188` B** macOS (`-3,073` B vs `v1.2.1`) / **`75,669` B** Ubuntu CI (`14,331` B headroom vs `90,000` B) minimal core, and **`333,313` B** macOS (`-4,877` B vs `v1.2.1`, `26,687` B headroom) / **`342,277` B** Ubuntu CI (`-5,590` B vs `v1.2.1`, **`17,723` B headroom** vs `360,000` B) full interactive probe (`0` host imports).
+  - Preserved `100.0%` conformance across all `20,171/20,171` full upstream + `1,452/1,452` embedded Unicode 18.0.0 `NormalizationTest.txt` rows, all `1,112,064` Unicode 18.0.0 scalars, `461/461` MF2 WG `LDML48.2`, `120/120` `SpecialCasing.txt`, and `3,000+3,000` (`434,107` full) UCA `CollationTest`.
+
+### Changed
+- **Blood `0.0.28` Toolchain Bootstrap, `Grant.source` & Hardened Sensors (`workspace.blood`, `examples/package.blood`, `scripts/`):**
+  - Upgraded toolchain pins and verified Linux `x86_64` SHA-256 (`6722f48e...`) to Blood `0.0.28` across `workspace.blood`, `examples/package.blood`, `package.lock`, `scripts/verify-*.sh`, and `.github/workflows/{ci,release}.yml`; migrated all root `Grant` entries to required `source: .Blood`.
+  - Renamed private `priv struct Mf2ParseErr` -> `priv struct Mf2ParseError` in `pkg/i18n/mf2/` for Blood `0.0.28` `#12433` `banned_knob_name` (`blood lint --json` `count: 0`).
+  - Hardened `scripts/arch_workspace.py` (`Grant.source` validation), `scripts/check-arch.py` (`blood-lint.json` forbids `allow`/`affine`/`blood_repo`), `docs/stale-claims.txt` (pre-`0.0.28` pins, retired symbols, and deleted `unicode_nfc.blood`/`emit_blood_nfc.py`), and `scripts/test-sensors.py` (`34/34` adversarial sensor tests).
+- **Marathon Verification, Documentation & 15-Language README Parity (`v1.3.0`):**
+  - Verified `8/8` `./scripts/gate.sh`, `229/229` dev tests, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` guards, `35/35` 10s VM fuzz targets (`837,930` cases, `0` traps), `752/752` `pub` items + `708/708` `pub` fields/variants/ops (`scripts/arch_docs.py`), `0` `lexicon: true` & `--dead` findings, `12/12` examples + `core`/`full`/`subset` `.bdat` E2E, golden codegen E2E, and `31` live Blood `0.0.28` `-O3` benchmarks.
+  - Updated `docs/GUIDE.md` (`Grant.source`, shorthand defaults, `localized_alert`/`localizer_alert`, `--wasm-stack-size`, `wasm32` trap retirement, `http` `tls.Tls`/`tls.awslc` & `DotfilePolicy.WellKnown`), `docs/{ARCHITECTURE,CONFORMANCE,ROADMAP}.md`, `SECURITY.md`, `CONTRIBUTING.md`, AI harness (`AGENTS.md` + `.agents/`), and all 15 language READMEs (`README.md` + 14 `docs/i18n/README.<lang>.md`).
+
 ## [1.2.1] - 2026-12-30
 
 Strictly **100% SemVer patch release** with zero API additions and zero breaking changes across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).

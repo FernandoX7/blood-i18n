@@ -2,7 +2,7 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-# Compiles and executes all 12 standalone Blood 0.0.26 examples in an isolated
+# Compiles and executes all 12 standalone Blood 0.0.28 examples in an isolated
 # temporary workspace so core `i18n` keeps `caps: []` with zero stdio.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -57,13 +57,13 @@ PY
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["pkg/*", "examples"]
     grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
-        Grant { via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }
     ]
 }
 EOF
