@@ -9,7 +9,7 @@ description: "Run and maintain the offline SHA-256-pinned CLDR v48 generator (to
 
 `tools/cldrgen/` is a 100% Python stdlib-only compiler that turns pinned Unicode CLDR v48 (`48.2.3`) and Unicode `18.0.0` archives into:
 - **Compact canonical IRs:** `tools/cldrgen/data/cldr-48.2.3-ir.json.gz` and `tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz` (committed, SHA-256 pinned in `tools/cldrgen/cldr-lock.json`).
-- **12 Baked `--profile core` Blood modules (`pkg/i18n/data/*.blood`):** flat `namespace i18n`, `caps: []`, zero FFI, zero `blood lint --json` findings:
+- **13 Baked `--profile core` Blood modules (`pkg/i18n/data/*.blood`):** flat `namespace i18n`, `caps: []`, zero FFI, zero `blood lint --json` findings:
   - `pkg/i18n/data/cldr_plurals.blood`: 224 cardinal, 108 ordinal, and 91 plural-range rules compiled to a zero-alloc bytecode VM (`cldr_plural_eval_vm`).
   - `pkg/i18n/data/cldr_locale.blood`: 435 language aliases, 27 territory aliases, 37 RTL scripts, 258 RTL default languages, core likely subtags, shared `cldr_bpe_decode_buf`.
   - `pkg/i18n/data/cldr_currencies.blood`: all 166 active ISO 4217 currencies (`CurrencyCode`) + 255 region-to-currency mappings.
@@ -17,7 +17,7 @@ description: "Run and maintain the offline SHA-256-pinned CLDR v48 generator (to
   - `pkg/i18n/data/cldr_dates.blood`: format & standalone months/weekdays/quarters/eras/dayPeriods (BPE+phrase+overlap pooled).
   - `pkg/i18n/data/cldr_display.blood`: display names (`language_name`, `script_name`, `region_name`, `currency_name`, `endonym`).
   - `pkg/i18n/data/cldr_units.blood` & `pkg/i18n/data/cldr_ranges_skeletons.blood`: 48 CLDR units (`Short`/`Long`/`Narrow`), numeric ranges, time separators, date skeletons, and interval formats.
-  - `pkg/i18n/data/{unicode_casing,unicode_break,cldr_collation,cldr_collation_han}.blood`: Unicode 18.0.0 SpecialCasing, UAX #29 break tables, and UCA 17.0.0 / CLDR 48.2 DUCET + Han tables.
+  - `pkg/i18n/data/{unicode_casing,unicode_break,unicode_nfc,cldr_collation,cldr_collation_han}.blood`: Unicode 18.0.0 SpecialCasing, UAX #29 break tables, compact Unicode 18.0.0 NFC tables (`unicode_nfc.blood`, algorithmic Hangul), and UCA 17.0.0 / CLDR 48.2 DUCET + Han tables.
 - **Binary `.bdat` v1 packs (`emit_bdat.py`):** deterministic 16-section little-endian packs (`--profile core`, `--profile full`, `--locales ...`) with a 64-byte header, FNV-1a 64-bit checksum over bytes `[24..]`, UTF-8 string pool (Section 0), and sorted fixed-width binary-searchable record tables (Sections 1..15).
 
 ## 2. Exact Commands

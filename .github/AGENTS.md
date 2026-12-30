@@ -10,5 +10,6 @@ Path-scoped rules for GitHub Actions CI workflows and issue/PR templates on Bloo
 2. **Supply-Chain & Least-Privilege Defaults (mechanically checked):**
    - Pin EVERY `uses:` action to a full 40-hex commit SHA (never floating `@v4` tags).
    - Keep `ci.yml` top-level `permissions: contents: read`, `persist-credentials: false` on `actions/checkout`, and explicit `timeout-minutes` on every job.
+   - `.github/workflows/release.yml` is strictly tag-triggered (`on.push.tags: ["v*"]`, never `pull_request`), allowed scoped `permissions: contents: write` by `scripts/ci_audit.py` solely to verify `cldrgen.py --check`, smoke-test `cldr48-{core,full}.bdat`, and upload `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.
 3. **Delegate to `./scripts/gate.sh` & Sanitizers:**
    - CI MUST run `./scripts/gate.sh` (harness, arch, `scripts/test-sensors.py`, `blood check`, `blood lint --dead` + `lexicon: true` + `arch_docs.py`, tests, `--release --guard`, examples, codegen, and dual 0-import WASM + byte-size budget), `blood test --fuzz 10s --tag fuzz`, `blood bench --samples 3`, and a parallel `sanitizers` job (`--asan` + `--ubsan`).

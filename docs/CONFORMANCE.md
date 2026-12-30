@@ -1,4 +1,4 @@
-# Standards Conformance Scorecard (`blood-i18n` `v1.1.0`)
+# Standards Conformance Scorecard (`blood-i18n` `v1.2.0`)
 
 Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` in core `pkg/i18n` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`. See [GUIDE.md](GUIDE.md) for usage examples and [ARCHITECTURE.md](ARCHITECTURE.md) for data-pipeline and capability architecture details.
 
@@ -8,8 +8,7 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 
 | Standard / Upstream Suite | Upstream Tag / Commit | Scope | Passed | Total | Pass Rate | Test Runner |
 |---|---|---|---:|---:|---:|---|
-| **Unicode MessageFormat 2.0 WG** (`LDML Part 9`) | `LDML48.2` (`7f142fb4`) | Non-NFC evaluated suite (16 JSON files) | **450** | **450** | **100.0%** | [conformance_mf2_tests.blood](../pkg/i18n/tests/conformance_mf2_tests.blood) |
-| **Unicode MessageFormat 2.0 WG** (incl. NFC exclusions) | `LDML48.2` (`7f142fb4`) | Full WG repository (incl. 11 NFC cases) | **450** | **461** | **97.6%** | [conformance_mf2_tests.blood](../pkg/i18n/tests/conformance_mf2_tests.blood) |
+| **Unicode MessageFormat 2.0 WG** (`LDML Part 9`) | `LDML48.2` (`7f142fb4`) | Complete official WG suite (all 16 JSON files, incl. NFC, `0` exclusions) | **461** | **461** | **100.0%** | [conformance_mf2_tests.blood](../pkg/i18n/tests/conformance_mf2_tests.blood) |
 | **CLDR v48 Cardinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 224 CLDR cardinal locales | **6,153** | **6,153** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
 | **CLDR v48 Ordinal Plurals** (`@integer`/`@decimal`) | `48.2.3` (`91c26740`) | All 108 CLDR ordinal locales | **1,174** | **1,174** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
 | **CLDR v48 Plural Ranges** (`pluralRanges.json`) | `48.2.3` (`91c26740`) | All 91 CLDR plural-range locales | **441** | **441** | **100.0%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
@@ -19,6 +18,7 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 | **CLDR v48 `likelySubtags.txt`** (global all-languages) | `release-48-2` (`11299982`) | Full global table under lean `--profile core` | **894** | **1,802** | **49.6%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
 | **CLDR v48 `localeCanonicalization.txt`** | `release-48-2` (`11299982`) | Full CLDR alias & variant matrix | **963** | **1,773** | **54.3%** | [conformance_cldr_tests.blood](../pkg/i18n/tests/conformance_cldr_tests.blood) |
 | **Unicode 18.0.0 BiDi (`DerivedBidiClass.txt`)** | `Unicode 18.0.0` | All 1,114,112 code points (`R` \| `AL`, UAX #9 P2/P3) | **100%** | **100%** | **100.0%** | [locale/bidi.blood](../pkg/i18n/locale/bidi.blood), [mf2_phase5_tests.blood](../pkg/i18n/tests/mf2_phase5_tests.blood) |
+| **Unicode 18.0.0 `NormalizationTest.txt` (NFC)** | `Unicode 18.0.0` | Stratified `blood test` sample (`1,452` rows / `7,260` strings; `20,171/20,171` full upstream verified) | **1,452** | **1,452** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
 | **Unicode 18.0.0 `SpecialCasing.txt`** | `Unicode 18.0.0` | All unconditional + locale/context-sensitive rules (`tr`/`az`, `de`, `el`, `lt`, `nl`) | **120** | **120** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
 | **Unicode 18.0.0 UAX #29 `WordBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD word boundary test suite | **1,944** | **1,944** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
 | **Unicode 18.0.0 UAX #29 `SentenceBreakTest.txt`** | `Unicode 18.0.0` | Full official UCD sentence boundary test suite | **512** | **512** | **100.0%** | [conformance_text_tests.blood](../pkg/i18n/tests/conformance_text_tests.blood) |
@@ -40,7 +40,7 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 | `fallback.json` | 8 | 8 | 0 | Diagnostic fallback output (`{$var}`, `{|lit|}`, `{:func}`, `U+FFFD`) and accumulated `FormatError`s |
 | `pattern-selection.json` | 22 | 22 | 0 | Multi-selector priority ranking, `BetterThan`, `:test:select`, `:test:format`, `bad-selector` |
 | `syntax-errors.json` | 133 | 133 | 0 | Full LDML 48.2 ABNF rejection (quotes, escapes, attributes, markup, whitespace, bad identifiers) |
-| `syntax.json` | 108 | 108 | 6 | Valid MF2 syntax, declarations, markup, `@attr`; 6 excluded cases require NFC variable equivalence |
+| `syntax.json` | 114 | 114 | 0 | Valid MF2 syntax, declarations, markup, `@attr`, plus all 6 NFC variable equivalence cases |
 | `u-options.json` | 10 | 10 | 0 | `u:dir=ltr\|rtl\|auto\|inherit`, `u:id`, markup `u:dir` rejection, Arabic/English BiDi isolation |
 | `functions/currency.json` | 12 | 12 | 0 | Draft `:currency` (`currency=` required under `ldml_default()`, non-selectable `bad-selector`) |
 | `functions/date.json` | 7 | 7 | 0 | `:date` (`fields`, `length`, `dateStyle`, ISO 8601 parsing, `bad-operand`/`bad-option`) |
@@ -49,14 +49,13 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 | `functions/number.json` | 41 | 41 | 0 | `:number` (`minimumFractionDigits`, `maximumFractionDigits`, `select`, `signDisplay`, chaining) |
 | `functions/offset.json` | 16 | 16 | 0 | `:offset` (`add` XOR `subtract`, chained options, exact/plural selection) |
 | `functions/percent.json` | 13 | 13 | 0 | Draft `:percent` (ratio default under `ldml_default()`, plural selection on scaled value) |
-| `functions/string.json` | 4 | 4 | 5 | `:string` exact matching; 5 excluded cases require NFC key equivalence (`Ḍ̇` vs `Ḍ̇`) |
+| `functions/string.json` | 9 | 9 | 0 | `:string` exact matching, including all 5 NFC key/operand equivalence cases (`Ḍ̇` vs `Ḍ̇`) |
 | `functions/time.json` | 6 | 6 | 0 | `:time` (`precision`, `timeStyle`, `hourCycle`, ISO 8601 parsing) |
-| **Total** | **450** | **450** | **11** | **100.0% pass rate on all non-NFC tests (450/461 total)** |
+| **Total** | **461** | **461** | **0** | **100.0% pass rate on the entire official MF2 WG suite (461/461, 0 exclusions)** |
 
-### Documented MF2 Spec Exclusions (11 of 461)
+### Unicode NFC Normalization & Strict LDML Mode
 
-- **Unicode NFC Normalization (11 tests: `syntax.json` `[108..113]` and `functions/string.json` `[4..8]`):**
-  LDML Part 9 requires Unicode NFC normalization when comparing variable names and `:string` selector keys (e.g., `$Ḍ̇` vs `$Ḍ̇` or `Ǻ` vs `Ǻ`). Blood `0.0.26`'s `std.text` does not yet expose an NFC normalization routine, and embedding full Unicode composition/decomposition tables directly into the core `i18n` package would exceed the `360,000` B 0-import WASM size budget. All 11 cases are tracked explicitly in `conformance-lock.json` (`MF2_WG_NFC_EXCLUDED = 11`) and will be enabled as soon as Blood `std.text` provides NFC normalization or an optional normalization layer ships.
+- **Zero MF2 Spec Exclusions (461 of 461):** Pure-Blood Unicode 18.0.0 NFC (`text/normalize.blood` + `data/unicode_nfc.blood`, `caps: []`) is wired into MF2 variable identifiers, declaration/variant duplicate detection, and `:string` selector keys/operands via a zero-overhead `!is_nfc(s)` fast path (`MF2_WG_NFC_EXCLUDED = 0`), passing all 11 NFC cases (`syntax.json` `[108..113]` and `functions/string.json` `[4..8]`) with zero overhead on ASCII and already-NFC templates.
 - **Backward-Compatible Default Mode vs Strict LDML Draft Mode:**
   - `format_mf2` / `Mf2Options.default()` (`strict_ldml_drafts: false`, `bidi_isolation: .Auto`) preserves backward compatibility with existing `blood-i18n` callers (e.g. `:percent` percent-scale default unless `input=ratio`, `:currency` defaulting to `default_currency(locale)`, and `Auto` BiDi isolation emitting `FSI`..`PDI` only on mixed-direction operands or explicit `u:dir`/`@u:dir`).
   - `Mf2Options.ldml_default()` (`bidi_isolation: .Default`, `strict_ldml_drafts: true`) and `Mf2Options.ldml_no_bidi()` (`bidi_isolation: .None`, `strict_ldml_drafts: true`) enforce exact LDML 48.2 semantics tested above.
@@ -66,7 +65,7 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 ## 2. Unicode CLDR v48 Conformance (`48.2.3` / `release-48-2`)
 
 - **Upstream sources:**
-  - `unicode-org/cldr-json` tag `48.2.3` (`91c267402229a59e3ef2774544f001bf959e8809`): `plurals.json` (SHA-256 `6c0a48e9...`), `ordinals.json` (SHA-256 `8a945afc...`), `pluralRanges.json` (SHA-256 `fb562143...`), plus IR snapshot `cldr-48.2.3-ir.json.gz` (SHA-256 `8e8633a8...`).
+  - `unicode-org/cldr-json` tag `48.2.3` (`91c267402229a59e3ef2774544f001bf959e8809`): `plurals.json` (SHA-256 `6c0a48e9...`), `ordinals.json` (SHA-256 `8a945afc...`), `pluralRanges.json` (SHA-256 `fb562143...`), plus IR snapshot `cldr-48.2.3-ir.json.gz` (SHA-256 `f60aefc1...`).
   - `unicode-org/cldr` tag `release-48-2` (`11299982335beb974c1c63c45265184e759c0f41`): `likelySubtags.txt` (SHA-256 `0a610d65...`), `localeCanonicalization.txt` (SHA-256 `b34b34d9...`).
 - **Pinned offline snapshot:** `tools/conformancegen/data/cldr-48.2-vectors.json.gz` (SHA-256 `fb9a624526ca0075a26d36d5fa4b0174c807f86d117e455de42647ed86b8b275`).
 
@@ -87,15 +86,16 @@ Every figure on this page is mechanically verified offline inside `blood test` a
 
 ---
 
-## 4. Unicode 18.0.0 Casing, UAX #29 Segmentation & CLDR 48.2 / UCA 17.0.0 Collation
+## 4. Unicode 18.0.0 NFC, Casing, UAX #29 Segmentation & CLDR 48.2 / UCA 17.0.0 Collation
 
 - **Upstream sources:**
-  - Unicode `18.0.0` UCD: `SpecialCasing.txt` (SHA-256 `8538dea5...`), `WordBreakTest.txt` (SHA-256 `3dd70c07...`), `SentenceBreakTest.txt` (SHA-256 `84ca7516...`).
+  - Unicode `18.0.0` UCD: `NormalizationTest.txt` (SHA-256 `25a50d81...`), `SpecialCasing.txt` (SHA-256 `8538dea5...`), `WordBreakTest.txt` (SHA-256 `3dd70c07...`), `SentenceBreakTest.txt` (SHA-256 `84ca7516...`).
   - `unicode-org/cldr` tag `release-48-2` (`11299982335beb974c1c63c45265184e759c0f41`, UCA `17.0.0` `allkeys_CLDR.txt`): `CollationTest_CLDR_NON_IGNORABLE_SHORT.txt` (SHA-256 `7063c05a...`) and `CollationTest_CLDR_SHIFTED_SHORT.txt` (SHA-256 `51a2f9d9...`).
 - **Pinned offline snapshots:**
-  - Data IR: `tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz` (SHA-256 `718bf8d8e7f7bb278f065cd98089d3b93de497dd137c28045a1be776bd4eb1c0`).
-  - Conformance vectors: `tools/conformancegen/data/unicode18-text-vectors.json.gz` (SHA-256 `b4509639c636207bfff8fe054922b892c205f222bf8b92c2fd5e6deb56b5bbd3`).
+  - Data IR: `tools/cldrgen/data/unicode18-cldr48-text-ir.json.gz` (SHA-256 `3f7844c47f172e2f9fb8fb1de248c1163b2da6487b7d67d4721f43658d46a1c2`).
+  - Conformance vectors: `tools/conformancegen/data/unicode18-text-vectors.json.gz` (SHA-256 `b2c268ce9979d959b03e9acbb8e54f3aaf2b42c2aaf8e467bd4b47786d3247d1`).
 - **Scope & Coverage:**
+  - **Unicode 18.0.0 NFC Normalization (`text/normalize.blood`, `data/unicode_nfc.blood`):** Complete canonical decomposition + CCC canonical ordering + canonical composition with algorithmic Hangul (`U+AC00..U+D7A3`) and zero-alloc ASCII / `< U+0300` fast paths (`@budget(max_heap_allocs: 0)`). The stratified `blood test` conformance suite evaluates **1,452/1,452** rows (`7,260` strings across `c1..c5`) directly in `caps: []` tests, and all **20,171/20,171** upstream `NormalizationTest.txt` rows pass `100.0%` (`normalize_nfc`, `normalize_nfc_into`, and `is_nfc`).
   - **Locale-Aware Case Mapping (`text/case_map.blood`):** All **120/120** official Unicode 18.0.0 `SpecialCasing.txt` rules (unconditional multi-code-point expansions such as `ß` -> `SS`, `ﬁ` -> `FI`, `ΐ` -> `Ϊ́`, plus Greek `Final_Sigma`, Lithuanian `After_Soft_Dotted` / `More_Above` / `After_I`, Turkish & Azerbaijani dotted/dotless `i`/`İ`/`ı`/`I`, and Dutch `IJ` titlecasing).
   - **UAX #29 Word & Sentence Segmentation (`text/word_segmenter.blood`, `text/sentence_segmenter.blood`):** **1,944/1,944** (`100.0%`) official `WordBreakTest.txt` vectors and **512/512** (`100.0%`) official `SentenceBreakTest.txt` vectors, returning zero-copy `(u64, u64)` byte spans, plus CLDR 48.2 sentence-break suppression tables (`de`, `en`, `es`, `fr`, `it`, `pt`, `ru`).
   - **UCA 17.0.0 / CLDR 48.2 Collation (`collation/`):** Complete CLDR root DUCET (`allkeys_CLDR.txt`, 38,787 single-CP mappings + contractions + expansions + NFD + implicit CJK/unassigned weights) plus CLDR language tailorings (`de` standard/`phonebk`/`search`, `sv`, `es` standard/`trad`, `fr`/`fr-CA`/`-u-kb`, `pl`, `cs`, `tr`/`az`, `da`/`nb`/`nn`/`no`, `fi`, `sk`, `lt`, `ro`, `ru`, `el`, `he`, `ja`, `zh` `pinyin`/`stroke`) and Section 15 `COLLATION_TAILORINGS` in zero-copy `.bdat` v1 packs. The stratified `blood test` conformance suite evaluates **3,000/3,000** Non-Ignorable and **3,000/3,000** Shifted pairs directly in `caps: []` tests, and the full upstream suites (**206,298/206,298** Non-Ignorable + **227,809/227,809** Shifted = **434,107/434,107**, `100.0%`) pass with zero failures.

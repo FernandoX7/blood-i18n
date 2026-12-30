@@ -1,4 +1,4 @@
-# `blood-i18n` Architecture Reference (`v1.1.0`)
+# `blood-i18n` Architecture Reference (`v1.2.0`)
 
 This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.26`.
 
@@ -36,7 +36,7 @@ Library source files inside `pkg/i18n/` are mechanically checked to forbid:
 During the `v1.0.0` API freeze, we evaluated splitting HTML rendering into a separate `pkg/i18n_html/` package versus keeping `Dep { name: "html", source: .Blood }` in core `pkg/i18n/`. Core `pkg/i18n` retains `html` for three evidence-backed reasons:
 
 1. **Zero Capability or FFI Expansion:** Official `pkg/html` itself declares `caps: []` with zero C/FFI and zero `std.Unsafe`.
-2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 56 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`80,706` bytes (`0` host imports)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
+2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 58 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`76,261` bytes (`0` host imports)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
 3. **Unified `service i18n.Localizer` & `i18n.gen` Contract:** Keeping `html` in core preserves `Localizer.html`, `Localizer.html_into`, `Translator.html`, `CompiledMessage.format_html`, `FormatResult.to_html`, `parts_to_html`, and `i18n.gen`'s `*_html` codegen under a single zero-capability `i18n` package.
 
 ---
@@ -71,7 +71,7 @@ Following Blood's `pkg/` convention, 3+ related modules are grouped into interna
 |    number/{number, number_parse, currency, number_range, number_parts}.blood|
 |    datetime/{datetime*, relative_time, duration, skeleton,                  |
 |              date_range, date_parts}.blood                                  |
-|    text/{case_map, word_segmenter, sentence_segmenter}.blood                |
+|    text/{normalize, case_map, word_segmenter, sentence_segmenter}.blood     |
 |    collation/{tailoring, uca_nfd, uca_eval, uca_keys,                       |
 |               collator_simd, collator}.blood                                |
 +-----------------------------------------------------------------------------+
@@ -82,7 +82,8 @@ Following Blood's `pkg/` convention, 3+ related modules are grouped into interna
 |    data/provider.blood          (pure service DataProvider: Baked | Blob)   |
 |    data/blob*.blood             (zero-copy 16-section BDAT v1 reader)       |
 |    data/cldr_*.blood            (10 generated tree-shakeable CLDR tables)   |
-|    data/unicode_*.blood         (2 generated Unicode 18.0.0 tables)         |
+|    data/unicode_*.blood         (3 generated Unicode 18.0.0 tables:         |
+|                                  casing, break, compact NFC)                |
 +-----------------------------------------------------------------------------+
 ```
 
@@ -113,6 +114,7 @@ Runtime interpretation of complex ICU1 and MessageFormat 2.0 templates is avoide
 
 - **`Collator` (`collation/collator_simd.blood`):** When both strings are ASCII and the active tailoring does not reorder ASCII weights, `Collator.compare` runs a `std.simd.u8x16` vectorized fast path before falling back to stack-allocated NFD decomposition (`[0u32; 256]`) and UCA 17.0.0 multi-level collation element evaluation (`[0u32; 384]`), keeping both ASCII and short Unicode comparisons allocation-free.
 - **Unicode 18.0.0 BiDi (`locale/bidi.blood`):** `TextDirection.detect` and `detect_direction_bytes` scan UTF-8 bytes directly against compact `u64` bitsets (720 B exact `Bidi_Class=R|AL` across all 1,114,112 code points + 1,402 B BMP `L`), skipping balanced `FSI`/`LRI`/`RLI`..`PDI` spans per UAX #9 P2/P3 at 0 heap allocations.
+- **Unicode 18.0.0 NFC (`text/normalize.blood`, `data/unicode_nfc.blood`):** `is_nfc`, `normalize_nfc`, and `normalize_nfc_into` take a zero-allocation byte fast path for ASCII and `< U+0300` strings (`@budget(max_heap_allocs: 0)`), fall back to a compact 6.1 KB table with algorithmic Hangul (`U+AC00..U+D7A3`) and 64-scalar stack sorting + spill on non-NFC text, and are invoked inside MF2 variable/selector comparison only when `!is_nfc(s)`.
 - **UAX #29 Segmenters (`text/*_segmenter.blood`):** `WordSegmenter` and `SentenceSegmenter` are `Copy` cursors over `view str` returning `(u64, u64)` UTF-8 byte spans with zero allocations and CLDR 48.2 abbreviation suppression tables.
 
 ---
@@ -125,23 +127,24 @@ All Unicode data is generated deterministically offline by pure-stdlib Python sc
 Upstream Unicode Archives (SHA-256 pinned, fetched only during upgrades)
   ├── CLDR 48.2.3 JSON (cldr-48.2.3-json-full.zip)
   ├── CLDR release-48-2 (likelySubtags, localeCanonicalization, allkeys_CLDR, CollationTest)
-  ├── Unicode 18.0.0 UCD (DerivedBidiClass, SpecialCasing, WordBreakTest, SentenceBreakTest)
-  └── Unicode MF2 WG LDML48.2 (16 JSON test files, 461 cases)
+  ├── Unicode 18.0.0 UCD (DerivedBidiClass, UnicodeData, DerivedNormalizationProps, NormalizationTest, SpecialCasing, WordBreakTest, SentenceBreakTest)
+  └── Unicode MF2 WG LDML48.2 (16 JSON test files, 461 cases, 0 exclusions)
         │
         ▼ (compact offline IR snapshots in tools/*/data/*.json.gz)
   tools/cldrgen/cldrgen.py --check          tools/conformancegen/conformancegen.py --check
         │                                             │
-        ├──► 12 tree-shakeable .blood tables          └──► 3 embedded conformance suites
+        ├──► 13 tree-shakeable .blood tables          └──► 3 embedded conformance suites
         │    (pkg/i18n/data/{cldr,unicode}_*.blood)        (pkg/i18n/tests/conformance_*.blood)
         └──► 16-section zero-copy .bdat v1 binary packs
-             (core.bdat, full.bdat, or custom --locales packs)
+             (cldr48-core.bdat, cldr48-full.bdat, or custom --locales packs;
+              published deterministically with SHA256SUMS.txt on v* tags via release.yml)
 ```
 
 ### Pure `service i18n.DataProvider` & 16-Section `BDAT` v1 Format
 
 `service DataProvider` (`pkg/i18n/data/provider.blood`) decouples formatting algorithms from data storage using Blood algebraic effects (`caps: []`, zero host I/O):
 
-- **`DataProvider.Baked`:** Serves the lean `--profile core` tables compiled directly into `pkg/i18n/data/cldr_*.blood`. Mechanically generated O(1) fast paths handle the hottest locales/currencies while binary-searched deduplicated byte pools handle the full global matrix (all 224 cardinal plurals, 108 ordinal plurals, 91 plural ranges, 166 ISO 4217 currencies, 255 territories, and 37 core locales' symbols/dates/units/display names).
+- **`DataProvider.Baked`:** Serves the lean `--profile core` tables compiled directly into `pkg/i18n/data/cldr_*.blood`. Mechanically generated O(1) fast paths (top cardinal/ordinal rules, core `number_symbols`/`default_ns`, O(1) `std.u64.popcount`-indexed 18-bit date and 48-bit unit tables) keep hot paths at native speed while binary-searched deduplicated byte pools handle the full global matrix (all 224 cardinal plurals, 108 ordinal plurals, 91 plural ranges, 166 ISO 4217 currencies, 255 territories, and 37 core locales' symbols/dates/units/display names).
 - **`DataProvider.Blob(provider)`:** Wraps `BlobProvider.from_bytes(move bytes)` over a 16-section `BDAT` v1 binary pack (`MAX_DATA_BLOB_BYTES` = 32 MiB):
   - Header validation checks magic `"BDAT"`, version `1`, endian-safe section directory (12, 15, or 16 sections for backward compatibility), FNV-1a payload checksum, overflow-safe section offsets, and `std.bytes.validate_utf8` on the Section 0 string pool -- verified at **0 heap allocations** (`@budget(max_heap_allocs: 0)`).
   - Sections 0..15 cover: string pool, plural rules & ranges, currencies & territories, likely subtags & aliases, number symbols & compact tiers, calendar months/weekdays/quarters/eras/dayPeriods, display names, measure units & per-patterns, range patterns, date skeletons & interval patterns, and Section 15 `COLLATION_TAILORINGS`.
@@ -187,4 +190,4 @@ Every parser and formatter obeys four uniform engineering laws enforced by tests
 1. **Overflow-Safe Arithmetic:** Default `@overflow(trap)` is preserved everywhere; bounds checks use `a > limit || b > limit - a`, and signed integer formatting uses `std.i64.unsigned_abs` (safe for `i64.MIN`).
 2. **Explicit DoS Caps:** All 20 `MAX_*` constants in `pkg/i18n/i18n.blood` plus companion bounds (`MAX_ZONE_ID_LEN`, `MIN/MAX_TIMESTAMP_SECS`, `MAX_URL_PATH_LEN`, `MAX_HREFLANG_URL_LEN`) reject hostile inputs atomically with typed `Error` variants.
 3. **Context-Appropriate Output Escaping:** `html.escape_text_into` + `html.Url.parse` + 17-tag allowlist in HTML (`i18n`, `i18n.http`, `i18n.ui`); `std.text.escape_term_hazards` + strict control/BiDi URL rejection in terminals (`i18n.tui`, `CatalogAudit`).
-4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 31 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` -> dev & `--release --guard` tests -> 12 isolated examples + `i18n.gen` golden E2E -> 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof.
+4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 32 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` + `arch_docs.py` -> dev & `--release --guard` tests -> 12 isolated examples + `GUIDE.md` + `core`/`full`/`subset` `.bdat` E2E + `i18n.gen` golden E2E -> dual 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof. Tag pushes (`v*`) run `.github/workflows/release.yml` to verify `cldrgen.py --check`, smoke-test `cldr48-core.bdat`/`cldr48-full.bdat`, and attach deterministic `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.

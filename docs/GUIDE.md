@@ -1,6 +1,6 @@
-# `blood-i18n` Developer Guide (`v1.1.0`)
+# `blood-i18n` Developer Guide (`v1.2.0`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.1.0`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.2.0`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -15,7 +15,7 @@ A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and Web
 3. [Algebraic Effect `service i18n.Localizer` & Pseudolocalization](#algebraic-effect-service-i18nlocalizer--pseudolocalization)
 4. [Unicode MessageFormat 2.0 (LDML Part 9), Custom Functions & BiDi Safety](#unicode-messageformat-20-ldml-part-9-custom-functions--bidi-safety)
 5. [Numbers, Currencies, Units, Durations, Dates, Ranges & Parts](#numbers-currencies-units-durations-dates-ranges--parts)
-6. [Collation, Locale-Aware Case Mapping & UAX #29 Segmentation](#collation-locale-aware-case-mapping--uax-29-segmentation)
+6. [Collation, Unicode 18.0.0 NFC, Case Mapping & UAX #29 Segmentation](#collation-locale-aware-case-mapping--uax-29-segmentation)
 7. [Compile-Time Type-Safe Codegen (`i18n.gen`) & TMS Interop](#compile-time-type-safe-codegen-i18ngen--tms-interop)
 8. [HTTP Server Middleware (`i18n.http`)](#http-server-middleware-i18nhttp)
 9. [Timezone-Aware Zoned Formatting (`i18n.time`)](#timezone-aware-zoned-formatting-i18ntime)
@@ -42,26 +42,26 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n" }
         }
         // Optional companion packages (include only what your app uses):
         Dep {
             name: "i18n.time"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_time" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_time" }
             caps: [.Fs]
         }
         Dep {
             name: "i18n.http"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_http" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_http" }
             caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
         }
         Dep {
             name: "i18n.ui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_ui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_ui" }
         }
         Dep {
             name: "i18n.tui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_tui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_tui" }
             caps: [.Env]
         }
     ]
@@ -174,7 +174,7 @@ See [examples/06_localizer_service_pseudo.blood](../examples/06_localizer_servic
 <a id="unicode-messageformat-20-ldml-part-9-custom-functions--bidi-safety"></a>
 ## 4. Unicode MessageFormat 2.0 (LDML Part 9), Custom Functions & BiDi Safety
 
-`blood-i18n` auto-dispatches Unicode MessageFormat 2.0 templates (`.input`, `.local`, `.match`, `{$var}`, `{#tag}`) alongside legacy ICU1 syntax (`{count, plural, ...}`), passing **450/450** non-NFC official Unicode MF2 WG `LDML48.2` tests.
+`blood-i18n` auto-dispatches Unicode MessageFormat 2.0 templates (`.input`, `.local`, `.match`, `{$var}`, `{#tag}`) alongside legacy ICU1 syntax (`{count, plural, ...}`), passing **461/461 (`100.0%`)** of the official Unicode MF2 WG `LDML48.2` conformance suite (including Unicode 18.0.0 NFC variable and `:string` selector canonicalization with `0` exclusions).
 
 ### Built-In MF2 Functions
 
@@ -296,6 +296,18 @@ assert search.contains("Crème brûlée", "creme")
 ```
 
 For repeated comparisons over large lists, pre-compute reusable sort keys into a `std.bytes.Bytes` buffer with `coll.sort_key_into(s, mut buf)` (0 heap allocations once sized).
+
+### Unicode 18.0.0 NFC Normalization (`NormalizationTest.txt` 100%)
+
+```blood
+assert i18n.is_nfc("caf\u{00E9}")
+assert !i18n.is_nfc("cafe\u{0301}")
+assert i18n.normalize_nfc("cafe\u{0301}") == "caf\u{00E9}"
+
+// Zero-allocation buffer-reusing writer (0 heap allocs on ASCII / already-NFC strings):
+let buf = std.bytes.Bytes.with_capacity(64u64)
+i18n.normalize_nfc_into("cafe\u{0301}", mut buf)
+```
 
 ### Locale-Aware Case Mapping (`SpecialCasing.txt` 120/120)
 
@@ -469,7 +481,7 @@ See [examples/02_http_negotiation.blood](../examples/02_http_negotiation.blood) 
 
 Core `pkg/i18n` embeds a compact, tree-shakeable `--profile core` dataset (`DataProvider.Baked`: all 224 cardinal plurals, 108 ordinal plurals, 91 plural ranges, 166 ISO 4217 currencies, 37 core locales' symbols/dates/units/display names, and UCA/CLDR collation + UAX #29 tables).
 
-Applications needing all 459 CLDR number locales and 7,788 global likely subtags can compile a deterministic 16-section binary `.bdat` v1 pack offline and load it with zero payload copying (`BlobProvider.from_bytes` verified at `0` heap allocations):
+Applications needing all 459 CLDR number locales and 7,788 global likely subtags can download the deterministic `cldr48-core.bdat` / `cldr48-full.bdat` (+ `SHA256SUMS.txt`) assets from each GitHub Release, or compile a custom 16-section binary `.bdat` v1 pack offline and load it with zero payload copying (`BlobProvider.from_bytes` verified at `0` heap allocations):
 
 ```sh
 # Generate full world pack or a custom app locale subset:
@@ -492,8 +504,8 @@ provide {
 
 Compile with `--release --opt z --lto full --frozen` so LLVM LTO tree-shakes every unused table and companion feature automatically:
 
-1. **Minimal Core Profile (`~81 KB`, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`80,706` B verified on Blood `0.0.26`, `<= 90,000` B budget).
-2. **Full Interactive Web Profile (`~331 KB` macOS / `~342 KB` Linux, `<= 360 KB` budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time`.
+1. **Minimal Core Profile (`~76 KB`, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B verified on Blood `0.0.26`, `<= 90,000` B budget).
+2. **Full Interactive Web Profile (`~338 KB` macOS / `~348 KB` Linux, `<= 360 KB` budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time`.
 3. **Avoid accidental table pulls:** Keep `Collator` (38,787-entry DUCET), `WordSegmenter`/`SentenceSegmenter`, and `i18n.gen` out of tiny WASM entrypoints unless needed -- each data module (`data/cldr_*.blood`) is split into independent constants specifically for LTO dead-code elimination.
 
 ---

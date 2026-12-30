@@ -3,7 +3,7 @@
 namespace i18n.ui
 
 /// Semantic version string of the `i18n.ui` companion package.
-pub const VERSION: str = "1.1.0"
+pub const VERSION: str = "1.2.0"
 
 /// Semantic `ui.tokens.TextStyle` palette used by `parts_to_rich_doc` when lowering
 /// structured `i18n.MessagePart` spans into a `ui.tokens.RichDoc`.
