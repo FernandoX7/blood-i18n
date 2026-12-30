@@ -68,8 +68,8 @@ jobs:
           for profile, fname in (("core", "cldr48-core.bdat"), ("full", "cldr48-full.bdat")):
               p = pathlib.Path("dist") / fname
               got_sha = hashlib.sha256(p.read_bytes()).hexdigest()
-              want_sha = lock["bdat_packs"][profile]["sha256"]
-              want_bytes = lock["bdat_packs"][profile]["bytes"]
+              want_sha = lock["bdat_profiles"][profile]["sha256"]
+              want_bytes = lock["bdat_profiles"][profile]["bytes"]
               if got_sha != want_sha or p.stat().st_size != want_bytes:
                   sys.exit(f"error: {fname} drifted from cldr-lock.json ({got_sha} != {want_sha})")
               print(f"ok: {fname} ({p.stat().st_size:,} B, sha256={got_sha})")
