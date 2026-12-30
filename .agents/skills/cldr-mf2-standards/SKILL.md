@@ -9,7 +9,7 @@ description: "Verify BCP 47 locales, RFC 9110/4647 negotiation, CLDR v48 6-form 
 
 - **BCP 47 / RFC 5646 (`pkg/i18n/locale/`):** Preserve strict canonicalization (including alphabetically sorted `Locale.variants`), `Locale.with_hour_cycle`, CLDR v48 aliases, likely subtags, 37-script RTL directionality, and `MAX_LOCALE_TAG_LEN` / `MAX_VARIANT_COUNT` caps.
 - **RFC 9110 / RFC 4647 (`pkg/i18n/locale/negotiate.blood`):** Keep exact integer `q` thousandths (`0..=1000`), `;q=0` exclusions, `negotiate_lookup_opt` / `negotiate_lookup_ranges_opt` (shared with `i18n.http`), script/region affinity, and `MAX_ACCEPT_LANGUAGE_*` caps.
-- **CLDR v48 Plurals (`plural.blood`, `plural_operands.blood`, `data/cldr_plurals.blood`):** Verify all 6 categories (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) on exact `PluralOperands` (`i, v, w, f, t, c`) across all ~224 cardinal, ~108 ordinal, and ~91 `plural_range` rules, keeping `required_plural_categories` synchronized with the rule evaluators.
+- **CLDR v48 Plurals (`plural.blood`, `plural_operands.blood`, `data/cldr_plurals.blood`):** Verify all 6 categories (`Zero`, `One`, `Two`, `Few`, `Many`, `Other`) on exact `PluralOperands` (`i, v, w, f, t, c`) across all 224 cardinal, 108 ordinal, and 91 `plural_range` rules, keeping `required_plural_categories` synchronized with the rule evaluators.
 
 ## 2. Exact Numeric, Currency, Unit, Date, Display & DataProvider Standards
 

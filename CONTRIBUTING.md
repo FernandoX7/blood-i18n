@@ -38,7 +38,7 @@ See [AGENTS.md](AGENTS.md) and [.agents/skills/blood-ground-truth/SKILL.md](.age
 
 ## Verification Gates
 
-Run the full 8-stage gate (harness, architecture, sensor regression tests, `blood check`, `blood lint --dead`, tests, `--release --guard`, examples, and 0-import WASM) before opening a pull request:
+Run the full 8-stage gate (harness, architecture, sensor regression tests, CLDR/conformance determinism, `blood check`, `blood lint --dead` + `lexicon: true` + `arch_docs.py`, tests, `--release --guard`, examples + `.bdat` E2E, `i18n.gen` codegen, and dual 0-import WASM) before opening a pull request:
 
 ```sh
 ./scripts/gate.sh
@@ -47,7 +47,7 @@ Run the full 8-stage gate (harness, architecture, sensor regression tests, `bloo
 For deeper testing after touching parsers, numeric routines, or formatters:
 
 ```sh
-# Coverage-guided VM fuzzing across all 30+ fuzz targets (core + all 4 companions)
+# Coverage-guided VM fuzzing across all 34 fuzz targets (core + all 4 companions)
 blood test --fuzz 10s --tag fuzz
 
 # Native AddressSanitizer and UndefinedBehaviorSanitizer suites

@@ -15,7 +15,7 @@ Every PR and release change must pass `./scripts/gate.sh`:
 4. `blood test` (dev + VM fuzz seeds across `workspace.blood` members `pkg/i18n` and `pkg/i18n_{time,http,ui,tui}`)
 5. `blood test --release --guard --skip-tag fuzz`
 6. `workspace.blood` & `pkg/i18n/package.blood` `caps: []` / zero-FFI check
-7. `./scripts/verify-examples.sh` (all 12 examples + `docs/GUIDE.md` snippet/CLI check + 37-locale Baked-vs-Blob `cldr48-core.bdat` parity) & `./scripts/verify-codegen.sh`
+7. `./scripts/verify-examples.sh` (all 12 examples + `docs/GUIDE.md` snippet/CLI check + 37-locale `cldr48-core.bdat`, 12-locale global `cldr48-full.bdat`, and 6-locale `--locales` subset E2E) & `./scripts/verify-codegen.sh`
 8. `./scripts/verify-wasm.sh` (dual full `<= 360,000` B + minimal core-only `<= 90,000` B `wasm32-unknown-unknown` `--release --opt z --lto full --frozen` cdylibs, `0` host imports, strict Node.js execution in CI)
 
 ## 2. Deep Verification (Before Tagging or After Parser/Perf Changes)
@@ -44,5 +44,5 @@ Never fabricate benchmark numbers. Every performance figure in `README.md` or `d
 - Keep root `AGENTS.md` `<= 100` lines and every nested `**/AGENTS.md` `<= 80` lines.
 - Keep the repository 100% agent-agnostic: zero tool-specific instruction files or vendor config directories (`scripts/check-harness.py` rejects them mechanically).
 - Keep all 4 roles in `.agents/roles/` covering 100% of repo files (including `workspace.blood`, `blood-lint.json`, `pkg/i18n` subfolders, and `pkg/i18n_{time,http,ui,tui}`) with zero overlaps, and keep every skill in `.agents/skills/<name>/SKILL.md` valid (`name` matches folder, concise `description` `<= 300` chars, body `<= 150` lines) and referenced in roles, `.agents/AGENTS.md`, and root `AGENTS.md`.
-- Keep `.github/workflows/ci.yml` SHA-pinned (`uses: ...@<40-hex>`), `permissions: contents: read`, `persist-credentials: false`, `timeout-minutes` set, and `BLOOD_VERSION` + `BLOOD_LINUX_X86_64_SHA256` synced with `workspace.blood`, `examples/package.blood`, and release `SHA256SUMS.txt`.
+- Keep `.github/workflows/ci.yml` and `.github/workflows/release.yml` SHA-pinned (`uses: ...@<40-hex>`), `persist-credentials: false`, `timeout-minutes` set, and `BLOOD_VERSION` + `BLOOD_LINUX_X86_64_SHA256` synced with `workspace.blood`, `examples/package.blood`, and release `SHA256SUMS.txt` (`ci.yml`: `permissions: contents: read`; `release.yml`: tag-only `on.push.tags: ["v*"]` with scoped `contents: write`).
 - Keep `.githooks/pre-commit` and `scripts/gate.sh` identical on `blood lint --dead --entry ...` flags. Do not place `.md` files inside `.githooks/`.

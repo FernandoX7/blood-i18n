@@ -1,13 +1,13 @@
 # `.agents` Harness Map
 
-Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.26`, `v1.2.0`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
+Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.26`, `v1.2.1`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
 
 ## Specialist Roles (`.agents/roles/`)
 
 Every file in the repo has exactly one owner (zero overlap, enforced by `scripts/check-harness.py`):
 
-- [`core-standards-engineer.md`](roles/core-standards-engineer.md): Core `pkg/i18n/{i18n,plural,plural_operands,units,measure,measure_types,display_names,list}.blood`, `pkg/i18n/{data,locale,number,datetime,text,collation}/`, `tools/cldrgen/`, and the 12 core test suites in `pkg/i18n/tests/`.
-- [`message-catalog-engineer.md`](roles/message-catalog-engineer.md): `pkg/i18n/{message,message_parts}.blood`, `pkg/i18n/{mf2,catalog,gen}/`, and the 7 message/MF2/Localizer/TMS/codegen test suites in `pkg/i18n/tests/`.
+- [`core-standards-engineer.md`](roles/core-standards-engineer.md): Core `pkg/i18n/{i18n,plural,plural_operands,units,measure,measure_types,display_names,list}.blood`, `pkg/i18n/{data,locale,number,datetime,text,collation}/`, `tools/cldrgen/`, and all 13 core test suites in `pkg/i18n/tests/`.
+- [`message-catalog-engineer.md`](roles/message-catalog-engineer.md): `pkg/i18n/{message,message_parts}.blood`, `pkg/i18n/{mf2,catalog,gen}/`, and all 8 message/MF2/Localizer/TMS/codegen test suites in `pkg/i18n/tests/`.
 - [`ecosystem-bridges-engineer.md`](roles/ecosystem-bridges-engineer.md): First-party companion packages `pkg/i18n_time/`, `pkg/i18n_http/`, `pkg/i18n_ui/`, and `pkg/i18n_tui/`.
 - [`docs-qa-release-auditor.md`](roles/docs-qa-release-auditor.md): `workspace.blood`, `package.lock`, `blood-lint.json`, `pkg/i18n/package.blood`, root & nested `AGENTS.md` (`pkg/i18n/`, `pkg/i18n/tests/`, `tools/`), `.agents/`, `.githooks/`, `.github/`, `assets/`, `docs/`, `examples/`, `scripts/`, `tools/conformancegen/`, and `pkg/i18n/tests/{bench_tests,conformance_*,verify_fuzz*}.blood`.
 

@@ -1,6 +1,6 @@
 # blood-i18n Agent Map
 
-Pure-Blood (`0.0.26`) workspace (`v1.2.0`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
+Pure-Blood (`0.0.26`) workspace (`v1.2.1`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
 
 **Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version` and `blood update --check` at session start, then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the `v1.0.0` SemVer stability policy.
 
@@ -23,7 +23,7 @@ python3 -B tools/cldrgen/cldrgen.py --check # Offline SHA-256 lock + byte-for-by
 python3 -B tools/conformancegen/conformancegen.py --check # Offline SHA-256 lock + byte-for-byte check for MF2 WG & CLDR v48 conformance
 blood test --fuzz 10s --tag fuzz       # Coverage-guided VM fuzzing across all fuzz targets
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer suite
-blood bench --samples 5                # Statistical microbenchmarks (-O3; use --compare for diffs)
+blood bench --samples 10               # Statistical microbenchmarks (-O3; use --compare for diffs)
 ```
 
 One-time local hook setup: `git config core.hooksPath .githooks`

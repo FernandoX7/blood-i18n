@@ -4,8 +4,8 @@ Path-scoped rules for GitHub Actions CI workflows and issue/PR templates on Bloo
 
 ## Non-Discoverable Invariants
 
-1. **Toolchain & Checksum Pinning (`.github/workflows/ci.yml`):**
-   - `env.BLOOD_VERSION` (`0.0.26`) MUST match `workspace.blood` `toolchain` and `examples/package.blood` `toolchain` (enforced by `scripts/check-harness.py` and `scripts/check-arch.py`).
+1. **Toolchain & Checksum Pinning (`.github/workflows/{ci,release}.yml`):**
+   - `env.BLOOD_VERSION` (`0.0.26`) and `env.BLOOD_LINUX_X86_64_SHA256` MUST stay synchronized across `ci.yml`, `release.yml`, `workspace.blood`, and `examples/package.blood` (enforced by `scripts/ci_audit.py` and `scripts/arch_workspace.py`).
    - Always verify the downloaded Blood tarball against the release `SHA256SUMS.txt` (`BLOOD_LINUX_X86_64_SHA256`) with `sha256sum -c -`.
 2. **Supply-Chain & Least-Privilege Defaults (mechanically checked):**
    - Pin EVERY `uses:` action to a full 40-hex commit SHA (never floating `@v4` tags).

@@ -324,10 +324,15 @@ class CiWorkflowParityTests(unittest.TestCase):
                 '// toolchain: "0.0.26"\nPackage { toolchain: "0.0.26" }\n', encoding="utf-8"
             )
             (root / ".github" / "workflows" / "ci.yml").write_text(
-                'env:\n  BLOOD_VERSION: "0.0.26"\npermissions:\n  contents: read\n'
+                'env:\n  BLOOD_VERSION: "0.0.26"\n  BLOOD_LINUX_X86_64_SHA256: "aaaa"\npermissions:\n  contents: read\n'
                 "jobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
                 "      - run: 'sha256sum -c - && ./scripts/gate.sh'\n"
                 "---\npermissions:\n  contents: write\n",
+                encoding="utf-8",
+            )
+            (root / ".github" / "workflows" / "release.yml").write_text(
+                'on:\n  push:\n    tags: ["v*"]\nenv:\n  BLOOD_VERSION: "0.0.26"\n  BLOOD_LINUX_X86_64_SHA256: "bbbb"\n'
+                "permissions:\n  contents: write\njobs:\n  p:\n    timeout-minutes: 10\n    steps: []\n",
                 encoding="utf-8",
             )
             (root / ".github" / "workflows" / "bad.yml").write_text("just a string\n", encoding="utf-8")
@@ -335,7 +340,10 @@ class CiWorkflowParityTests(unittest.TestCase):
 
             errs: list[str] = []
             check_ci_and_sync(errs, root)
-            self.assertTrue(any("toolchain mismatch" in e for e in errs), errs)
+            self.assertTrue(any("toolchain mismatch" in e and "ci.yml" in e for e in errs), errs)
+            self.assertTrue(any("toolchain mismatch" in e and "release.yml" in e for e in errs), errs)
+            self.assertTrue(any("BLOOD_LINUX_X86_64_SHA256" in e for e in errs), errs)
+            self.assertTrue(any("cldrgen.py --check" in e for e in errs), errs)
             self.assertTrue(any("single YAML document" in e for e in errs), errs)
             self.assertTrue(any("must not grant write permissions" in e for e in errs), errs)
             self.assertTrue(any("bad.yml: workflow must be a YAML mapping" in e for e in errs), errs)

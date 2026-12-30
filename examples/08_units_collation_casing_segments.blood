@@ -1,7 +1,6 @@
-/// Showcase of Phase 6 + Phase 7 pure-Blood `v0.5.0` capabilities: universal
-/// CLDR `MeasureUnit` (simple + compound `Per`), `DurationFormat`, localized
-/// currency/date ranges, CLDR `DateSkeleton`, UCA/CLDR `Collator` (tailorings,
-/// numeric sort, accent-insensitive `contains`), locale-aware case mapping
+/// Pure-Blood formatting & text showcase: universal CLDR `MeasureUnit` (simple + compound `Per`),
+/// `DurationFormat`, localized currency/date ranges, CLDR `DateSkeleton`, UCA/CLDR `Collator`
+/// (tailorings, numeric sort, accent-insensitive `contains`), locale-aware case mapping
 /// (`tr`, `el`, `nl`, `de`), and zero-copy UAX #29 `WordSegmenter` +
 /// CLDR-suppressed `SentenceSegmenter`.
 namespace i18n_examples.units_collation_casing_segments

@@ -13,7 +13,7 @@ re:(?i)(?:^|[\s`"'(\[/])(?:_agents?|\.github/(?:instructions|prompts|agents)|\.(
 # Deprecated Gemini CLI (replaced by Antigravity `agy`)
 re:(?i)\bgemini[\s-]+cli\b
 
-# Retired monolithic contributor skill (split into 3 progressive skills)
+# Retired monolithic contributor skill (split into 4 progressive skills)
 blood-i18n-contributor
 
 # Superseded pre-0.0.26 Blood toolchain versions (prose and manifest pins)

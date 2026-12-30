@@ -3,6 +3,15 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-30
+
+Strictly **100% SemVer patch release** with zero API additions and zero breaking changes across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).
+
+### Changed
+- **README & 15-Language Documentation Parity (`README.md`, `docs/i18n/README.<lang>.md`):** Added a scannable "Why `blood-i18n`?" differentiator table, synced all 14 localized READMEs in idiomatic native prose (fixing broken nested-parenthesis WASM wording, missing Unicode 18.0.0 NFC coverage, stale `v1.0.0` roadmap prose, and benchmark workload labels), documented both macOS (`76,261` B core / `338,190` B full) and Ubuntu CI (`78,699` B core / `347,867` B full) 0-import WASM sizes, and refreshed all 31 live `-O3` benchmark measurements (`blood bench --samples 10`).
+- **Technical Docs Clarity & Accuracy (`docs/{GUIDE,ARCHITECTURE,CONFORMANCE,ROADMAP}.md`, `SECURITY.md`, `CONTRIBUTING.md`):** Added copy-pasteable `curl` + `sha256sum -c` instructions for prebuilt GitHub Release `.bdat` packs (`cldr48-core.bdat`, `cldr48-full.bdat`, `SHA256SUMS.txt`), synchronized Section 6 heading with TOC in `docs/GUIDE.md`, updated `docs/ARCHITECTURE.md` module diagrams to list all split `number/`/`datetime/`/`gen/` files, aligned `allowlisted_html_tag` aliases (`u`/`underline`, `del`/`s`/`strike`) and internal `MAX_XLIFF_ATTRS = 32` wording in `SECURITY.md`, and polished example/benchmark comments.
+- **AI Harness Zero-Drift & CI Release-Sync Sensor (`AGENTS.md`, `.agents/`, `scripts/ci_audit.py`, `scripts/sensor_tests_ci.py`):** Synced all 13 `AGENTS.md` files, 4 `.agents/roles/` specs (13 core test suites, 8 message test suites, `verify_fuzz_phase11_tests.blood`), and 4 `.agents/skills/` playbooks to exact `v1.2.1` counts and workflows, and extended `scripts/ci_audit.py` + `scripts/sensor_tests_ci.py` to mechanically verify `.github/workflows/release.yml` `BLOOD_VERSION`, `BLOOD_LINUX_X86_64_SHA256`, `sha256sum -c -`, and `cldrgen.py --check` sync against `ci.yml` and `workspace.blood`.
+
 ## [1.2.0] - 2026-12-29
 
 Strictly **100% SemVer backward-compatible with `v1.0.0` and `v1.1.0`**: zero breaking changes to any exported API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).

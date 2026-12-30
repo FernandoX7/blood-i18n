@@ -40,7 +40,7 @@ pub fn bench_negotiate_lookup(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Benchmark zero-allocation CLDR cardinal plural evaluation across English, Polish, Russian, French.
+/// Benchmark zero-allocation CLDR cardinal plural evaluation across Polish, Russian, and French.
 pub fn bench_plural_cardinal(mut b: std.perf.Bencher) -> u64 {
     let pl = bench_loc("pl"); let ru = bench_loc("ru"); let fr = bench_loc("fr")
     let acc = 0u64; let n = 0i64
