@@ -83,7 +83,7 @@ All public parsers enforce strict upfront bounds in `pkg/i18n/i18n.blood` (and c
 - **`i18n.ui` XSS-Safe Rich Text & Links:**
   - `safe_link_href` validates link `href` attributes via `html.Url.parse` (matching core `parts_to_html` allowed schemes), and `parts_to_rich_doc` / `render_parts_interactive` bound nested tag stacks by `i18n.MAX_TEMPLATE_DEPTH`.
 - **`i18n.time` Bounds & Path Safety:**
-  - `unix_secs_to_timestamp` and MF2 `:time:zoned` range-check Unix seconds against `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]` before computing `std.time.Timestamp { ns: unix_secs * 1_000_000_000i64 }`, failing recoverably with `TimeError` (`i18n.time.Error.TimestampOutOfRange`) instead of trapping on `i64` overflow.
+  - `unix_secs_to_timestamp` and MF2 `:time:zoned` range-check Unix seconds against `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]` before computing `std.time.Timestamp { ns: unix_secs * 1_000_000_000i64 }`, failing recoverably with `i18n.time.Error.TimestampOutOfRange` instead of trapping on `i64` overflow.
   - `load_zone` and `load_zone_from_dir` enforce `MAX_ZONE_ID_LEN` (`128`) and `time.is_valid_zone_name` path-traversal validation before delegating to `pkg/time`.
 
 ## Supported Versions

@@ -181,6 +181,7 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 "Start blood daemon before check",
                 "Set BLOOD_DAEMON_SOCK=/tmp/sock",
                 "Use std.bytes.Writer for buffers",
+                "Fails with TimeError on overflow",
             ]
             for idx, line in enumerate(bad_lines):
                 rel = f"docs/case_{idx}.md"
@@ -278,13 +279,18 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
             all_r = " ".join(f"[{lg}](docs/i18n/README.{lg}.md)" for lg in langs)
             (root / "README.md").write_text(
                 '<p><img src="https://img.shields.io/badge/a-b"><a href="docs/GUIDE.md">G</a></p>\n'
+                '<a id="why-blood-i18n"></a>\n'
+                '| `i18n.bench_demo` | Demo | `10.54` | `10.71` |\n'
                 '![m](assets/blood-i18n-mark.svg) [A](docs/ARCHITECTURE.md) [C](docs/CONFORMANCE.md) [R](docs/ROADMAP.md)\n'
                 f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" {all_r}\n',
                 encoding="utf-8",
             )
             for lg in langs:
                 others = " ".join(f"[{o}](README.{o}.md)" for o in langs if o != lg)
+                extra = "" if lg == "es" else '<a id="why-blood-i18n"></a>\n'
+                bench = '| `i18n.bench_demo` | Demo | `99.99` | `10.71` |\n' if lg == "fr" else '| `i18n.bench_demo` | Demo | `10.54` | `10.71` |\n'
                 (root / "docs" / "i18n" / f"README.{lg}.md").write_text(
+                    f'{extra}{bench}'
                     '![m](../../assets/blood-i18n-mark.svg) [G](../GUIDE.md) [A](../ARCHITECTURE.md) [C](../CONFORMANCE.md) [R](../ROADMAP.md)\n'
                     f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
                     encoding="utf-8",
@@ -294,3 +300,5 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
             rl = check_markdown_links(rf, p_errs, root)
             check_readme_parity(rl, p_errs, root)
             self.assertTrue(any("not the badge row" in e for e in p_errs), p_errs)
+            self.assertTrue(any("README.es.md" in e and "anchors drift" in e for e in p_errs), p_errs)
+            self.assertTrue(any("README.fr.md" in e and "benchmark table" in e for e in p_errs), p_errs)

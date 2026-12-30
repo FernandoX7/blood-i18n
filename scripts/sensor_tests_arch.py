@@ -301,9 +301,11 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
                 (tmp / d).mkdir()
             shutil.copy2(REPO_ROOT / ".githooks" / "pre-commit", tmp / ".githooks" / "pre-commit")
             sensors_log = tmp / "sensors.log"
+            docs_log = tmp / "docs.log"
             for rel, body in (
                 ("scripts/check-harness.py", "print('ok')\n"),
                 ("scripts/check-arch.py", "print('ok')\n"),
+                ("scripts/arch_docs.py", f"import pathlib; pathlib.Path({str(docs_log)!r}).write_text('ran\\n', encoding='utf-8')\n"),
                 ("scripts/test-sensors.py", f"import pathlib; pathlib.Path({str(sensors_log)!r}).write_text('ran\\n', encoding='utf-8')\n"),
                 ("scripts/noop.sh", "#!/usr/bin/env bash\ntrue\n"),
                 ("dummy.blood", "namespace i18n\n"),
@@ -326,19 +328,21 @@ class FuzzBenchmarkAndHookTests(unittest.TestCase):
             fake_blood.chmod(fake_blood.stat().st_mode | stat.S_IXUSR)
             env = {**os.environ, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1"}
 
-            # Positive control: staged markdown edit should NOT invoke blood
+            # Positive control: staged markdown edit should NOT invoke blood or arch_docs
             (tmp / "notes.md").write_text("# updated\n", encoding="utf-8")
             subprocess.run(["git", "add", "notes.md"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             self.assertFalse(log_file.exists())
+            self.assertFalse(docs_log.exists())
 
-            # Adversarial control: staged .blood deletion invokes check + lint --dead + lint --json
+            # Adversarial control: staged .blood deletion invokes check + lint --dead + lint --json + arch_docs
             subprocess.run(["git", "rm", "-q", "dummy.blood"], cwd=tmp, check=True)
             subprocess.run(["bash", ".githooks/pre-commit"], cwd=tmp, env=env, capture_output=True, check=True)
             logged = log_file.read_text(encoding="utf-8")
             self.assertIn("check", logged)
             self.assertIn("lint --dead", logged)
             self.assertIn("lint --json", logged)
+            self.assertTrue(docs_log.exists())
             self.assertFalse(sensors_log.exists())
 
             # Adversarial control 2: `git mv *.blood -> *.txt`, sensor edit, and blood-lint.json lexicon fail

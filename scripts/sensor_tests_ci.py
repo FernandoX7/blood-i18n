@@ -288,6 +288,7 @@ class CiWorkflowParityTests(unittest.TestCase):
             check_ci_and_sync(errs, wf_root)
             self.assertTrue(any("must not grant write permissions" in e for e in errs), errs)
             self.assertTrue(any("timeout-minutes" in e for e in errs), errs)
+            self.assertTrue(any("missing `BLOOD_LINUX_X86_64_SHA256`" in e for e in errs), errs)
 
             # 3) End-to-end check-harness.py CLI with BOTH ruby and PyYAML blocked fails on fallback
             res_fail = subprocess.run(
@@ -343,6 +344,7 @@ class CiWorkflowParityTests(unittest.TestCase):
             self.assertTrue(any("toolchain mismatch" in e and "ci.yml" in e for e in errs), errs)
             self.assertTrue(any("toolchain mismatch" in e and "release.yml" in e for e in errs), errs)
             self.assertTrue(any("BLOOD_LINUX_X86_64_SHA256" in e for e in errs), errs)
+            self.assertTrue(any("release.yml" in e and "sha256sum -c -" in e for e in errs), errs)
             self.assertTrue(any("cldrgen.py --check" in e for e in errs), errs)
             self.assertTrue(any("single YAML document" in e for e in errs), errs)
             self.assertTrue(any("must not grant write permissions" in e for e in errs), errs)
