@@ -306,7 +306,7 @@ def cmd_generate() -> int:
         f"[conformancegen] generated MF2 WG ({mf2_s['total_tests']}) + "
         f"CLDR v48 ({c_s['cardinal_samples']}+{c_s['ordinal_samples']}+{c_s['range_rules']}) + "
         f"Unicode18/UCA ({t_s['special_casing_entries']} sc, {t_s['word_break_tests']} wb, "
-        f"{t_s['sentence_break_tests']} sb, {t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']} uca)"
+        f"{t_s['sentence_break_tests']} sb, {t_s['nfc_rows']} nfc, {t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']} uca)"
     )
     return 0
 
@@ -348,7 +348,7 @@ def cmd_check() -> int:
     print(
         f"[conformancegen] ok (MF2 WG {mf2_s['total_tests']} + CLDR v48 {c_s['cardinal_samples']}+{c_s['ordinal_samples']}+"
         f"{c_s['range_rules']} + Unicode18/UCA {t_s['special_casing_entries']}+{t_s['word_break_tests']}+"
-        f"{t_s['sentence_break_tests']}+{t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']}, SHA-256 verified)"
+        f"{t_s['sentence_break_tests']}+{t_s['nfc_rows']}+{t_s['collation_non_ignorable_lines']}+{t_s['collation_shifted_lines']}, SHA-256 verified)"
     )
     return 0
 

@@ -114,7 +114,7 @@ def _collect_unit_width_items(
                     recs.append((uid, (pfx << 3) | 6, body))
                 else:
                     other_pat = pats.get("other")
-                    for cname, pat in sorted(pats.items()):
+                    for cname, pat in sorted(pats.items(), key=lambda kv: PLURAL_CAT_TO_ID.get(kv[0], 99)):
                         if cname not in PLURAL_CAT_TO_ID:
                             continue
                         if cname != "other" and other_pat is not None and pat == other_pat:
@@ -179,7 +179,7 @@ def _collect_unit_width_items(
                                 pool.add(b1)
                                 recs.append((uid, (lpfx << 3) | 6, b1))
                                 continue
-                for cname, pat in sorted(pats.items()):
+                for cname, pat in sorted(pats.items(), key=lambda kv: PLURAL_CAT_TO_ID.get(kv[0], 99)):
                     if cname not in PLURAL_CAT_TO_ID:
                         continue
                     if cname != "other" and other_pat is not None and pat == other_pat:
@@ -196,21 +196,36 @@ def _pack_unit_width(
     per_loc: list[tuple[int, list[tuple[int, int, str]]]],
     pool: CompressedStringPool,
 ) -> tuple[bytes, bytes, int, int]:
-    """Packs unit records into 4 bytes each: uid(6) | cat(3) | pfx(3) | so(14) | sl(6)."""
+    """Packs unit records into 3B each (`cat(3)|pfx(3)|so(13)|sl(5)`) with 11B `idx` (`k24(3)|start(2)|u48_mask(6)`)."""
     idx_buf = bytearray()
     rec_buf = bytearray()
     rec_count = 0
     for k24, recs in per_loc:
         start_i = rec_count
+        mask = 0
+        by_uid: dict[int, list[tuple[int, str]]] = {}
         for uid, pfx_cat, body in recs:
-            so, sl = pool.ref(body)
-            assert uid < 64 and so < 16384 and sl < 64, f"unit rec overflow: uid={uid} so={so} sl={sl}"
-            word = (uid & 0x3F) | ((pfx_cat & 0x3F) << 6) | ((so & 0x3FFF) << 12) | ((sl & 0x3F) << 26)
-            rec_buf.extend(word.to_bytes(4, "little"))
-            rec_count += 1
+            by_uid.setdefault(uid, []).append((pfx_cat, body))
+        for uid in sorted(by_uid):
+            assert 0 <= uid < 48
+            mask |= 1 << uid
+            group = by_uid[uid]
+            for gi, (pfx_cat, body) in enumerate(group):
+                cat = pfx_cat & 7
+                pfx = (pfx_cat >> 3) & 7
+                if gi < len(group) - 1:
+                    assert cat < 5, f"non-terminal unit rec has terminal cat={cat} uid={uid}"
+                else:
+                    assert cat in (5, 6), f"terminal unit rec missing other/*: cat={cat} uid={uid}"
+                so, sl = pool.ref(body)
+                assert so < 8192 and sl < 32, f"unit rec 3B overflow: uid={uid} so={so} sl={sl}"
+                w = (cat & 7) | ((pfx & 7) << 3) | ((so & 0x1FFF) << 6) | ((sl & 0x1F) << 19)
+                rec_buf.extend(bytes([w & 0xFF, (w >> 8) & 0xFF, (w >> 16) & 0xFF]))
+                rec_count += 1
         idx_buf.extend(
             bytes([(k24 >> 16) & 0xFF, (k24 >> 8) & 0xFF, k24 & 0xFF])
-            + pack_u16_le(start_i) + pack_u16_le(rec_count)
+            + pack_u16_le(start_i)
+            + mask.to_bytes(6, "little")
         )
     return bytes(idx_buf), bytes(rec_buf), rec_count, len(per_loc)
 
@@ -226,42 +241,47 @@ def _verify_unit_tables(
     en_k24 = pack_lang3_u32("en")
     pfx_map = {0: "", 1: "{0} ", 2: "{0}", 3: "{0}\u00a0", 4: "{0}\u202f"}
 
-    def find_range(idx: bytes, k24: int) -> tuple[int, int]:
-        cnt = len(idx) // 7
+    def lookup_rec(idx: bytes, recs: bytes, k24: int, uid: int, want: int, mode: str) -> str | None:
+        cnt = len(idx) // 11
+        found = -1
         for i in range(cnt):
-            off = i * 7
+            off = i * 11
             cur = (idx[off] << 16) | (idx[off + 1] << 8) | idx[off + 2]
             if cur == k24:
-                return int.from_bytes(idx[off + 3:off + 5], "little"), int.from_bytes(idx[off + 5:off + 7], "little")
-        return 0, 0
-
-    def rec_in(recs: bytes, s: int, e: int, uid: int, want: int, mode: str) -> str | None:
-        fb = None
-        for i in range(s, e):
-            w = int.from_bytes(recs[i * 4:i * 4 + 4], "little")
-            if (w & 0x3F) != uid:
-                continue
-            cat = (w >> 6) & 7
-            pfx = (w >> 9) & 7
-            so = (w >> 12) & 0x3FFF
-            sl = (w >> 26) & 0x3F
-            body = CompressedStringPool._decode(d1, d2_off, d2_buf, unit_strs[so:so + sl])[0].decode("utf-8")
-            suf = ""
-            if mode == "short_for_narrow":
-                if pfx in (5, 6, 7):
-                    pfx = 2
-            elif mode == "short":
-                pfx = {5: 1, 6: 3, 7: 4}.get(pfx, pfx)
-            elif mode == "long" and pfx >= 5:
-                if want != 1:
-                    suf = "a" if pfx == 7 else "s"
-                pfx = 3 if pfx == 6 else 1
-            val = pfx_map[pfx] + body + suf
-            if cat == want or cat == 6:
-                return val
-            if cat == 5:
-                fb = val
-        return fb
+                found = off
+                break
+        if found < 0:
+            return None
+        mask = int.from_bytes(idx[found + 5 : found + 11], "little")
+        bit = 1 << uid
+        if (mask & bit) == 0:
+            return None
+        skip = (mask & (bit - 1)).bit_count()
+        pos = int.from_bytes(idx[found + 3 : found + 5], "little") * 3
+        while skip > 0:
+            if (recs[pos] & 7) >= 5:
+                skip -= 1
+            pos += 3
+        while True:
+            w = recs[pos] | (recs[pos + 1] << 8) | (recs[pos + 2] << 16)
+            cat = w & 7
+            pfx = (w >> 3) & 7
+            so = (w >> 6) & 0x1FFF
+            sl = (w >> 19) & 0x1F
+            if cat == want or cat >= 5:
+                body = CompressedStringPool._decode(d1, d2_off, d2_buf, unit_strs[so:so + sl])[0].decode("utf-8")
+                suf = ""
+                if mode == "short_for_narrow":
+                    if pfx in (5, 6, 7):
+                        pfx = 2
+                elif mode == "short":
+                    pfx = {5: 1, 6: 3, 7: 4}.get(pfx, pfx)
+                elif mode == "long" and pfx >= 5:
+                    if want != 1:
+                        suf = "a" if pfx == 7 else "s"
+                    pfx = 3 if pfx == 6 else 1
+                return pfx_map[pfx] + body + suf
+            pos += 3
 
     for k24, loc in loc_keys:
         for width, w_idx, w_rec in (("short", s_idx, s_rec), ("narrow", n_idx, n_rec), ("long", l_idx, l_rec)):
@@ -274,24 +294,18 @@ def _verify_unit_tables(
                 for cname, cid in PLURAL_CAT_TO_ID.items():
                     want = pats.get("*") or pats.get(cname) or pats.get("other")
                     if width == "short":
-                        s0, e0 = find_range(s_idx, k24)
-                        got = rec_in(s_rec, s0, e0, uid, cid, "short")
+                        got = lookup_rec(s_idx, s_rec, k24, uid, cid, "short")
                         if got is None:
-                            se, ee = find_range(s_idx, en_k24)
-                            got = rec_in(s_rec, se, ee, uid, cid, "short")
+                            got = lookup_rec(s_idx, s_rec, en_k24, uid, cid, "short")
                     else:
                         s_mode = "short_for_narrow" if width == "narrow" else "short"
-                        s0, e0 = find_range(w_idx, k24)
-                        got = rec_in(w_rec, s0, e0, uid, cid, width)
+                        got = lookup_rec(w_idx, w_rec, k24, uid, cid, width)
                         if got is None and loc != "en":
-                            ss, es = find_range(s_idx, k24)
-                            got = rec_in(s_rec, ss, es, uid, cid, s_mode)
+                            got = lookup_rec(s_idx, s_rec, k24, uid, cid, s_mode)
                         if got is None:
-                            se, ee = find_range(w_idx, en_k24)
-                            got = rec_in(w_rec, se, ee, uid, cid, width)
+                            got = lookup_rec(w_idx, w_rec, en_k24, uid, cid, width)
                         if got is None:
-                            se, ee = find_range(s_idx, en_k24)
-                            got = rec_in(s_rec, se, ee, uid, cid, s_mode)
+                            got = lookup_rec(s_idx, s_rec, en_k24, uid, cid, s_mode)
                     assert got == want, f"unit mismatch {loc}/{width}/{ukey}/{cname}: got {got!r} != {want!r}"
 
 
@@ -338,7 +352,7 @@ def render_cldr_units_blood(ir: dict) -> str:
     en_hex = f"0x{pack_lang3_u32('en'):06X}u32"
     lines = [
         f"/// @generated by tools/cldrgen from Unicode CLDR {CLDR_VERSION} (--profile core). DO NOT EDIT.",
-        f"/// 4B-packed CLDR unit tables: short ({s_n}), narrow ({n_n}), long ({l_n}), per ({len(per_items)}) across {len(loc_keys)} locales.",
+        f"/// 3B-packed CLDR unit tables (u48 presence masks): short ({s_n}), narrow ({n_n}), long ({l_n}), per ({len(per_items)}) across {len(loc_keys)} locales.",
         "namespace i18n",
         "",
         f"priv const CLDR_UNIT_S_IDX: [u8; {len(s_idx)}] = {format_blood_bytes_literal(s_idx)}",
@@ -353,34 +367,34 @@ def render_cldr_units_blood(ir: dict) -> str:
         f"priv const CLDR_UNIT_D2_BUF: [u8; {len(d2_buf)}] = {format_blood_bytes_literal(d2_buf)}",
         f"priv const CLDR_UNIT_STRS: [u8; {len(unit_strs)}] = {format_blood_bytes_literal(unit_strs)}",
         "",
-        "priv fn cldr_unit_rec_in(recs: [u8], start: u64, end: u64, uid: u8, want_cat: u8) -> Option<(u8, u64, u64)> {",
-        "    let lo = start; let hi = end",
-        "    let target = uid.to_u32()",
+        "priv fn cldr_unit_try_key(idx_tbl: [u8], idx_cnt: u64, recs: [u8], k24: u32, uid: u8, want: u8) -> Option<(u8, u64, u64)> {",
+        "    let lo = 0u64; let hi = idx_cnt",
+        "    let found = std.u64.MAX",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let cur = read_u32_le(recs, mid * 4u64) & 0x3Fu32",
-        "        if cur < target { lo = mid + 1u64 } else { hi = mid }",
+        "        let off = mid * 11u64",
+        "        let cur = read_u24_be(idx_tbl, off)",
+        "        if cur == k24 { found = off; break }",
+        "        if cur < k24 { lo = mid + 1u64 } else { hi = mid }",
         "    }",
-        "    let fb: Option<(u8, u64, u64)> = .None",
-        "    let i = lo",
-        "    while i < end {",
-        "        let w = read_u32_le(recs, i * 4u64)",
-        "        if (w & 0x3Fu32) != target { break }",
-        "        let cat = ((w >> 6u32) & 7u32).to_u8()",
-        "        let pfx = ((w >> 9u32) & 7u32).to_u8()",
-        "        let so = ((w >> 12u32) & 0x3FFFu32).to_u64()",
-        "        let sl = ((w >> 26u32) & 0x3Fu32).to_u64()",
-        "        if cat == want_cat || cat == 6u8 { return .Some((pfx, so, sl)) }",
-        "        if cat == 5u8 { fb = .Some((pfx, so, sl)) }",
-        "        i = i + 1u64",
+        "    if found == std.u64.MAX { return .None }",
+        "    let mask = read_u24_le(idx_tbl, found + 5u64).to_u64() | (read_u24_le(idx_tbl, found + 8u64).to_u64() << 24u64)",
+        "    let bit = 1u64 << uid.to_u64()",
+        "    if (mask & bit) == 0u64 { return .None }",
+        "    let skip = std.u64.popcount(mask & (bit - 1u64))",
+        "    let pos = read_u16_le(idx_tbl, found + 3u64).to_u64() * 3u64",
+        "    while skip > 0u64 {",
+        "        if (recs[pos] & 7u8) >= 5u8 { skip = skip - 1u64 }",
+        "        pos = pos + 3u64",
         "    }",
-        "    fb",
-        "}",
-        "",
-        "priv fn cldr_unit_try_key(idx_tbl: [u8], idx_cnt: u64, recs: [u8], k24: u32, uid: u8, want: u8) -> Option<(u8, u64, u64)> {",
-        "    let (s, e) = cldr_idx7_range(idx_tbl, idx_cnt, k24)",
-        "    if s < e { return cldr_unit_rec_in(recs, s, e, uid, want) }",
-        "    .None",
+        "    loop {",
+        "        let w = read_u24_le(recs, pos)",
+        "        let cat = (w & 7u32).to_u8()",
+        "        if cat == want || cat >= 5u8 {",
+        "            return .Some((((w >> 3u32) & 7u32).to_u8(), ((w >> 6u32) & 0x1FFFu32).to_u64(), ((w >> 19u32) & 0x1Fu32).to_u64()))",
+        "        }",
+        "        pos = pos + 3u64",
+        "    }",
         "}",
         "",
         "priv fn cldr_norm_short_pfx(pfx: u8, for_narrow: bool) -> u8 {",
@@ -435,6 +449,15 @@ def render_cldr_units_blood(ir: dict) -> str:
         "    let n = cldr_bpe_decode_buf(CLDR_UNIT_D1, CLDR_UNIT_D2_OFF, CLDR_UNIT_D2_BUF, CLDR_UNIT_STRS, off, len, mut dst)",
         "    if suf != 0u8 && n < dst.len() { dst[n] = suf; n = n + 1u64 }",
         "    n",
+        "}",
+        "",
+        "priv fn cldr_unit_write_into(off: u64, len: u64, suf: u8, mut out: std.bytes.Bytes) {",
+        "    cldr_bpe_write_into(CLDR_UNIT_D1, CLDR_UNIT_D2_OFF, CLDR_UNIT_D2_BUF, CLDR_UNIT_STRS, off, len, mut out)",
+        "    if suf != 0u8 { out.push_byte(suf) }",
+        "}",
+        "",
+        "priv fn cldr_unit_is_literal(off: u64, len: u64) -> bool {",
+        "    off <= CLDR_UNIT_STRS.len() && len <= CLDR_UNIT_STRS.len() - off && cldr_bpe_all_literal(CLDR_UNIT_STRS, off, len)",
         "}",
         "",
         "priv fn cldr_unit_per_search(lang: Language, wid: u8) -> Option<(u64, u64)> {",

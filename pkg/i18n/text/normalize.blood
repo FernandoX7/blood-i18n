@@ -1,0 +1,295 @@
+/// Pure-Blood Unicode 18.0.0 NFC normalization (`is_nfc`, `normalize_nfc`, `normalize_nfc_into`)
+/// implementing UAX #15 canonical decomposition, canonical ordering, and canonical composition
+/// with algorithmic Hangul Jamo handling, O(N) zero-allocation ASCII/`< U+0300` fast paths,
+/// and linear-time combining-run sorting (`caps: []`, zero FFI).
+namespace i18n
+
+/// Decodes one valid UTF-8 scalar from `raw` starting at `at`.
+priv fn nfc_decode_utf8(raw: [u8], at: u64) -> (u32, u64) {
+    let b0 = raw[at]
+    if b0 < 0x80u8 { return (b0.to_u32(), 1u64) }
+    let (cp, clen) = if b0 < 0xE0u8 { ((b0 & 0x1Fu8).to_u32(), 2u64) }
+        else if b0 < 0xF0u8 { ((b0 & 0x0Fu8).to_u32(), 3u64) }
+        else { ((b0 & 0x07u8).to_u32(), 4u64) }
+    let k = 1u64
+    while k < clen {
+        cp = (cp << 6u32) | (raw[at + k] & 0x3Fu8).to_u32()
+        k = k + 1u64
+    }
+    (cp, clen)
+}
+
+/// Encodes one Unicode scalar `cp` as UTF-8 bytes into `out`.
+priv fn nfc_push_utf8(cp: u32, mut out: std.bytes.Bytes) {
+    if cp < 0x80u32 { out.push_byte(cp.to_u8()); return }
+    let (lead, shift) = if cp < 0x800u32 { (0xC0u32, 6u32) }
+        else if cp < 0x10000u32 { (0xE0u32, 12u32) }
+        else { (0xF0u32, 18u32) }
+    out.push_byte((lead | (cp >> shift)).to_u8())
+    let s = shift
+    while s > 0u32 {
+        s = s - 6u32
+        out.push_byte((0x80u32 | ((cp >> s) & 0x3Fu32)).to_u8())
+    }
+}
+
+/// Stable O(N + 256) counting sort on a large non-zero-CCC span `buf[lo..hi]`.
+priv fn nfc_counting_sort_span(mut buf: [u32], lo: u64, hi: u64) {
+    let counts = [0u32; 256]
+    let i = lo
+    while i < hi {
+        let cc = unicode_ccc(buf[i]).to_u64()
+        counts[cc] = counts[cc] + 1u32
+        i = i + 1u64
+    }
+    let total = 0u32
+    let b = 0u64
+    while b < 256u64 {
+        let c = counts[b]
+        counts[b] = total
+        total = total + c
+        b = b + 1u64
+    }
+    let n = hi - lo
+    let tmp: Vec<u32> = Vec.with_capacity<u32>(n)
+    let z = 0u64
+    while z < n { tmp.push(0u32); z = z + 1u64 }
+    let j = lo
+    while j < hi {
+        let cp = buf[j]
+        let cc = unicode_ccc(cp).to_u64()
+        let dst = counts[cc].to_u64()
+        tmp[dst] = cp
+        counts[cc] = counts[cc] + 1u32
+        j = j + 1u64
+    }
+    let k = 0u64
+    while k < n { buf[lo + k] = tmp[k]; k = k + 1u64 }
+}
+
+/// Canonically orders all contiguous non-zero-CCC spans in `buf[0..len]` and applies
+/// UAX #15 D117 canonical composition in place, returning the composed scalar count.
+priv fn nfc_order_and_compose(mut buf: [u32], len: u64) -> u64 {
+    let i = 0u64
+    while i < len {
+        if unicode_ccc(buf[i]) == 0u8 { i = i + 1u64; continue }
+        let j = i + 1u64
+        while j < len && unicode_ccc(buf[j]) != 0u8 { j = j + 1u64 }
+        if j - i > 32u64 {
+            nfc_counting_sort_span(mut buf, i, j)
+        } else {
+            let k = i + 1u64
+            while k < j {
+                let v = buf[k]
+                let vc = unicode_ccc(v)
+                let m = k
+                while m > i && unicode_ccc(buf[m - 1u64]) > vc {
+                    buf[m] = buf[m - 1u64]
+                    m = m - 1u64
+                }
+                buf[m] = v
+                k = k + 1u64
+            }
+        }
+        i = j
+    }
+
+    let write_idx = 0u64
+    let starter_idx = 0u64
+    let has_starter = false
+    let last_ccc = 0u8
+    let ci = 0u64
+    while ci < len {
+        let ch = buf[ci]
+        let ch_ccc = unicode_ccc(ch)
+        if has_starter && (last_ccc == 0u8 || last_ccc < ch_ccc) {
+            let comp = unicode_canon_compose(buf[starter_idx], ch)
+            if comp != 0u32 {
+                buf[starter_idx] = comp
+                ci = ci + 1u64
+                continue
+            }
+        }
+        buf[write_idx] = ch
+        if ch_ccc == 0u8 { starter_idx = write_idx; has_starter = true; last_ccc = 0u8 }
+        else { last_ccc = ch_ccc }
+        write_idx = write_idx + 1u64
+        ci = ci + 1u64
+    }
+    write_idx
+}
+
+/// Recursively expands canonical decomposition of `cp` into `out[0..4]` (max NFD length is 4).
+priv fn nfc_decomp_one(cp: u32, mut out: [u32; 4]) -> u64 {
+    if cp >= 0xAC00u32 && cp <= 0xD7A3u32 {
+        let s = cp - 0xAC00u32
+        out[0u64] = 0x1100u32 + s / 588u32
+        out[1u64] = 0x1161u32 + (s % 588u32) / 28u32
+        let t = s % 28u32
+        if t != 0u32 { out[2u64] = 0x11A7u32 + t; return 3u64 }
+        return 2u64
+    }
+    let rev = [0u32; 4]
+    let rlen = 0u64
+    let cur = cp
+    while rlen < 4u64 {
+        let (a, b) = unicode_canon_decomp_step(cur)
+        if a == 0u32 { rev[rlen] = cur; rlen = rlen + 1u64; break }
+        if b != 0u32 { rev[rlen] = b; rlen = rlen + 1u64 }
+        cur = a
+    }
+    let k = 0u64
+    while k < rlen { out[k] = rev[rlen - 1u64 - k]; k = k + 1u64 }
+    rlen
+}
+
+priv fn nfc_finish_chunk(
+    raw: [u8],
+    start: u64,
+    end: u64,
+    norm: [u32],
+    cnt: u64,
+    emit: bool,
+    mut out: std.bytes.Bytes,
+) -> bool {
+    if emit {
+        let k = 0u64
+        while k < cnt { nfc_push_utf8(norm[k], mut out); k = k + 1u64 }
+        return true
+    }
+    let p = start
+    let idx = 0u64
+    while p < end {
+        if idx >= cnt { return false }
+        let (cp, clen) = nfc_decode_utf8(raw, p)
+        if cp != norm[idx] { return false }
+        idx = idx + 1u64
+        p = p + clen
+    }
+    idx == cnt
+}
+
+/// Normalizes chunk `raw[start..end]` (64-scalar stack fast path + heap spill on floods).
+/// When `emit` is `true`, appends NFC UTF-8 to `out` and returns `true`; when `false`,
+/// returns whether `raw[start..end]` already matched its NFC form.
+priv fn nfc_handle_chunk(
+    raw: [u8],
+    start: u64,
+    end: u64,
+    emit: bool,
+    mut out: std.bytes.Bytes,
+) -> bool {
+    let stk = [0u32; 64]
+    let slen = 0u64
+    let pos = start
+    let overflow = false
+    while pos < end {
+        let (cp, clen) = nfc_decode_utf8(raw, pos)
+        let parts = [0u32; 4]
+        let plen = nfc_decomp_one(cp, mut parts)
+        if slen + plen > 64u64 { overflow = true; break }
+        let pi = 0u64
+        while pi < plen { stk[slen] = parts[pi]; slen = slen + 1u64; pi = pi + 1u64 }
+        pos = pos + clen
+    }
+    if !overflow {
+        let cnt = nfc_order_and_compose(mut stk, slen)
+        return nfc_finish_chunk(raw, start, end, stk, cnt, emit, mut out)
+    }
+    let dyn_b: Vec<u32> = Vec.with_capacity<u32>(128u64)
+    let q = start
+    while q < end {
+        let (cp, clen) = nfc_decode_utf8(raw, q)
+        let parts = [0u32; 4]
+        let plen = nfc_decomp_one(cp, mut parts)
+        let pi = 0u64
+        while pi < plen { dyn_b.push(parts[pi]); pi = pi + 1u64 }
+        q = q + clen
+    }
+    let dlen = dyn_b.len()
+    let dcnt = nfc_order_and_compose(mut dyn_b.view_of_mut(), dlen)
+    nfc_finish_chunk(raw, start, end, dyn_b.view_of(), dcnt, emit, mut out)
+}
+
+/// Unified NFC scanner (`emit == false`) and normalizer (`emit == true`) with zero-alloc
+/// ASCII and `< U+0300` fast paths.
+priv fn nfc_walk(raw: [u8], emit: bool, mut out: std.bytes.Bytes) -> bool {
+    let n = raw.len()
+    let i = 0u64
+    let clean_start = 0u64
+    let starter_pos = 0u64
+    let last_ccc = 0u8
+    while i < n {
+        if raw[i] < 0x80u8 {
+            last_ccc = 0u8; starter_pos = i; i = i + 1u64; continue
+        }
+        let (cp, clen) = nfc_decode_utf8(raw, i)
+        if cp < 0x0300u32 {
+            last_ccc = 0u8; starter_pos = i; i = i + clen; continue
+        }
+        let cc = unicode_ccc(cp)
+        let qc = unicode_nfc_qc(cp)
+        let bad_order = cc != 0u8 && last_ccc > cc
+        if bad_order || qc != 0u8 {
+            if !emit && (bad_order || qc == 1u8) { return false }
+            let chunk_start = if cc == 0u8 && qc == 1u8 { i } else { starter_pos }
+            if emit && chunk_start > clean_start { out.push_bytes(raw[clean_start..chunk_start]) }
+            let chunk_end = i + clen
+            while chunk_end < n {
+                let (ncp, nlen) = nfc_decode_utf8(raw, chunk_end)
+                if ncp < 0x0300u32 || (unicode_ccc(ncp) == 0u8 && unicode_nfc_qc(ncp) == 0u8) { break }
+                chunk_end = chunk_end + nlen
+            }
+            if !nfc_handle_chunk(raw, chunk_start, chunk_end, emit, mut out) { return false }
+            clean_start = chunk_end; starter_pos = chunk_end; last_ccc = 0u8; i = chunk_end
+            continue
+        }
+        if cc == 0u8 { starter_pos = i }
+        last_ccc = cc
+        i = i + clen
+    }
+    if emit && clean_start < n { out.push_bytes(raw[clean_start..n]) }
+    true
+}
+
+/// Returns `true` if and only if `text` is already in Unicode 18.0.0 Normalization Form C (NFC).
+/// Performs zero heap allocations on ASCII, Latin-1/Latin-Extended (`< U+0300`), and standard
+/// combining sequences (stack-buffered fast path).
+///
+/// ```blood
+/// assert i18n.is_nfc("caf\u{00E9}")
+/// assert !i18n.is_nfc("cafe\u{0301}")
+/// ```
+pub fn is_nfc(text: str) -> bool {
+    let dummy = std.bytes.Bytes.new()
+    nfc_walk(text, false, mut dummy)
+}
+
+/// Appends the Unicode 18.0.0 Normalization Form C (NFC) of `text` into `out`.
+/// Performs zero heap allocations when `out` has capacity and chunks stay within
+/// the 64-scalar stack fast path (including all ASCII and already-NFC inputs).
+pub fn normalize_nfc_into(text: str, mut out: std.bytes.Bytes) {
+    let _ = nfc_walk(text, true, mut out)
+}
+
+/// Returns the Unicode 18.0.0 Normalization Form C (NFC) of `text`.
+///
+/// ```blood
+/// assert i18n.normalize_nfc("cafe\u{0301}") == "caf\u{00E9}"
+/// assert i18n.normalize_nfc("A\u{030A}\u{0301}") == "\u{01FA}"
+/// ```
+pub fn normalize_nfc(text: str) -> str
+    ensures { r => text.is_empty() == r.is_empty() }
+{
+    if is_nfc(text) { return text.clone() }
+    let out = std.bytes.Bytes.with_capacity(text.len() + 8u64)
+    normalize_nfc_into(text, mut out)
+    (try out.into_str()).ok() ?? ""
+}
+
+/// Canonical NFC equality with zero-alloc fast path for identical or already-NFC strings.
+priv fn nfc_eq(a: str, b: str) -> bool {
+    if a == b { return true }
+    if is_nfc(a) && is_nfc(b) { return false }
+    normalize_nfc(a) == normalize_nfc(b)
+}

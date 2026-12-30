@@ -190,3 +190,30 @@ test "fuzz i18n.gen.generate_from_sources never traps and enforces file/diagnost
     )
     assert res.file.is_none() || res.diagnostics.is_empty()
 }
+
+@tag("fuzz")
+test "fuzz Unicode 18.0.0 NFC idempotence, is_nfc agreement, normalize_nfc_into parity, and combining floods" (_seed: u64, mut t: std.Tape) {
+    let atoms = [
+        "a", "A", "e", "o", "c", "\u{00E9}", "\u{00C5}", "\u{01FA}", "\u{212B}",
+        "\u{0300}", "\u{0301}", "\u{0302}", "\u{0308}", "\u{030A}", "\u{0323}", "\u{0327}", "\u{0334}",
+        "\u{1100}", "\u{110B}", "\u{1161}", "\u{1169}", "\u{11A8}", "\u{11AF}", "\u{AC00}", "\u{AC01}",
+        "\u{0958}", "\u{0915}", "\u{093C}", "\u{F900}", "\u{FA6C}", "\u{2F800}", "\u{2F80F}",
+        "\u{11099}", "\u{110BA}", "\u{1109A}", "\u{113C5}", "\u{0344}", "\u{1EBF}",
+    ]
+    let n_atoms = if t.pick(8u64) == 0u64 { t.uint_span(65u64, 110u64) } else { t.uint_span(0u64, 24u64) }
+    let buf = std.bytes.Bytes.with_capacity(n_atoms * 4u64 + 8u64)
+    let i = 0u64
+    while i < n_atoms {
+        buf.push_str(atoms[t.pick(atoms.len())])
+        i = i + 1u64
+    }
+    let s = (try buf.into_str()).ok() ?? ""
+    let norm = normalize_nfc(s)
+    assert is_nfc(norm)
+    assert normalize_nfc(norm) == norm
+    assert is_nfc(s) == (norm == s)
+
+    let out = std.bytes.Bytes.with_capacity(norm.len() + 16u64)
+    normalize_nfc_into(s, mut out)
+    assert (try out.to_str()).ok() == .Some(norm)
+}

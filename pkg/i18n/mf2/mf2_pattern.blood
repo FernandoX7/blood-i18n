@@ -141,7 +141,7 @@ priv fn score_selector_key_diag(
         .Some(b) => if b.is_local { b.formatted.clone() } else { arg_to_raw_str(raw_arg) }
         .None => arg_to_raw_str(raw_arg)
     }
-    if val_str == key { 3u8 } else { 0u8 }
+    if nfc_eq(val_str, key) { 3u8 } else { 0u8 }
 }
 
 priv fn eval_mf2_pattern_diag(

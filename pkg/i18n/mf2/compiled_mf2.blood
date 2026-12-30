@@ -369,7 +369,7 @@ priv fn compile_mf2_open_markup_ir(
 }
 
 priv fn classify_html_tag(name: str, standalone: bool) -> HtmlTagKind {
-    let low = std.text.ascii_lower_str(name)
+    let low = ascii_lower_compact(name)
     if standalone { return match low { "br" => .Br, "wbr" => .Wbr, _ => .None } }
     match low {
         "b" => .B, "bold" | "strong" => .Strong, "i" => .I, "italic" | "em" => .Em
@@ -380,7 +380,7 @@ priv fn classify_html_tag(name: str, standalone: bool) -> HtmlTagKind {
 }
 
 priv fn classify_html_attr(name: str) -> HtmlAttrKind {
-    match std.text.ascii_lower_str(name) {
+    match ascii_lower_compact(name) {
         "href" => .Href, "target" => .Target, "rel" => .Rel
         "class" => .Class, "title" => .Title, "lang" => .Lang, "dir" => .Dir
         _ => .Other

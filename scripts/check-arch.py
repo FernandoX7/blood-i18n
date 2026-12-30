@@ -27,14 +27,14 @@ SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 CORE_MODULES = {
     "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "measure.blood", "measure_types.blood", "display_names.blood", "list.blood",
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood", "data/cldr_dates.blood",
-    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_break.blood",
+    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_nfc.blood", "data/unicode_break.blood",
     "data/cldr_collation.blood", "data/cldr_collation_han.blood", "data/blob.blood", "data/blob_lookup.blood", "data/blob_ext.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood",
     "locale/negotiate.blood", "locale/bidi.blood", "number/number.blood", "number/compact.blood", "number/number_parse.blood", "number/currency.blood",
     "number/number_range.blood", "number/measure_range.blood", "number/number_parts.blood", "datetime/date_symbols.blood", "datetime/datetime.blood",
     "datetime/datetime_data.blood", "datetime/relative_time.blood", "datetime/duration.blood", "datetime/ldml_pattern.blood", "datetime/skeleton.blood",
     "datetime/date_range.blood", "datetime/date_parts.blood",
-    "text/case_map.blood", "text/word_segmenter.blood", "text/sentence_segmenter.blood", "collation/tailoring.blood", "collation/uca_nfd.blood",
+    "text/case_map.blood", "text/normalize.blood", "text/word_segmenter.blood", "text/sentence_segmenter.blood", "collation/tailoring.blood", "collation/uca_nfd.blood",
     "collation/uca_eval.blood", "collation/uca_keys.blood", "collation/collator_simd.blood", "collation/collator.blood",
 }
 MESSAGE_MODULES = {

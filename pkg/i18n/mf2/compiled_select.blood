@@ -276,7 +276,7 @@ priv fn score_compiled_key(
     if is_local_decl {
         if decl_id_opt is .Some(di) {
             let val = resolve_operand_str_val(msg, locale, .Decl(di), args)
-            return if val == key_s { 3u8 } else { 0u8 }
+            return if nfc_eq(val, key_s) { 3u8 } else { 0u8 }
         }
     }
     if operand_raw_eq_str(msg, raw_src, args, key_s) { 3u8 } else { 0u8 }
@@ -285,15 +285,15 @@ priv fn score_compiled_key(
 priv fn operand_raw_eq_str(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry], want: str) -> bool {
     match op {
         .Empty => want.is_empty()
-        .Literal { start, len } => pool_slice(msg, start, len) == want
+        .Literal { start, len } => nfc_eq(pool_slice(msg, start, len), want)
         .Arg(ai) => {
             let .Some(idx) = find_arg_idx(msg, ai, args) else { return want.is_empty() }
             match args[idx].value {
-                .Text(s) => s == want
+                .Text(s) => nfc_eq(s, want)
                 .Int(v) => u64_eq_str(v.unsigned_abs(), v < 0i64, want)
                 .UInt(v) => u64_eq_str(v, false, want)
                 .Decimal(d) => d.to_str() == want
-                other => arg_to_raw_str(.Some(other.clone())) == want
+                other => nfc_eq(arg_to_raw_str(.Some(other.clone())), want)
             }
         }
         .Decl(di) => operand_raw_eq_str(msg, msg.decls[di.to_u64()].eff_raw_source, args, want)

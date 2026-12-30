@@ -141,3 +141,86 @@ test "SentenceSegmenter: strict UAX #29 vs CLDR locale suppressions" {
     assert de_sents[0u64] == "Siehe Nr. 5 und Abs. 2. "
     assert de_sents[1u64] == "Danach folgt der zweite Satz."
 }
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn budget_nfc_zero_alloc_hot(mut out: std.bytes.Bytes) -> u64 {
+    let acc = 0u64
+    if is_nfc("Hello, pure-Blood Unicode 18.0.0!") { acc = acc + 1u64 }
+    if is_nfc("caf\u{00E9} na\u{00EF}ve r\u{00E9}sum\u{00E9}") { acc = acc + 1u64 }
+    if !is_nfc("cafe\u{0301}") { acc = acc + 1u64 }
+    out.clear()
+    normalize_nfc_into("Hello, pure-Blood Unicode 18.0.0!", mut out)
+    acc = acc + out.len()
+    out.clear()
+    normalize_nfc_into("cafe\u{0301} A\u{030A}\u{0301} \u{1100}\u{1161}\u{11A8}", mut out)
+    acc = acc + out.len()
+    acc
+}
+
+test "NFC: ASCII, Latin, Hangul, CJK singletons, astral, blocked marks, flood spill, and @budget(0)" {
+    // Fast-path ASCII and < U+0300 Latin-1
+    assert is_nfc("")
+    assert normalize_nfc("") == ""
+    assert is_nfc("Hello world 123")
+    assert is_nfc("caf\u{00E9}")
+    assert !is_nfc("cafe\u{0301}")
+    assert normalize_nfc("cafe\u{0301}") == "caf\u{00E9}"
+
+    // Recursive multi-step composition (U+0041 + U+030A + U+0301 -> U+01FA)
+    assert !is_nfc("A\u{030A}\u{0301}")
+    assert normalize_nfc("A\u{030A}\u{0301}") == "\u{01FA}"
+    assert normalize_nfc("\u{212B}\u{0301}") == "\u{01FA}" // Angstrom singleton -> A-ring -> A-ring-acute
+
+    // Canonical combining ordering + blocking
+    assert !is_nfc("a\u{0301}\u{0327}") // ccc 230 then 202 -> out of order
+    assert normalize_nfc("a\u{0301}\u{0327}") == "\u{00E1}\u{0327}"
+    assert is_nfc("a\u{0327}\u{0301}") == false
+    assert normalize_nfc("a\u{0327}\u{0301}") == "\u{00E1}\u{0327}"
+    // Blocked composition: intervening ccc=230 blocks second ccc=230
+    assert normalize_nfc("a\u{0300}\u{0301}") == "\u{00E0}\u{0301}"
+    assert normalize_nfc("e\u{0302}\u{0301}") == "\u{1EBF}"
+
+    // Algorithmic Hangul Jamo L+V, LV+T, L+V+T composition
+    assert !is_nfc("\u{1100}\u{1161}")
+    assert normalize_nfc("\u{1100}\u{1161}") == "\u{AC00}"
+    assert normalize_nfc("\u{1100}\u{1161}\u{11A8}") == "\u{AC01}"
+    assert normalize_nfc("\u{AC00}\u{11A8}") == "\u{AC01}"
+    assert is_nfc("\u{AC01}")
+    // Blocked Hangul: combining mark between LV and T blocks composition
+    assert is_nfc("\u{AC00}\u{0301}\u{11A8}")
+    assert normalize_nfc("\u{AC00}\u{0301}\u{11A8}") == "\u{AC00}\u{0301}\u{11A8}"
+
+    // CJK Compatibility Ideographs (BMP + Plane 2 targets + Plane 2 Supplement) & excluded pairs
+    assert !is_nfc("\u{F900}")
+    assert normalize_nfc("\u{F900}") == "\u{8C48}"
+    assert normalize_nfc("\u{FA6C}") == "\u{242EE}"
+    assert normalize_nfc("\u{2F800}") == "\u{4E3D}"
+    assert normalize_nfc("\u{2F812}") == "\u{2051C}"
+    // Full_Composition_Exclusion pair (U+0958 -> U+0915 U+093C, must NOT recompose)
+    assert !is_nfc("\u{0958}")
+    assert normalize_nfc("\u{0958}") == "\u{0915}\u{093C}"
+    assert is_nfc("\u{0915}\u{093C}")
+
+    // Astral primary composite (Musical Symbol U+1D15E = U+1D157 + U+1D165 -> excluded; Kaithi/Chakma/etc.)
+    assert normalize_nfc("\u{11099}\u{110BA}") == "\u{1109A}"
+    assert is_nfc("\u{1109A}")
+
+    // Combining-mark flood (>64 scalars -> spill path + >32 combining marks -> counting sort)
+    let flood = std.bytes.Bytes.with_capacity(256u64)
+    flood.push_byte(97u8) // 'a'
+    let i = 0u64
+    while i < 40u64 { flood.push_str("\u{0301}"); i = i + 1u64 } // ccc=230
+    let j = 0u64
+    while j < 40u64 { flood.push_str("\u{0323}"); j = j + 1u64 } // ccc=220 (must sort before 230 & compose 'a' + U+0323 -> U+1EA1)
+    let flood_s = (try flood.into_str()).ok() ?? ""
+    assert !is_nfc(flood_s)
+    let flood_norm = normalize_nfc(flood_s)
+    assert is_nfc(flood_norm)
+    assert normalize_nfc(flood_norm) == flood_norm
+    assert flood_norm.starts_with("\u{1EA1}")
+
+    // Zero-allocation @budget proof on stack path
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    assert budget_nfc_zero_alloc_hot(mut out) > 40u64
+    assert (try out.to_str()).ok() == .Some("caf\u{00E9} \u{01FA} \u{AC01}")
+}

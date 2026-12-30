@@ -3,6 +3,31 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+Strictly **100% SemVer backward-compatible with `v1.0.0` and `v1.1.0`**: zero breaking changes to any exported API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).
+
+### Added
+- **Pure-Blood Unicode 18.0.0 NFC Normalization (`pkg/i18n/text/normalize.blood`, `pkg/i18n/data/unicode_nfc.blood`):**
+  - Added tree-shakeable, SHA-256-pinned Unicode 18.0.0 NFC tables (`6,110` B total data with algorithmic Hangul `U+AC00..=U+D7A3`, verified byte-for-byte via `tools/cldrgen/cldrgen.py --check`) and additive `caps: []` APIs: `is_nfc`, `normalize_nfc`, and `normalize_nfc_into` with zero-allocation ASCII / `< U+0300` fast paths (`@budget(max_heap_allocs: 0, max_buffer_copies: 0)`), 64-scalar stack sort + spill, `ensures` contracts, and 100% `///` docs (`750/750` pub items + `708/708` pub fields/variants/ops).
+  - Embedded stratified official Unicode 18.0.0 `NormalizationTest.txt` NFC vectors in `pkg/i18n/tests/conformance_text_tests.blood` (`1,452/1,452` rows / `7,260` strings in `blood test`, `20,171/20,171` full upstream verified), added a 34th `@tag("fuzz")` VM tape fuzzer proving NFC idempotence & combining-flood safety, and added `bench_normalize_nfc_into` (31 total `-O3` microbenchmarks).
+- **100.0% (`461/461`) Official Unicode MessageFormat 2.0 WG Conformance (`pkg/i18n/mf2/`, `tools/conformancegen/`):**
+  - Wired NFC canonicalization into MF2 variable identifiers, duplicate declaration/variant detection, and `:string` selector keys/operands guarded by `!is_nfc(s)` (zero overhead on ASCII and already-NFC templates), enabling all 11 previously excluded NFC WG cases (`syntax.json` `[108..113]` and `functions/string.json` `[4..8]`, `MF2_WG_NFC_EXCLUDED = 0` -> **`461/461` = `100.0%`** official MF2 WG `LDML48.2` conformance, `0` exclusions).
+- **Deterministic `.bdat` Release Automation & Full-World Pack Verification (`.github/workflows/release.yml`, `scripts/verify-examples.sh`):**
+  - Added tag-triggered `.github/workflows/release.yml` (strictly `on.push.tags: ["v*"]`, scoped `permissions: contents: write`, 40-char SHA pins, `persist-credentials: false`, audited by `scripts/ci_audit.py` + `scripts/sensor_tests_ci.py`) that verifies `cldrgen.py --check`, builds deterministic `cldr48-core.bdat`, `cldr48-full.bdat`, and `SHA256SUMS.txt` verified against `tools/cldrgen/cldr-lock.json`, smoke-tests both packs via `BlobProvider.from_bytes`, and uploads them to the GitHub Release.
+  - Extended `scripts/verify-examples.sh` with full-world 12-locale `cldr48-full.bdat` verification (`sw`, `am`, `is`, `eu`, `ga`, `af`, `ka`, `km`, `lo`, `mn`, `ne`, `si`) and 6-locale `--locales en,es,fr,de,ja,ar` custom subset pack verification alongside the existing 12 examples, `docs/GUIDE.md` CLI/cookbook check, and 37-locale `cldr48-core.bdat` differential check.
+
+### Performance & WASM Size Efficiency
+- **2x-6.7x Hot-Path Speed Recovery With Zero Regressions (`tools/cldrgen/`, `pkg/i18n/`):**
+  - Added mechanically generated O(1) fast paths for the hottest cardinal/ordinal plural rules and top core `number_symbols` / `default_ns` locales while preserving `cldr_plural_eval_vm` for all 224 cardinal + 108 ordinal locales.
+  - Upgraded `CLDR_MW_RECS` (months/weekdays) to O(1) `std.u64.popcount`-indexed 18-bit packed records, `CLDR_DP_TBL` to 7-byte direct AM/PM rows, `CLDR_UNIT_{S,N,L}_RECS` to O(1) 48-bit `popcount` bitmask lookup, and eliminated intermediate `str` allocations in `measure.blood` / `duration.blood` via stack-buffer BPE decoding.
+  - Measured on Blood `0.0.26` (`blood bench --samples 10`, `-O3`, `0` regressions via `blood bench --compare`): `bench_collator_ascii_simd` `10.22 ns`, `bench_plural_arabic_slovenian` `11.65 ns` (6.7x faster vs `v1.1.0`), `bench_plural_cardinal` `14.17 ns` (6.5x faster), `bench_data_provider_baked` `29.24 ns` (2.1x faster), `bench_format_number_indian` `33.12 ns` (2.2x faster), `bench_format_currency_decimal` `37.85 ns` (2.3x faster), `bench_parse_decimal_de` `39.46 ns` (2.0x faster), `bench_parse_decimal_arab` `47.39 ns` (1.7x faster), `bench_compiled_message_plural_html` `83.08 ns` (1.5x faster), `bench_format_duration_into` `125.9 ns` (3.5x faster), `bench_format_date_skeleton_into` `135.9 ns`, `bench_format_measure_into` `151.6 ns` (2.1x faster), and `bench_compiled_mf2_match_markup` `165.2 ns` (1.6x faster).
+- **WASM Compaction Absorbing Full Unicode 18.0.0 NFC (`./scripts/verify-wasm.sh`):**
+  - Replaced heavy stdlib pulls (`std.text.Builder`, `std.text.ascii_lower_str`, `std.json.Bad.format()`), consolidated `locale.blood` error paths, packed `CLDR_DISP_REGIONS`/`CLDR_GF_RECS` to 4-byte records, and packed date/unit tables -- shrinking minimal core-only 0-import `wasm32-unknown-unknown` to **`76,261` B** (`-4,445` B smaller than `v1.1.0` `80,706` B) while keeping the full interactive 0-import probe (including full Unicode 18.0.0 NFC!) at **`338,190` B** macOS (`<= 360,000` B budget).
+
+### Changed
+- **Verification & Documentation Parity (`v1.2.0`):** Verified `225/225` dev tests, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` guards, `34/34` 10s VM fuzz targets (`853,303` cases, `0` traps), `0` `lexicon: true` & `--dead` findings, `750/750` `pub` items + `708/708` `pub` fields/variants/ops (`scripts/arch_docs.py`), and `32/32` batched sensor tests; synced all 5 workspace packages, manifests, `VERSION` constants, harness, `docs/{ARCHITECTURE,CONFORMANCE,GUIDE,ROADMAP}.md`, `SECURITY.md`, `README.md`, and all 14 `docs/i18n/README.<lang>.md` files to `v1.2.0`.
+
 ## [1.1.0] - 2026-12-29
 
 Strictly **100% SemVer backward-compatible with `v1.0.0`**: zero breaking changes to any `v1.0.0` public API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).

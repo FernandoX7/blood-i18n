@@ -18,7 +18,8 @@ priv struct FlattenState {
 }
 
 priv fn json_err(b: std.json.Bad) -> Error {
-    Error.InvalidJson { at: b.offset(), detail: b.format() }
+    let detail = if b.expected.is_empty() { "invalid JSON" } else { b.expected.clone() }
+    Error.InvalidJson { at: b.at, detail }
 }
 
 priv fn catalog_bundle_id(c: Catalog, locale: Locale) -> Option<u64> {
@@ -219,11 +220,11 @@ priv fn flatten_json_object(
         let full_key = if prefix.is_empty() {
             move key_part
         } else {
-            let b = std.text.Builder.with_capacity(full_key_len)
+            let b = std.bytes.Bytes.with_capacity(full_key_len)
             b.push_str(prefix)
             b.push_byte(46u8) // '.'
             b.push_str(key_part)
-            b.finish()
+            (try b.into_str()).ok() ?? ""
         }
 
         let val_cur = field.value

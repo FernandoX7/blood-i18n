@@ -2,7 +2,7 @@
 namespace i18n.http
 
 /// Semantic version string of the `i18n.http` companion package.
-pub const VERSION: str = "1.1.0"
+pub const VERSION: str = "1.2.0"
 
 /// Maximum accepted byte length of an HTTP request path inspected for URL locale prefixes.
 pub const MAX_URL_PATH_LEN: u64 = 4096u64

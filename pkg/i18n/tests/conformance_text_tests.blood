@@ -254,3 +254,44 @@ test "conformance: official CLDR 48.2 UCA CollationTest SHIFTED (3,000 stratifie
         std.test.fail_msg("UCA SHIFTED failures:\n$msg")
     }
 }
+
+test "conformance: official Unicode 18.0.0 NormalizationTest.txt NFC (1,452 stratified rows, 7,260 strings)" {
+    let blob = TEXT_CF_NFC_BLOB
+    let pos = 0u64
+    let n = blob.len()
+    let checked = 0u64
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let failures: Vec<str> = []
+
+    while pos < n {
+        let (c1, p1) = cldr_read_str8(blob, pos)
+        let (c2, p2) = cldr_read_str8(blob, p1)
+        let (c3, p3) = cldr_read_str8(blob, p2)
+        let (c4, p4) = cldr_read_str8(blob, p3)
+        let (c5, p5) = cldr_read_str8(blob, p4)
+        pos = p5
+        checked = checked + 1u64
+
+        let n1 = normalize_nfc(c1)
+        let n2 = normalize_nfc(c2)
+        let n3 = normalize_nfc(c3)
+        let n4 = normalize_nfc(c4)
+        let n5 = normalize_nfc(c5)
+        if (n1 != c2 || n2 != c2 || n3 != c2 || n4 != c4 || n5 != c4) && failures.len() < 20u64 {
+            failures.push("NFC #$checked mismatch")
+        }
+        if (is_nfc(c1) != (c1 == c2) || !is_nfc(c2) || is_nfc(c3) != (c3 == c2) || !is_nfc(c4) || is_nfc(c5) != (c5 == c4)) && failures.len() < 20u64 {
+            failures.push("is_nfc #$checked mismatch")
+        }
+        out.clear()
+        normalize_nfc_into(c3, mut out)
+        if (try out.to_str()).ok() != .Some(c2) && failures.len() < 20u64 {
+            failures.push("normalize_nfc_into #$checked mismatch")
+        }
+    }
+    assert checked == TEXT_CF_NFC_COUNT
+    if !failures.is_empty() {
+        let msg = std.text.join(failures, "\n")
+        std.test.fail_msg("NormalizationTest NFC failures:\n$msg")
+    }
+}

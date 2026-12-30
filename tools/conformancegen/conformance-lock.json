@@ -6,14 +6,14 @@
       "sha256": "51d5ed2680d29ea387be9cd23f2f39d7b598cd5a2b4c8cb4d95e92dd9cc73d6c"
     },
     "pkg/i18n/tests/conformance_mf2_data.blood": {
-      "bytes": 98532,
+      "bytes": 98530,
       "lines": 9,
-      "sha256": "e5c7bd92554bafaddebdbaa281e0662a20e2f3a2df88e2c8e1bd5bb4fb019a48"
+      "sha256": "562f695f84a4b8b5099c40935d1e5474bc8a6d3f01f4aa747b2d6af101d15a30"
     },
     "pkg/i18n/tests/conformance_text_data.blood": {
-      "bytes": 288816,
-      "lines": 16,
-      "sha256": "90bff0e900ab3d8113e6892ff222ea75c96856d91763e9b2efd6cccfe26a03cb"
+      "bytes": 519793,
+      "lines": 19,
+      "sha256": "3d9dcdd1ef3a691d137008828906f685162f5d485dca514dab9e89b5b42c4c19"
     }
   },
   "schema_version": 1,
@@ -31,8 +31,8 @@
       "range_rules": 441
     },
     "mf2_wg": {
-      "evaluated_tests": 450,
-      "nfc_excluded": 11,
+      "evaluated_tests": 461,
+      "nfc_excluded": 0,
       "per_suite": {
         "bidi.json": 27,
         "data-model-errors.json": 23,
@@ -59,6 +59,8 @@
       "collation_non_ignorable_upstream_total": 206298,
       "collation_shifted_lines": 3000,
       "collation_shifted_upstream_total": 227809,
+      "nfc_rows": 1452,
+      "nfc_upstream_total": 20171,
       "sentence_break_tests": 512,
       "special_casing_entries": 120,
       "word_break_tests": 1944
@@ -113,13 +115,14 @@
       "file_sha256": {
         "CollationTest_CLDR_NON_IGNORABLE_SHORT.txt": "7063c05ad292803f8d4269abc64e2ce50ab96d0038f799670ed325f9a5e20bb8",
         "CollationTest_CLDR_SHIFTED_SHORT.txt": "51a2f9d9d0ed4a54bb123c72df7211e9f3b83ca15249ad350cd8780f8ccbf7c5",
+        "NormalizationTest.txt": "25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3",
         "SentenceBreakTest.txt": "84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c",
         "SpecialCasing.txt": "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
         "WordBreakTest.txt": "3dd70c071781276067c680d87303f60434adce7b067bd063194af374edad86a5"
       },
-      "snapshot_bytes": 29503,
+      "snapshot_bytes": 44698,
       "snapshot_path": "tools/conformancegen/data/unicode18-text-vectors.json.gz",
-      "snapshot_sha256": "b4509639c636207bfff8fe054922b892c205f222bf8b92c2fd5e6deb56b5bbd3",
+      "snapshot_sha256": "b2c268ce9979d959b03e9acbb8e54f3aaf2b42c2aaf8e467bd4b47786d3247d1",
       "uca_version": "17.0.0",
       "unicode_version": "18.0.0"
     }

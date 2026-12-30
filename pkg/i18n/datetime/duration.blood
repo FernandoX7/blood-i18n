@@ -107,6 +107,32 @@ priv fn duration_emit_field_neg(val: i64, uniform_neg: bool, emitted: u64) -> bo
     if uniform_neg { emitted == 0u64 } else { val < 0i64 }
 }
 
+priv fn push_duration_list_sep_with_pat_into(
+    locale: Locale,
+    narrow: bool,
+    pat: ListPattern,
+    emitted: u64,
+    total_nz: u64,
+    mut out: std.bytes.Bytes,
+) {
+    if emitted == 0u64 { return }
+    if narrow {
+        if locale.language != LANG_ZH && locale.language != LANG_JA {
+            out.push_byte(32u8)
+        }
+        return
+    }
+    if total_nz == 2u64 {
+        out.push_str(pat.pair)
+    } else if emitted == 1u64 {
+        out.push_str(pat.start)
+    } else if emitted + 1u64 == total_nz {
+        out.push_str(pat.end)
+    } else {
+        out.push_str(pat.middle)
+    }
+}
+
 priv fn push_duration_list_sep_into(
     locale: Locale,
     narrow: bool,
@@ -121,16 +147,7 @@ priv fn push_duration_list_sep_into(
         }
         return
     }
-    let pat = list_pattern_for(locale, .Unit, "")
-    if total_nz == 2u64 {
-        out.push_str(pat.pair)
-    } else if emitted == 1u64 {
-        out.push_str(pat.start)
-    } else if emitted + 1u64 == total_nz {
-        out.push_str(pat.end)
-    } else {
-        out.push_str(pat.middle)
-    }
+    push_duration_list_sep_with_pat_into(locale, false, list_pattern_for(locale, .Unit, ""), emitted, total_nz, mut out)
 }
 
 priv fn push_localized_u64_digits_into(value: u64, min_digits: u64, ns: NumberingSystem, mut out: std.bytes.Bytes) {
@@ -214,29 +231,28 @@ pub fn format_duration_into(
     let vals = duration_field_vals(fields)
     let (has_pos, has_neg) = duration_sign_profile(vals, 0u64, 10u64)
     let uniform_neg = has_neg && !has_pos
-    let num_opts = NumberOptions.fixed(0u8)
+    let syms = number_symbols(locale)
 
     if style == .Digital {
-        let syms = number_symbols(locale)
         let (to, tl) = cldr_time_sep_span(locale)
         let tsep = CLDR_RANGE_STRS[to..(to + tl)]
         let lead_nz = 0u64
         let li = 0u64
         while li < 4u64 { if vals[li] != 0i64 { lead_nz = lead_nz + 1u64 }; li = li + 1u64 }
         let total_parts = lead_nz + 1u64
+        let pat = if lead_nz > 0u64 { list_pattern_for(locale, .Unit, "") } else { ListPattern { start: "", middle: "", end: "", pair: "" } }
         let emitted = 0u64
         let i = 0u64
         while i < 4u64 {
             if vals[i] != 0i64 {
-                push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-                let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
-                let opts = MeasureOptions { width: .Short, number: num_opts }
-                format_measure_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
+                push_duration_list_sep_with_pat_into(locale, false, pat, emitted, total_parts, mut out)
+                let emit_neg = duration_emit_field_neg(vals[i], uniform_neg, emitted)
+                format_measure_u64_with_syms_into(locale, vals[i].unsigned_abs(), emit_neg, .Duration(duration_unit_at(i)), .Short, syms, mut out)
                 emitted = emitted + 1u64
             }
             i = i + 1u64
         }
-        push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
+        push_duration_list_sep_with_pat_into(locale, false, pat, emitted, total_parts, mut out)
         let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { duration_first_nonzero_neg(vals, 4u64, 10u64) }
         format_duration_digital_tail_into(vals, tail_emit_neg, syms, tsep, mut out)
         return
@@ -248,21 +264,22 @@ pub fn format_duration_into(
         .Narrow => .Narrow
         .Digital => .Short
     }
-    let opts = MeasureOptions { width, number: num_opts }
     let nz = 0u64
     let ci = 0u64
     while ci < 10u64 { if vals[ci] != 0i64 { nz = nz + 1u64 }; ci = ci + 1u64 }
     if nz == 0u64 {
-        format_measure_into(locale, decimal.Decimal.ZERO, .Duration(.Second), opts, mut out)
+        format_measure_u64_with_syms_into(locale, 0u64, false, .Duration(.Second), width, syms, mut out)
         return
     }
+    let is_narrow = style == .Narrow
+    let pat = if !is_narrow && nz > 1u64 { list_pattern_for(locale, .Unit, "") } else { ListPattern { start: "", middle: "", end: "", pair: "" } }
     let emitted = 0u64
     let i = 0u64
     while i < 10u64 {
         if vals[i] != 0i64 {
-            push_duration_list_sep_into(locale, style == .Narrow, emitted, nz, mut out)
-            let d = duration_field_decimal(vals[i], duration_emit_field_neg(vals[i], uniform_neg, emitted))
-            format_measure_into(locale, d, .Duration(duration_unit_at(i)), opts, mut out)
+            push_duration_list_sep_with_pat_into(locale, is_narrow, pat, emitted, nz, mut out)
+            let emit_neg = duration_emit_field_neg(vals[i], uniform_neg, emitted)
+            format_measure_u64_with_syms_into(locale, vals[i].unsigned_abs(), emit_neg, .Duration(duration_unit_at(i)), width, syms, mut out)
             emitted = emitted + 1u64
         }
         i = i + 1u64

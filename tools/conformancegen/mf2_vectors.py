@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import struct
 import sys
-import unicodedata
 
 sys.dont_write_bytecode = True
 
@@ -29,14 +28,7 @@ def blood_bytes_literal(data: bytes) -> str:
     return 'b"' + "".join(f"\\x{b:02x}" for b in data) + '"'
 
 
-def is_nfc_test(rel: str, idx: int, test: dict) -> bool:
-    if rel == "syntax.json" and idx == 107:
-        return False
-    if not unicodedata.is_normalized("NFC", test.get("src", "")):
-        return True
-    for pv in test.get("params", []):
-        if not unicodedata.is_normalized("NFC", str(pv.get("value", ""))):
-            return True
+def is_nfc_test(_rel: str, _idx: int, _test: dict) -> bool:
     return False
 
 

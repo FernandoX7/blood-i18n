@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>नेटिव और WebAssembly के लिए शुद्ध Blood अंतर्राष्ट्रीयकरण और Unicode MessageFormat 2.0</b><br>
-  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · SIMD Collator 10.51 ns</i>
+  <i>शून्य FFI · शून्य <code>std.Unsafe</code> · <code>caps: []</code> · सटीक 96-बिट Decimal · CLDR v48 · UCA Collator · MF2 WG 461/461 (100%) · SIMD Collator 10.22 ns</i>
 </p>
 
 <p align="center">
@@ -57,9 +57,9 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.26 · शून्य <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>330,901</code> B पूर्ण · <code>80,706</code> B कोर</sub></td>
+    <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>338,190</code> B पूर्ण · <code>76,261</code> B कोर</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 बहुवचन · 166 मुद्राएं · 48 इकाइयां</sub></td>
-    <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
+    <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/Case/Break/UCA</sub></td>
   </tr>
 </table>
 
@@ -80,7 +80,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n" }
         }
     ]
 }
@@ -89,10 +89,10 @@ Package {
 वैकल्पिक प्रथम-पक्ष साथी पैकेज उसी कार्यक्षेत्र में `pkg/i18n_*` के अंतर्गत रहते हैं। `.Git` के माध्यम से `i18n.time`, `i18n.http`, `i18n.ui`, या `i18n.tui` आयात करने वाले उपभोक्ता अपने रूट `grants:` में साथी और ट्रांज़िटिव क्षमता/FFI किनारों को अधिकृत करते हैं (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), जबकि कोर `i18n` को शून्य `caps` और शून्य `grants` की आवश्यकता होती है:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 `Catalog` को एक बार संकलित करें और `Localizer.Catalog` के साथ `service i18n.Localizer` को दायरे में जोड़ें (या `Translator.from_compiled` से उधार लें) ताकि बिना किसी क्लोनिंग के स्वतः `<bdi>` अलगाव वाले MF2 रिच HTML, सटीक मुद्राएं, बाइट इकाइयां और RTL जांच फ़ॉर्मैट की जा सकें:
@@ -126,7 +126,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 | **पूर्ण MF2, संकलित IR और `<bdi>` HTML** | LDML भाग 9 `.input`/`.local`/`.match`, `:number`/`:integer`/`:percent`/`:currency`/`:bytes`/`:date`/`:time`/`:datetime`/`:unit`/`:list`/`:offset`, कस्टम `:ns:func` (`FunctionRegistry` व `service Mf2Functions`), `@attr`, नैदानिक `FormatResult`, स्वतः `FSI`..`PDI` और `<bdi>` अलगाव, पूर्व-संकलित `CompiledMessage`, XSS-सुरक्षित `html.Html` (17 अनुमत टैग)। | `mf2/mf2*.blood`, `mf2/compiled*.blood`, `message_parts.blood`, `message.blood` |
 | **सटीक संख्याएं, 166 मुद्राएं और श्रेणियां** | 96-बिट `decimal.Decimal` फ़ॉर्मैटिंग (पश्चिमी `3,3` और भारतीय `3,2` समूहन), 5 अंक प्रणालियां (`latn`, `arab`, `arabext`, `deva`, `beng`), शून्य-आवंटन `*_into` और `parse_decimal`, सभी 166 सक्रिय ISO 4217 मुद्राएं + 255 क्षेत्रीय डिफ़ॉल्ट, `Standard`/`Accounting` शैलियां, स्थानीयकृत श्रेणियां और `format_*_to_parts` (`NumberPart`)। | `number/number*.blood`, `number/currency.blood`, `locale/locale_data.blood` |
 | **इकाइयां, अवधि, तिथियां, स्केलेटन और नाम** | 8-डोमेन CLDR `MeasureUnit` (48 इकाइयां + यौगिक `Per`, `Short`/`Narrow`/`Long`), `DurationFormat` (`Long`/`Short`/`Narrow`/`Digital`), SI/IEC बाइट्स, `CalendarForm` के साथ `std.time` तिथियां, CLDR `DateSkeleton` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`, आदि), तिथि/समय श्रेणियां, `DatePart`/`ListPart`, `RelativeStyle.Auto`, CLDR सूचियां, `Intl.DisplayNames`। | `measure*.blood`, `units.blood`, `datetime/*.blood`, `list.blood`, `display_names.blood` |
-| **कोलेशन, केस मैपिंग और सेगमेंटेशन** | शुद्ध-Blood UCA 17.0.0 / CLDR 48.2 `Collator` (4 स्तर, भाषा टेलरिंग, संख्यात्मक सॉर्ट, `sort_key_into`, `contains`, `std.simd.u8x16` ASCII फ़ास्ट पाथ), लोकेल-सचेत `to_upper`/`to_lower`/`to_title` (`tr`/`az`, `de`, `el`, `nl`, `lt`; 120/120 `SpecialCasing.txt`), और ज़ीरो-कॉपी UAX #29 `WordSegmenter` (`is_word_like`) + CLDR-दमित `SentenceSegmenter`। | `collation/*.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
+| **कोलेशन, केस मैपिंग और सेगमेंटेशन** | शुद्ध-Blood UCA 17.0.0 / CLDR 48.2 `Collator` (4 स्तर, भाषा टेलरिंग, संख्यात्मक सॉर्ट, `sort_key_into`, `contains`, `std.simd.u8x16` ASCII फ़ास्ट पाथ), लोकेल-सचेत `to_upper`/`to_lower`/`to_title` (`tr`/`az`, `de`, `el`, `nl`, `lt`; 120/120 `SpecialCasing.txt`), और ज़ीरो-कॉपी UAX #29 `WordSegmenter` (`is_word_like`) + CLDR-दमित `SentenceSegmenter`। | `collation/*.blood`, `text/normalize.blood`, `text/case_map.blood`, `text/word_segmenter.blood`, `text/sentence_segmenter.blood` |
 | **`Localizer`, `Catalog`, TMS और Audit v2** | शुद्ध `service i18n.Localizer` (`Catalog`, `CatalogWithProviders`, `CatalogWithFunctions`, `Static`, `StaticWithData`, `Keys`, `Pseudo` `en-XA`/`ar-XB`), `std.SecureMap` + `capacity_bytes` बजट, `CompiledCatalog`, ज़ीरो-क्लोन `Translator`, ARB / XXE-सुरक्षित XLIFF 2.0 / Gettext `.po` लोडर और एक्सपोर्टर (`KeyMetadata`, `PlaceholderType`), और `CatalogAudit` v2 (`MarkupMismatch`, `DisallowedHtmlTag`, `TerminalHazard`, `ExcessiveExpansion`, `PlaceholderTypeMismatch`, JSON और SARIF `2.1.0`)। | `catalog/localizer.blood`, `catalog/pseudo.blood`, `catalog/catalog.blood`, `catalog/catalog_{arb,xliff*,po*,meta,types}.blood`, `catalog/compiled_catalog.blood`, `catalog/catalog_audit.blood`, `catalog/audit_report.blood`, `catalog/translator.blood` |
 | **कंपाइल-टाइम `i18n.gen` कोडजेन** | शुद्ध-Blood (`caps: []`) टाइप-सेफ़ संदेश कोड जनरेटर (`generate_from_catalog`, `generate_from_sources`) जो कंपाइल-टाइम पर सत्यापित कुंजियों/प्रकारों और `blood lint --dead` के साथ अचूक, `lexicon: true`-स्वच्छ फ़ंक्शन उत्सर्जित करता है। | `gen/api.blood`, `gen/model.blood`, `gen/analyze.blood`, `gen/lower*.blood`, `gen/emit.blood`, `gen/naming.blood` |
 
@@ -174,36 +174,37 @@ Apple Silicon पर मापा गया (`blood bench --samples 10`, Blood `
 
 | बेंचमार्क | कार्यभार | माध्यिका (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
-| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII फ़ास्ट पाथ (0 आवंटन) | `10.51` | `10.76` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 आवंटन) | `25.19` | `28.21` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` बहुवचन + श्रेणी + मुद्रा + माह | `60.04` | `62.65` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `73.54` | `75.98` |
-| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `77.42` | `79.27` |
-| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `77.74` | `83.86` |
-| `i18n.bench_parse_decimal_arab` | पूर्वी अरबी (`ar-SA`) अंक मानकीकरण + `parse_decimal` | `78.37` | `79.52` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `86.59` | `91.89` |
-| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `92.10` | `94.91` |
-| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `125.6` | `127.1` |
-| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `132.5` | `136.1` |
-| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `141.4` | `142.5` |
-| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `145.3` | `146.5` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | पूर्व-संकलित MF2 `:datetime` + स्वतः `<bdi>` `html_into` | `162.6` | `166.5` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `170.1` | `175.5` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `175.1` | `182.2` |
-| `i18n.bench_case_map_locale_into` | लोकेल-सचेत `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `260.1` | `269.8` |
-| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `270.9` | `284.4` |
-| `i18n.bench_format_measure_into` | `format_measure_into` सरल + यौगिक `Per` इकाइयां (0 आवंटन) | `325.1` | `332.3` |
-| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `369.8` | `384.3` |
-| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `377.3` | `384.3` |
-| `i18n.bench_format_ranges_into` | स्थानीयकृत मुद्रा + तिथि + इकाई `*_range_into` (0 आवंटन) | `394.8` | `401.8` |
-| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` शैलियां (0 आवंटन) | `441.4` | `451.6` |
-| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `683.4` | `694.7` |
-| `i18n.bench_catalog_from_arb` | ARB कैटलॉग पार्स + `@key` मेटाडेटा निष्कर्षण | `945.9` | `957.6` |
-| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,301.1` | `1,342.4` |
-| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + टेलरिंग, 0 आवंटन) | `1,303.8` | `1,315.3` |
-| `i18n.bench_segmenter_word_sentence` | ज़ीरो-कॉपी UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,442.2` | `1,487.5` |
-| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po` कैटलॉग पार्स | `1,547.9` | `1,620.6` |
-| `i18n.bench_i18n_gen_codegen` | एंड-टू-एंड `i18n.gen` ARB/XLIFF/PO विश्लेषण और कोड उत्सर्जन | `13,525` | `13,655` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII फ़ास्ट पाथ (0 आवंटन) | `10.22` | `10.65` |
+| `i18n.bench_plural_arabic_slovenian` | 6-रूप अरबी + स्लोवेनियाई + लिथुआनियाई बहुवचन (0 आवंटन) | `11.65` | `12.01` |
+| `i18n.bench_plural_cardinal` | पोलिश + रूसी + फ्रेंच कार्डिनल बहुवचन (0 आवंटन) | `14.17` | `14.65` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 आवंटन) | `23.96` | `25.55` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` बहुवचन + श्रेणी + मुद्रा + माह | `29.24` | `30.45` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` भारतीय `3,2` समूहन (0 आवंटन) | `33.12` | `34.69` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 आवंटन) | `37.85` | `39.14` |
+| `i18n.bench_parse_decimal_de` | `de-DE` में `"1.234.567,89"` पर `parse_decimal` (0 आवंटन) | `39.46` | `39.71` |
+| `i18n.bench_parse_decimal_arab` | पूर्वी अरबी (`ar-SA`) अंक मानकीकरण + `parse_decimal` | `47.39` | `48.89` |
+| `i18n.bench_compiled_message_plural_html` | पूर्व-संकलित ICU1 बहुवचन + XSS-सुरक्षित HTML `*_into` (0 आवंटन) | `83.08` | `94.45` |
+| `i18n.bench_translator_from_compiled` | ज़ीरो-क्लोन `Translator.from_compiled` + `html_into` | `88.47` | `89.30` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog` फ़ॉलबैक (`es-MX` से `es`) + `html_into` | `116.5` | `117.5` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `117.6` | `121.2` |
+| `i18n.bench_locale_parse` | 3 BCP 47 लोकेल टैग का मानकीकरण (`Copy` सबटैग) | `120.4` | `128.2` |
+| `i18n.bench_format_duration_into` | `format_duration_into` `Long` + `Digital` शैलियां (0 आवंटन) | `125.9` | `133.7` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `135.9` | `139.6` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | पूर्व-संकलित MF2 `:datetime` + स्वतः `<bdi>` `html_into` | `147.4` | `149.0` |
+| `i18n.bench_format_measure_into` | `format_measure_into` सरल + यौगिक `Per` इकाइयां (0 आवंटन) | `151.6` | `153.0` |
+| `i18n.bench_compiled_mf2_match_markup` | पूर्व-संकलित MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `165.2` | `199.1` |
+| `i18n.bench_format_ranges_into` | स्थानीयकृत मुद्रा + तिथि + इकाई `*_range_into` (0 आवंटन) | `210.5` | `223.8` |
+| `i18n.bench_case_map_locale_into` | लोकेल-सचेत `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `262.1` | `267.7` |
+| `i18n.bench_format_message_plural_html` | इंटरप्रेटेड ICU1 बहुवचन + XSS-सुरक्षित `html.Html` | `327.6` | `338.8` |
+| `i18n.bench_negotiate_lookup` | 15 लोकेल में 5-प्रविष्टि `Accept-Language` | `358.6` | `361.6` |
+| `i18n.bench_catalog_from_json` | नेस्टेड JSON पार्स और `SecureMap` फ़्लैटन | `690.5` | `716.9` |
+| `i18n.bench_catalog_from_arb` | ARB कैटलॉग पार्स + `@key` मेटाडेटा निष्कर्षण | `919.3` | `939.5` |
+| `i18n.bench_mf2_match_markup` | इंटरप्रेटेड MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,106.0` | `1,114.3` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + टेलरिंग, 0 आवंटन) | `1,267.4` | `1,284.4` |
+| `i18n.bench_segmenter_word_sentence` | ज़ीरो-कॉपी UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,423.2` | `1,490.1` |
+| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po` कैटलॉग पार्स | `1,497.4` | `1,514.9` |
+| `i18n.bench_normalize_nfc_into` | Unicode 18.0.0 `normalize_nfc_into` (ASCII/QC + NFD + CCC + Hangul, 0 आवंटन) | `2,832.4` | `2,966.4` |
+| `i18n.bench_i18n_gen_codegen` | एंड-टू-एंड `i18n.gen` ARB/XLIFF/PO विश्लेषण और कोड उत्सर्जन | `11,976` | `12,186` |
 
 ---
 
@@ -217,25 +218,25 @@ Apple Silicon पर मापा गया (`blood bench --samples 10`, Blood `
 <a id="compatibility"></a>
 ## संगतता और सत्यापन
 
-- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`330,901` (`80,706` core) B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
-- **मानक अनुरूपता:** आधिकारिक Unicode MF2 WG सुइट (`LDML48.2`, **450/450** गैर-NFC परीक्षण उत्तीर्ण; 11 NFC मामले प्रलेखित), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन श्रेणियां, **166/166** ISO 4217 मुद्राएं, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), और CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` में `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted; `434,107/434,107` पूर्ण अपस्ट्रीम) के विरुद्ध ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
+- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` (`338,190` (`76,261` core) B / `360,000` B बजट, `./scripts/verify-wasm.sh` द्वारा) पर प्रमाणित।
+- **मानक अनुरूपता:** आधिकारिक Unicode MF2 WG सुइट (`LDML48.2`, **461/461** = **100.0%**, `0` बहिष्करण; Unicode 18.0.0 `NormalizationTest.txt` NFC `1,452/1,452` / `20,171/20,171`), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन श्रेणियां, **166/166** ISO 4217 मुद्राएं, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), और CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` में `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted; `434,107/434,107` पूर्ण अपस्ट्रीम) के विरुद्ध ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
 - **सुरक्षा और DoS सीमाएं:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) का उपयोग करके इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, TMS/कोडजेन सीमाओं, `MAX_DATA_BLOB_BYTES`, और `std.SecureMap` `capacity_bytes` पर सख्त सीमाएं लागू करता है, साथ ही XXE-सुरक्षित XLIFF 2.0 पार्सिंग और साथी पैकेज सुरक्षा नियंत्रण भी प्रदान करता है; [SECURITY.md](../../SECURITY.md) देखें।
 - **सत्यापन सुइट:**
 
 ```sh
 ./scripts/gate.sh                      # हार्नेस, आर्किटेक्चर, सेंसर, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 12 उदाहरण, codegen, 0-इम्पोर्ट wasm32
-blood test --fuzz 10s --tag fuzz       # 33 फ़ज़ लक्ष्यों पर कवरेज-निर्देशित VM फ़ज़िंग
+blood test --fuzz 10s --tag fuzz       # 34 फ़ज़ लक्ष्यों पर कवरेज-निर्देशित VM फ़ज़िंग
 blood test --asan --skip-tag fuzz      # नेटिव AddressSanitizer सुइट
-blood test --ubsan --skip-tag fuzz     # नेटिव UndefinedBehaviorSanitizer सुइट (188/188)
+blood test --ubsan --skip-tag fuzz     # नेटिव UndefinedBehaviorSanitizer सुइट (191/191)
 blood bench --samples 10               # सांख्यिकीय माइक्रोबेंचमार्क (-O3)
 ```
 
 ---
 
 <a id="roadmap"></a>
-## स्थिरता और रोडमैप (`v1.1.0`)
+## स्थिरता और रोडमैप (`v1.2.0`)
 
-`blood-i18n` `v1.1.0` **आधिकारिक Blood `pkg/i18n` स्तर की प्रथम श्रेणी गुणवत्ता** प्रदान करता है: `ensures` कॉन्ट्रैक्ट्स के साथ स्थिर SemVer `1.0` APIs, 100% `///` डॉकस्ट्रिंग कवरेज (`747/747` `blood map --docs`), `0` `lexicon: true` व `--dead` लिंट निष्कर्ष, SHA-256-पिन किए गए ऑफ़लाइन CLDR v48 व MF2 WG मानक, `i18n.gen` टाइप-सेफ़ कोडजेन, ARB/XLIFF 2.0/PO TMS इंटरऑप, और 4 वैकल्पिक साथी पैकेज (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) जबकि कोर `pkg/i18n` सख़्ती से `caps: []` और 0-इम्पोर्ट WASM बना रहता है।
+`blood-i18n` `v1.2.0` **आधिकारिक Blood `pkg/i18n` स्तर की प्रथम श्रेणी गुणवत्ता** प्रदान करता है: `ensures` कॉन्ट्रैक्ट्स के साथ स्थिर SemVer `1.0` APIs, 100% `///` डॉकस्ट्रिंग कवरेज (`750/750` `blood map --docs`), `0` `lexicon: true` व `--dead` लिंट निष्कर्ष, SHA-256-पिन किए गए ऑफ़लाइन CLDR v48 व MF2 WG मानक, `i18n.gen` टाइप-सेफ़ कोडजेन, ARB/XLIFF 2.0/PO TMS इंटरऑप, और 4 वैकल्पिक साथी पैकेज (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) जबकि कोर `pkg/i18n` सख़्ती से `caps: []` और 0-इम्पोर्ट WASM बना रहता है।
 
 > [!NOTE]
 > **SemVer `1.0.0` स्थिरता प्रतिबद्धता:** `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` और `i18n.tui` की सार्वजनिक APIs सभी `1.x` रिलीज़ में [Semantic Versioning](https://semver.org/) का पालन करती हैं, जबकि टूलचेन पिन Blood `0.0.x` को ट्रैक करते हैं। `1.0` के बाद की दिशा [docs/ROADMAP.md](../ROADMAP.md) में देखें।

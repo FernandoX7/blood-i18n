@@ -227,9 +227,11 @@ test "conformance: official Unicode MF2 WG LDML48.2 suite (461 vectors)" {
     }
 
     assert total == MF2_WG_TEST_COUNT
-    assert nfc_skipped == MF2_WG_NFC_EXCLUDED
+    assert MF2_WG_NFC_EXCLUDED == 0u64
+    assert nfc_skipped == 0u64
+    assert passed == MF2_WG_TEST_COUNT
     if !failures.is_empty() {
         let report = std.text.join(failures, "\n")
-        std.test.fail_msg("MF2 WG passed $passed / ${total - nfc_skipped} (failed ${total - nfc_skipped - passed}):\n$report")
+        std.test.fail_msg("MF2 WG passed $passed / $total (failed ${total - passed}):\n$report")
     }
 }

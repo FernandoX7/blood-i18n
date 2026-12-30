@@ -76,6 +76,23 @@ pub fn PluralOperands.from_decimal(d: decimal.Decimal) -> PluralOperands {
 /// Builds exact plural operands from a `decimal.Decimal` and compact decimal exponent `c`.
 /// `d` is the significand before multiplying by `10^c` (e.g. `d = 1.2, c = 6` represents `1.2M`).
 pub fn PluralOperands.from_decimal_compact(d: decimal.Decimal, c: u32) -> PluralOperands {
+    if c == 0u32 && d.scale() == 0u8 && d.mantissa_hi() == 0u32 {
+        let mag = d.mantissa_lo()
+        return PluralOperands {
+            neg: mag > 0u64 && d.is_negative()
+            i: mag
+            v: 0u32
+            w: 0u32
+            f: 0u64
+            t: 0u64
+            c: 0u32
+            i_big: false
+            i_mod_1m: mag % 1_000_000u64
+            f_nonzero: false
+            f_mod_100: 0u8
+            t_mod_100: 0u8
+        }
+    }
     let buf = [0u8; 64]
     let n = (try d.format_into(mut buf)).ok() ?? 0u64
     let parsed = (try parse_operands_bytes_with_exp(buf[0u64..n], c)).ok()
