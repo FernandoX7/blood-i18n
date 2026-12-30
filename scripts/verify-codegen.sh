@@ -34,7 +34,7 @@ cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "generator"]
 }
 EOF
@@ -263,7 +263,7 @@ EOF
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "consumer"]
 }
 EOF
@@ -328,7 +328,7 @@ pub fn main() fails { i18n.Error } {
 EOF
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "dead_probe"]
 }
 EOF
@@ -352,7 +352,7 @@ pub fn main() fails { i18n.Error } {
 EOF
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "type_err_probe"]
 }
 EOF

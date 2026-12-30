@@ -1,6 +1,6 @@
 ---
 name: blood-ground-truth
-description: "Check for the latest Blood release (update --check, UPGRADE.md, api-diff.txt), query live Blood 0.0.26+ compiler ground truth (guide, map, show, lexicon lint), and enforce caps: [] zero-FFI, subfolder pkg/ layout, overflow-safe bounds, zero-alloc *_into, and @tag(fuzz) idioms."
+description: "Check for the latest Blood release (update --check, UPGRADE.md, api-diff.txt), query live Blood 0.0.28+ compiler ground truth (guide, map, show, lexicon lint), and enforce caps: [] zero-FFI, subfolder pkg/ layout, overflow-safe bounds, zero-alloc *_into, and @tag(fuzz) idioms."
 ---
 
 # Blood Live Ground-Truth, Toolchain Freshness & Safety Protocol
@@ -34,17 +34,22 @@ blood show std.Option.cloned std.NonEmptyVec std.bytes.Bytes.with_vec std.Secure
 
 When upgrading Blood to a newer `X.Y.Z` release: read `UPGRADE.md`, `api-diff.txt`, and `SHA256SUMS.txt` from the release assets, run `blood toolchain install X.Y.Z`, `blood toolchain use X.Y.Z`, `blood pkg update`, `blood rewrite --to X.Y.Z --from OLD [--apply]`, and `blood lint --json`, sync `package.blood`, `examples/package.blood`, `scripts/verify-*.sh`, `.github/workflows/ci.yml` (including SHA-256), and all 15 READMEs, and record superseded versions/removed APIs in `docs/stale-claims.txt`.
 
-## 2. Blood `0.0.26` Idioms, Breaking-Change Guards & `lexicon: true`
+## 2. Blood `0.0.28` Idioms, Breaking-Change Guards & `lexicon: true`
 
-- **Official Lexicon (`blood-lint.json` `{"lexicon": true}`):** Keep zero warnings and zero advice findings under `blood lint --json` (no stutter, spell out `options`/`config`/`context`, `as_*` borrows / `to_*` copies / `into_*` consumes / `*_into` writes to destination).
+- **Official Lexicon (`blood-lint.json` `{"lexicon": true}`):** Keep zero warnings and zero advice findings under `blood lint --json` (no stutter, spell out `options`/`config`/`context`/`controller`/`error` across both `pub` and `priv` types/services/traits per `#12433`, `as_*` borrows / `to_*` copies / `into_*` consumes / `*_into` writes to destination, zero `unwired_export`, and never enable `blood_repo`/`affine`/`allow`).
 - **Blood `pkg/` Subfolder Layout:** Group 3+ related modules into internal subfolders (`data/`, `locale/`, `number/`, `datetime/`, `text/`, `collation/`, `mf2/`, `catalog/`, `gen/`) under flat `namespace i18n` (and `namespace i18n.gen` in `gen/`) with zero child `package.blood` manifests.
-- **High-Value `0.0.26` Stdlib Primitives:**
+- **High-Value `0.0.28` Stdlib & Language Primitives:**
+  - `std.text.{combining_class, decompose, compose, mark_kind}` (`#11255`, Unicode 18.0.0 UAX #15 scalar tables shared with `std`).
+  - `service` operation trailing default parameter values (`#11050`) and `std.Box<T: ?Discard>` + `into_inner` (`#10984`).
   - `std.Option.cloned(Option<view T>) -> Option<T>` for borrowed optional fields.
   - `std.NonEmptyVec<T>` for guaranteed non-empty sequences (e.g. fallback chains, MF2 variants).
   - `std.bytes.Bytes.with_vec` and `Vec<u8>` (replaces retired byte writer types) for zero-copy buffer mutations.
   - `std.SecureMap.capacity_bytes<K, V>` for byte-level HashDoS budgeting on untrusted maps.
   - `std.text.is_term_hazard` / `std.text.term_hazard_at` / `std.text.escape_term_hazards` for terminal-safe auditing/rendering.
-- **Breaking-Change Audit Rules (`0.0.26`):**
+- **Breaking-Change Audit Rules (`0.0.28`):**
+  - Root `Grant` entries in `workspace.blood` and `package.blood` MUST declare `source: .Blood` (or `.Git { url, path? }`).
+  - Ownership & repeat-fill: mutated literal/const owning locals settle as owned; `Vec`/`NonEmptyVec`/`Arena`/`buf`/`slice` repeat-fill requires `T: std.Clone`; owned `@interior_mut` rejects implicit acquires/copies; `wasm32` instances retire on trap (recreate on trap; never call `blood_free` unconditionally in JS `finally`).
+  - Ecosystem & tooling: use `crypto.awslc` / `tls.awslc` for native AWS-LC crypto/TLS (`tls.Tls` capability); `ui.Input.Wheel` adds defaulted `notch`/`page`; `verify` VM fiber scheduler is seeded per `simulate` trial (`#12483`).
   - Pattern binding (`#7118`): `{ CONST }` in `match`/`is`/`let`/`catch` binds a local variable; write `{ CONST: CONST }` to match a `const` or unit variant.
   - Scalar views peel in patterns/`??`/`?` (`#9371`); `verify.Spec.refine*` requires `std.Storable`; non-prop `Tape` skips on `reject()`/`assume(false)` only on clean return (return early after rejecting).
   - `blood bench --compare REF` exits `1` on 0 matching hits.

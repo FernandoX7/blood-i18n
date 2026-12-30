@@ -39,11 +39,11 @@ def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
     lint_cmd = "blood lint --dead \\\n  --entry i18n.bench_sample\nblood lint --json\n"
     files = {
         "workspace.blood": (
-            'Workspace {\n  toolchain: "0.0.26"\n  members: ["pkg/*"]\n  grants: [\n'
-            '    Grant { via: ["http", "schedule"], caps: [.Clock] }\n'
-            '    Grant { via: ["http", "tls"], caps: [.Fs] }\n'
-            '    Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }\n'
-            '    Grant { via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }\n  ]\n}\n'
+            'Workspace {\n  toolchain: "0.0.28"\n  members: ["pkg/*"]\n  grants: [\n'
+            '    Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }\n'
+            '    Grant { source: .Blood, via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }\n  ]\n}\n'
         ),
         "blood-lint.json": '{"lexicon": true}\n',
         "pkg/i18n/package.blood": (
@@ -85,7 +85,7 @@ def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
         "pkg/i18n_tui/lib.blood": f'namespace i18n.tui\npub const VERSION: str = "{version}"\n',
         "pkg/i18n/tests/bench_tests.blood": "namespace i18n\npriv  fn bench_helper() -> u64 { 1u64 }\npub fn bench_sample(mut b: std.perf.Bencher) {}\n",
         "examples/package.blood": (
-            f'Package {{\n  name: "ex"\n  version: "{version}"\n  toolchain: "0.0.26"\n'
+            f'Package {{\n  name: "ex"\n  version: "{version}"\n  toolchain: "0.0.28"\n'
             '  caps: [.Stdio, .Fs, .Clock, .Net, .Process, .Random, .Scheduler, .Env]\n'
             '  deps: [\n'
             '    Dep { name: "i18n", source: .Path { path: "../pkg/i18n" } }\n'
@@ -93,6 +93,11 @@ def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
             '    Dep { name: "i18n.http", source: .Path { path: "../pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }\n'
             '    Dep { name: "i18n.ui", source: .Path { path: "../pkg/i18n_ui" } }\n'
             '    Dep { name: "i18n.tui", source: .Path { path: "../pkg/i18n_tui" }, caps: [.Env] }\n'
+            '  ]\n  grants: [\n'
+            '    Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }\n'
+            '    Grant { source: .Blood, via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }\n'
             '  ]\n}\n'
         ),
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
@@ -112,9 +117,16 @@ def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
             "./scripts/verify-wasm.sh\n"
         ),
         ".githooks/pre-commit": f"#!/usr/bin/env bash\nif grep -Eq '(^examples/)'; then ./scripts/verify-examples.sh; fi\n{lint_cmd}",
-        "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
-        "scripts/verify-wasm.sh": f'WASM_MAX_BYTES="${{WASM_MAX_BYTES:-360000}}"\ntoolchain: "0.0.26"\nversion: "{version}"\nif len(data) > max_bytes:\n  pass\n',
-        "scripts/verify-codegen.sh": f'toolchain: "0.0.26"\nversion: "{version}"\n',
+        "scripts/verify-examples.sh": (
+            'Workspace {\n  toolchain: "0.0.28"\n  members: ["pkg/*", "examples"]\n  grants: [\n'
+            '    Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }\n'
+            '    Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }\n'
+            '    Grant { source: .Blood, via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }\n  ]\n}\n'
+            'run_and_assert "ex.demo.main" "ok"\n'
+        ),
+        "scripts/verify-wasm.sh": f'WASM_MAX_BYTES="${{WASM_MAX_BYTES:-360000}}"\ntoolchain: "0.0.28"\nversion: "{version}"\nif len(data) > max_bytes:\n  pass\n',
+        "scripts/verify-codegen.sh": f'toolchain: "0.0.28"\nversion: "{version}"\n',
     }
     for rel, body in files.items():
         (tmp / rel).write_text(body, encoding="utf-8")
@@ -134,8 +146,8 @@ class WorkspaceIsolationTests(unittest.TestCase):
             ws_p = root / "workspace.blood"
             ws_orig = ws_p.read_text(encoding="utf-8")
             for needle, repl in (
-                ('Grant { via: ["http", "schedule"], caps: [.Clock] }', 'Grant { via: ["i18n", "schedule"], caps: [.Clock] }'),
-                ('Grant { via: ["http", "tls"], caps: [.Fs] }', 'Grant { via: ["http", "tls"], caps: [.Fs], allow_ffi: true }'),
+                ('Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }', 'Grant { source: .Blood, via: ["i18n", "schedule"], caps: [.Clock] }'),
+                ('Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs] }', 'Grant { source: .Blood, via: ["http", "tls"], caps: [.Fs], allow_ffi: true }'),
                 ('members: ["pkg/*"]', 'members: ["pkg/i18n"]'),
             ):
                 ws_p.write_text(ws_orig.replace(needle, repl), encoding="utf-8")
@@ -143,6 +155,32 @@ class WorkspaceIsolationTests(unittest.TestCase):
                 check_workspace_and_manifests(m_errs, root)
                 self.assertTrue(m_errs, f"workspace mutation not caught: {repl}")
             ws_p.write_text(ws_orig, encoding="utf-8")
+
+    def test_grant_source_required_on_workspace_and_examples(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = make_full_workspace_fixture(Path(td))
+            good_grant = 'Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }'
+            bad_grants = (
+                'Grant { via: ["http", "schedule"], caps: [.Clock] }',
+                'Grant { source: .Git { url: "https://example.com" }, via: ["http", "schedule"], caps: [.Clock] }',
+                'Grant { source: .Git { url: "source: .Blood" }, via: ["http", "schedule"], caps: [.Clock] }',
+                'Grant { source: .Blood { path: "x" }, via: ["http", "schedule"], caps: [.Clock] }',
+                'Grant { source: .Blood.Sub, via: ["http", "schedule"], caps: [.Clock] }',
+                'Grant { source: .Blood(123), via: ["http", "schedule"], caps: [.Clock] }',
+            )
+            for rel in ("workspace.blood", "examples/package.blood", "scripts/verify-examples.sh"):
+                p = root / rel
+                orig = p.read_text(encoding="utf-8")
+                for bad in bad_grants:
+                    p.write_text(orig.replace(good_grant, bad), encoding="utf-8")
+                    errs: list[str] = []
+                    check_workspace_and_manifests(errs, root)
+                    self.assertTrue(any(rel in e and "source: .Blood" in e for e in errs), (rel, bad, errs))
+                p.write_text(orig, encoding="utf-8")
+
+    def test_member_manifest_escalation_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = make_full_workspace_fixture(Path(td))
 
             # Member manifests must not declare toolchain:, extra members, or escalate caps/deps.
             rogue = root / "pkg" / "rogue"
@@ -157,7 +195,7 @@ class WorkspaceIsolationTests(unittest.TestCase):
             tui_pkg = root / "pkg" / "i18n_tui" / "package.blood"
             tui_orig = tui_pkg.read_text(encoding="utf-8")
             for bad_tui in (
-                tui_orig.replace('version: "1.0.0"', 'version: "1.0.0"\n  toolchain: "0.0.26"'),
+                tui_orig.replace('version: "1.0.0"', 'version: "1.0.0"\n  toolchain: "0.0.28"'),
                 tui_orig.replace('Dep { name: "html", source: .Blood }', 'Dep { name: "terminal", source: .Blood, caps: [.Env] }'),
                 tui_orig.replace('Dep { name: "i18n" }', 'Dep { name: "i18n", allow_ffi: true }'),
             ):
@@ -203,18 +241,18 @@ class WorkspaceIsolationTests(unittest.TestCase):
             self.assertTrue(any("i18n_time/tests/bad_fuzz.blood" in e for e in f_errs), f_errs)
             fuzz_p.unlink()
 
-            # check_readme_parity must require `path: "pkg/i18n"`, `toolchain: "0.0.26"`, and `tag: "v1.0.0"`.
+            # check_readme_parity must require `path: "pkg/i18n"`, `toolchain: "0.0.28"`, and `tag: "v1.0.0"`.
             (root / "assets").mkdir()
             (root / "docs" / "i18n").mkdir(parents=True)
             (root / "assets" / "blood-i18n-mark.svg").write_text("<svg/>\n", encoding="utf-8")
             langs = ("es", "zh-hans", "hi", "fr", "de", "ja", "pt-br", "nl", "ko", "pl", "it", "ru", "tr", "id")
             all_links_root = " ".join(f"[{lg}](docs/i18n/README.{lg}.md)" for lg in langs)
-            base_body = '![mark](assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" '
+            base_body = '![mark](assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.28" tag: "v1.0.0" '
             (root / "README.md").write_text(f"{base_body}{all_links_root}\n", encoding="utf-8")
             for lg in langs:
                 others = " ".join(f"[{o}](README.{o}.md)" for o in langs if o != lg)
                 (root / "docs" / "i18n" / f"README.{lg}.md").write_text(
-                    f'![mark](../../assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.26" '
+                    f'![mark](../../assets/blood-i18n-mark.svg) https://tinyblood.com/ toolchain: "0.0.28" '
                     f'tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
                     encoding="utf-8",
                 )

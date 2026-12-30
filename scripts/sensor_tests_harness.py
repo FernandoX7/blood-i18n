@@ -176,11 +176,19 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 "Path foo/.claude/settings.json",
                 "Run gemini-cli now",
                 "Load blood-i18n-contributor skill",
-                'toolchain: "0.0.24"',
-                'toolchain: "0.0.25"',
+                'toolchain: "0.0.26"',
+                'toolchain: "0.0.27"',
                 "Start blood daemon before check",
                 "Set BLOOD_DAEMON_SOCK=/tmp/sock",
                 "Use std.bytes.Writer for buffers",
+                "Use http.ClientTls and tls.UnauditedStore",
+                "Use http.ClientTlsError, http.ClientTlsHost, and http.ClientTlsRoots",
+                "Use http.Client.ReactorWithTls and tls.UnauditedFromStore",
+                "Call tls.io.Stream.from_session and tls.io.Wire.step_client_handshake",
+                "Call std.sys.win_join_wide_path",
+                "Match ui.doc.Change",
+                "Depend on crypto.openssl and tls.openssl",
+                "Provide crypto.openssl.Live and tls.openssl.Sys",
                 "Fails with TimeError on overflow",
             ]
             for idx, line in enumerate(bad_lines):
@@ -191,7 +199,7 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 self.assertTrue(errs, f"stale claim not caught: {line!r}")
 
             (root / "docs" / "clean.md").write_text(
-                'Use AGENTS.md, .agents/skills/, toolchain: "0.0.26", Vec<u8>, version 10.0.250.\n',
+                'Use AGENTS.md, .agents/skills/, toolchain: "0.0.28", Vec<u8>, version 10.0.250.\n',
                 encoding="utf-8",
             )
             (root / "CHANGELOG.md").write_text("Historical CLAUDE.md, 0.0.25, and std.bytes.Writer entry.\n", encoding="utf-8")
@@ -270,7 +278,7 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
             (root / "assets").mkdir()
             (root / "docs" / "i18n").mkdir(parents=True)
             (root / "assets" / "blood-i18n-mark.svg").write_text("<svg/>\n", encoding="utf-8")
-            (root / "workspace.blood").write_text('Workspace { toolchain: "0.0.26" }\n', encoding="utf-8")
+            (root / "workspace.blood").write_text('Workspace { toolchain: "0.0.28" }\n', encoding="utf-8")
             (root / "pkg" / "i18n").mkdir(parents=True)
             (root / "pkg" / "i18n" / "package.blood").write_text('Package { name: "i18n" version: "1.0.0" }\n', encoding="utf-8")
             for d in ("GUIDE.md", "ARCHITECTURE.md", "CONFORMANCE.md", "ROADMAP.md"):
@@ -282,7 +290,7 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 '<a id="why-blood-i18n"></a>\n'
                 '| `i18n.bench_demo` | Demo | `10.54` | `10.71` |\n'
                 '![m](assets/blood-i18n-mark.svg) [A](docs/ARCHITECTURE.md) [C](docs/CONFORMANCE.md) [R](docs/ROADMAP.md)\n'
-                f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" {all_r}\n',
+                f'https://tinyblood.com/ toolchain: "0.0.28" tag: "v1.0.0" path: "pkg/i18n" {all_r}\n',
                 encoding="utf-8",
             )
             for lg in langs:
@@ -292,7 +300,7 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
                 (root / "docs" / "i18n" / f"README.{lg}.md").write_text(
                     f'{extra}{bench}'
                     '![m](../../assets/blood-i18n-mark.svg) [G](../GUIDE.md) [A](../ARCHITECTURE.md) [C](../CONFORMANCE.md) [R](../ROADMAP.md)\n'
-                    f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
+                    f'https://tinyblood.com/ toolchain: "0.0.28" tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
                     encoding="utf-8",
                 )
             rf = ["README.md"] + [f"docs/i18n/README.{lg}.md" for lg in langs]

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Nol FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 impor"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="Lisensi MIT"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.26 murni · Nol <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Blood 0.0.28 murni · Nol <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 Impor WASM</b><br><sub><code>76 KB</code> inti (<code>76,261</code> B) · <code>338 KB</code> penuh</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 jamak · 166 mata uang · 48 satuan</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Workspace internasionalisasi mandiri yang teruji di produksi untuk Blood <code>0.0.26</code>: inti murni <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, <code>Decimal</code> presisi, <code>Collator</code> UCA/CLDR, Unicode 18.0.0 NFC/BiDi/kapitalisasi/UAX #29, MF2 lengkap, efek aljabar, HTML aman XSS, interoperabilitas TMS, dan codegen aman tipe <code>i18n.gen</code>) dilengkapi 4 paket pendamping terisolasi (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
+<p align="center"><sub>Workspace internasionalisasi mandiri yang teruji di produksi untuk Blood <code>0.0.28</code>: inti murni <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, <code>Decimal</code> presisi, <code>Collator</code> UCA/CLDR, Unicode 18.0.0 NFC/BiDi/kapitalisasi/UAX #29, MF2 lengkap, efek aljabar, HTML aman XSS, interoperabilitas TMS, dan codegen aman tipe <code>i18n.gen</code>) dilengkapi 4 paket pendamping terisolasi (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@ Tambahkan `blood-i18n` di `package.blood` lalu kunci dependensi dengan `blood pk
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ Butuh seluruh 459 lokal angka CLDR dan 7.788 likely subtag? Unduh `cldr48-core.b
 <a id="examples"></a>
 ## Contoh yang Dapat Dijalankan
 
-Setiap contoh adalah kode Blood `0.0.26` mandiri yang diverifikasi di workspace terisolasi oleh `./scripts/verify-examples.sh`:
+Setiap contoh adalah kode Blood `0.0.28` mandiri yang diverifikasi di workspace terisolasi oleh `./scripts/verify-examples.sh`:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ Setiap contoh adalah kode Blood `0.0.26` mandiri yang diverifikasi di workspace 
 <a id="benchmarks"></a>
 ## Performa Terukur
 
-Diukur pada Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, RSS puncak `2.4-3.1 MiB`):
+Diukur pada Apple Silicon (`blood bench --samples 10`, `v1.2.1`, `-O3`, RSS puncak `2.4-3.1 MiB`):
 
 | Benchmark | Beban Kerja | Median (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Diukur pada Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, RS
 <a id="compatibility"></a>
 ## Kompatibilitas &amp; Verifikasi
 
-- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.26`; diverifikasi native di macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan diverifikasi secara mekanis pada `wasm32-unknown-unknown` 0-impor (`76,261` B macOS / `78,699` B Ubuntu CI inti minimal vs anggaran `90,000` B; `338,190` B macOS / `347,867` B Ubuntu CI probe penuh vs anggaran `360,000` B via `./scripts/verify-wasm.sh`).
+- **Toolchain &amp; Target:** Dibangun untuk Blood `0.0.28`; diverifikasi native di macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM, dan diverifikasi secara mekanis pada `wasm32-unknown-unknown` 0-impor (`76,261` B macOS / `78,699` B Ubuntu CI inti minimal vs anggaran `90,000` B; `338,190` B macOS / `347,867` B Ubuntu CI probe penuh vs anggaran `360,000` B via `./scripts/verify-wasm.sh`).
 - **Kepatuhan Standar:** Diverifikasi secara mekanis offline terhadap rangkaian resmi Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0%**, `0` pengecualian), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** di `blood test`, `20,171/20,171` penuh), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** ordinal, **441/441** rentang jamak, **166/166** mata uang ISO 4217, **37/37** simbol angka inti, **452/452** `likelySubtags` inti), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), dan CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted di `blood test`, `434,107/434,107` penuh); lihat [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Keamanan &amp; Batas DoS:** Menegakkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, TMS/codegen, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 kebal XXE, dan kontrol keamanan paket pendamping; diverifikasi pada **34/34** fuzzer VM 10 dtk, `225/225` uji dev, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` penjaga `@budget(max_heap_allocs: 0)`, `750/750` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), dan `32/32` uji sensor; lihat [SECURITY.md](../../SECURITY.md).
+- **Keamanan &amp; Batas DoS:** Menegakkan batas ketat untuk byte masukan, kedalaman bersarang, cabang, deklarasi, kunci katalog, TMS/codegen, `MAX_DATA_BLOB_BYTES`, dan `capacity_bytes` `std.SecureMap` dengan aritmetika aman overflow (`a > limit || b > limit - a`), parser XLIFF 2.0 kebal XXE, dan kontrol keamanan paket pendamping; diverifikasi pada **34/34** fuzzer VM 10 dtk, `225/225` uji dev, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` penjaga `@budget(max_heap_allocs: 0)`, `750/750` item `pub` + `708/708` bidang/varian/operasi (`scripts/arch_docs.py`), dan `34/34` uji sensor; lihat [SECURITY.md](../../SECURITY.md).
 - **Dokumentasi &amp; Rangkaian Verifikasi:** Baca [docs/GUIDE.md](../GUIDE.md) dan [docs/ARCHITECTURE.md](../ARCHITECTURE.md), atau jalankan secara lokal:
 
 ```sh

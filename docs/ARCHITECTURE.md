@@ -1,6 +1,6 @@
 # `blood-i18n` Architecture Reference (`v1.2.1`)
 
-This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.26`.
+This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.28`.
 
 - For hands-on usage recipes, see [GUIDE.md](GUIDE.md).
 - For mechanically verified standards conformance scorecards, see [CONFORMANCE.md](CONFORMANCE.md).
@@ -10,10 +10,10 @@ This document describes the internal design, capability/security boundaries, dat
 
 ## 1. Multi-Package Workspace & Capability Isolation
 
-`blood-i18n` uses a root Blood `workspace.blood` (`toolchain: "0.0.26"`, `members: ["pkg/*"]`) that splits the pure core internationalization library from four optional first-party ecosystem bridges. Every capability edge, dependency, and transitive `Grant` is mechanically enforced by `scripts/arch_workspace.py` and `scripts/check-arch.py` in CI:
+`blood-i18n` uses a root Blood `workspace.blood` (`toolchain: "0.0.28"`, `members: ["pkg/*"]`) that splits the pure core internationalization library from four optional first-party ecosystem bridges. Every capability edge, dependency, and transitive `Grant` is mechanically enforced by `scripts/arch_workspace.py` and `scripts/check-arch.py` in CI:
 
 ```text
-workspace.blood (toolchain: "0.0.26", members: ["pkg/*"])
+workspace.blood (toolchain: "0.0.28", members: ["pkg/*"])
 ├── pkg/i18n/        namespace i18n, i18n.gen   caps: []                                   (0 FFI, 0 Unsafe, 0-import WASM)
 ├── pkg/i18n_time/   namespace i18n.time        caps: [.Fs]                                (Fs confined solely to load_zone*)
 ├── pkg/i18n_http/   namespace i18n.http        caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]  (0 std.sys.* in source)
@@ -191,4 +191,4 @@ Every parser and formatter obeys four uniform engineering laws enforced by tests
 1. **Overflow-Safe Arithmetic:** Default `@overflow(trap)` is preserved everywhere; bounds checks use `a > limit || b > limit - a`, and signed integer formatting uses `std.i64.unsigned_abs` (safe for `i64.MIN`).
 2. **Explicit DoS Caps:** All 20 `MAX_*` constants in `pkg/i18n/i18n.blood` plus companion bounds (`MAX_ZONE_ID_LEN`, `MIN/MAX_TIMESTAMP_SECS`, `MAX_URL_PATH_LEN`, `MAX_HREFLANG_URL_LEN`) reject hostile inputs atomically with typed `Error` variants.
 3. **Context-Appropriate Output Escaping:** `html.escape_text_into` + `html.Url.parse` + 17-tag allowlist in HTML (`i18n`, `i18n.http`, `i18n.ui`); `std.text.escape_term_hazards` + strict control/BiDi URL rejection in terminals (`i18n.tui`, `CatalogAudit`).
-4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 32 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` + `arch_docs.py` (`750/750` pub items + `708/708` fields/variants/ops) -> dev (`225/225`) & `--release --guard` (`191/191`, incl. `29` `@budget(max_heap_allocs: 0)` guards) -> 12 isolated examples + `GUIDE.md` + `core`/`full`/`subset` `.bdat` E2E + `i18n.gen` golden E2E -> dual 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof, paired with CI `34/34` 10s VM fuzzing and parallel `--asan`/`--ubsan` jobs. Tag pushes (`v*`) run `.github/workflows/release.yml` to verify `cldrgen.py --check`, smoke-test `cldr48-core.bdat`/`cldr48-full.bdat`, and attach deterministic `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.
+4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 34 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` + `arch_docs.py` (`750/750` pub items + `708/708` fields/variants/ops) -> dev (`225/225`) & `--release --guard` (`191/191`, incl. `29` `@budget(max_heap_allocs: 0)` guards) -> 12 isolated examples + `GUIDE.md` + `core`/`full`/`subset` `.bdat` E2E + `i18n.gen` golden E2E -> dual 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof, paired with CI `34/34` 10s VM fuzzing and parallel `--asan`/`--ubsan` jobs. Tag pushes (`v*`) run `.github/workflows/release.yml` to verify `cldrgen.py --check`, smoke-test `cldr48-core.bdat`/`cldr48-full.bdat`, and attach deterministic `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · शून्य FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 इम्पोर्ट"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT लाइसेंस"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.26 · शून्य <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>शुद्ध Blood 0.0.28 · शून्य <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM इम्पोर्ट</b><br><sub><code>76 KB</code> कोर (<code>76,261</code> B) · <code>338 KB</code> पूर्ण</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 बहुवचन · 166 मुद्राएँ · 48 इकाइयाँ</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Blood <code>0.0.26</code> के लिए आत्मनिर्भर और प्रोडक्शन-सत्यापित अंतर्राष्ट्रीयकरण वर्कस्पेस: शुद्ध <code>caps: []</code> कोर <code>pkg/i18n</code> (BCP 47, CLDR v48, सटीक <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/केसिंग/UAX #29, पूर्ण MF2, बीजगणितीय प्रभाव, XSS-सुरक्षित HTML, TMS इंटरऑप और टाइप-सुरक्षित <code>i18n.gen</code> कोडजनरेशन) तथा 4 पृथक सहयोगी पैकेज (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>)।</sub></p>
+<p align="center"><sub>Blood <code>0.0.28</code> के लिए आत्मनिर्भर और प्रोडक्शन-सत्यापित अंतर्राष्ट्रीयकरण वर्कस्पेस: शुद्ध <code>caps: []</code> कोर <code>pkg/i18n</code> (BCP 47, CLDR v48, सटीक <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/केसिंग/UAX #29, पूर्ण MF2, बीजगणितीय प्रभाव, XSS-सुरक्षित HTML, TMS इंटरऑप और टाइप-सुरक्षित <code>i18n.gen</code> कोडजनरेशन) तथा 4 पृथक सहयोगी पैकेज (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>)।</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="examples"></a>
 ## चलाने योग्य उदाहरण
 
-प्रत्येक उदाहरण स्वतंत्र Blood `0.0.26` कोड है जिसे `./scripts/verify-examples.sh` द्वारा पृथक वर्कस्पेस में सत्यापित किया जाता है:
+प्रत्येक उदाहरण स्वतंत्र Blood `0.0.28` कोड है जिसे `./scripts/verify-examples.sh` द्वारा पृथक वर्कस्पेस में सत्यापित किया जाता है:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="benchmarks"></a>
 ## मापा गया प्रदर्शन
 
-Apple Silicon पर मापा गया (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, पीक RSS `2.4-3.1 MiB`):
+Apple Silicon पर मापा गया (`blood bench --samples 10`, `v1.2.1`, `-O3`, पीक RSS `2.4-3.1 MiB`):
 
 | बेंचमार्क | कार्यभार | माध्यिका (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Apple Silicon पर मापा गया (`blood bench --samples 10`, Blood `
 <a id="compatibility"></a>
 ## संगतता और सत्यापन
 
-- **टूलचेन और लक्ष्य:** Blood `0.0.26` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` पर परीक्षित (न्यूनतम कोर `76,261` B macOS / `78,699` B Ubuntu CI बनाम `90,000` B बजट; पूर्ण प्रोब `338,190` B macOS / `347,867` B Ubuntu CI बनाम `360,000` B बजट `./scripts/verify-wasm.sh` द्वारा)।
+- **टूलचेन और लक्ष्य:** Blood `0.0.28` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` पर परीक्षित (न्यूनतम कोर `76,261` B macOS / `78,699` B Ubuntu CI बनाम `90,000` B बजट; पूर्ण प्रोब `338,190` B macOS / `347,867` B Ubuntu CI बनाम `360,000` B बजट `./scripts/verify-wasm.sh` द्वारा)।
 - **मानक अनुपालन:** आधिकारिक Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100.0%**, `0` अपवाद), Unicode 18.0.0 `NormalizationTest.txt` NFC (`blood test` में **1,452/1,452**, पूर्ण अपस्ट्रीम `20,171/20,171`), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन सीमाएँ, **166/166** ISO 4217 मुद्राएँ, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) और CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` में `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, पूर्ण अपस्ट्रीम `434,107/434,107`) पर ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
-- **सुरक्षा और DoS सीमाएँ:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) के साथ इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, TMS/codegen, `MAX_DATA_BLOB_BYTES` और `std.SecureMap` `capacity_bytes` सीमाएँ लागू करता है, साथ ही XXE-सुरक्षित XLIFF 2.0 पार्सिंग और कठोर सहयोगी सुरक्षा नियंत्रण प्रदान करता है; **34/34** 10s VM फ़ज़रों, `225/225` dev परीक्षणों, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` गार्ड, `750/750` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`) और `32/32` सेंसर परीक्षणों पर सत्यापित; [SECURITY.md](../../SECURITY.md) देखें।
+- **सुरक्षा और DoS सीमाएँ:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) के साथ इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, TMS/codegen, `MAX_DATA_BLOB_BYTES` और `std.SecureMap` `capacity_bytes` सीमाएँ लागू करता है, साथ ही XXE-सुरक्षित XLIFF 2.0 पार्सिंग और कठोर सहयोगी सुरक्षा नियंत्रण प्रदान करता है; **34/34** 10s VM फ़ज़रों, `225/225` dev परीक्षणों, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` गार्ड, `750/750` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`) और `34/34` सेंसर परीक्षणों पर सत्यापित; [SECURITY.md](../../SECURITY.md) देखें।
 - **दस्तावेज़ीकरण और सत्यापन सूट:** [docs/GUIDE.md](../GUIDE.md) और [docs/ARCHITECTURE.md](../ARCHITECTURE.md) पढ़ें, या स्थानीय रूप से चलाएँ:
 
 ```sh

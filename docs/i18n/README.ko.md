@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · 제로 FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 임포트"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT 라이선스"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.26 · 제로 <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>순수 Blood 0.0.28 · 제로 <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM 임포트</b><br><sub><code>76 KB</code> 코어 (<code>76,261</code> B) · <code>338 KB</code> 풀</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 복수형 · 166 통화 · 48 단위</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/대소문자/분할/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Blood <code>0.0.26</code>을 위한 자체 완결형·프로덕션 검증 국제화 워크스페이스: 순수 <code>caps: []</code> 코어 <code>pkg/i18n</code>(BCP 47, CLDR v48, 정확한 <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/대소문자/UAX #29, 완전한 MF2, 대수적 효과, XSS 안전 HTML, TMS 상호운용, 컴파일 타임 타입 안전 <code>i18n.gen</code> 코드 생성)과 격리된 4개의 공식 확장 패키지(<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>)로 구성됩니다.</sub></p>
+<p align="center"><sub>Blood <code>0.0.28</code>을 위한 자체 완결형·프로덕션 검증 국제화 워크스페이스: 순수 <code>caps: []</code> 코어 <code>pkg/i18n</code>(BCP 47, CLDR v48, 정확한 <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/대소문자/UAX #29, 완전한 MF2, 대수적 효과, XSS 안전 HTML, TMS 상호운용, 컴파일 타임 타입 안전 <code>i18n.gen</code> 코드 생성)과 격리된 4개의 공식 확장 패키지(<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>)로 구성됩니다.</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="examples"></a>
 ## 실행 가능한 예제
 
-모든 예제는 독립 실행형 Blood `0.0.26` 코드로 `./scripts/verify-examples.sh`가 격리된 워크스페이스에서 검증합니다:
+모든 예제는 독립 실행형 Blood `0.0.28` 코드로 `./scripts/verify-examples.sh`가 격리된 워크스페이스에서 검증합니다:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="benchmarks"></a>
 ## 측정 성능
 
-Apple Silicon에서 측정(`blood bench --samples 10`, Blood `0.0.26`, `-O3`, 피크 RSS `2.4-3.1 MiB`):
+Apple Silicon에서 측정(`blood bench --samples 10`, `v1.2.1`, `-O3`, 피크 RSS `2.4-3.1 MiB`):
 
 | 벤치마크 | 워크로드 | 중앙값 (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Apple Silicon에서 측정(`blood bench --samples 10`, Blood `0.0.26`, `-O3`, �
 <a id="compatibility"></a>
 ## 호환성 및 검증
 
-- **툴체인 및 타깃:** Blood `0.0.26`용으로 빌드; 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계 검증된 0-임포트 `wasm32-unknown-unknown`(최소 코어 `76,261` B macOS / `78,699` B Ubuntu CI vs `90,000` B 예산, 전체 프로브 `338,190` B macOS / `347,867` B Ubuntu CI vs `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증 완료.
+- **툴체인 및 타깃:** Blood `0.0.28`용으로 빌드; 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계 검증된 0-임포트 `wasm32-unknown-unknown`(최소 코어 `76,261` B macOS / `78,699` B Ubuntu CI vs `90,000` B 예산, 전체 프로브 `338,190` B macOS / `347,867` B Ubuntu CI vs `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증 완료.
 - **표준 준수:** 공식 Unicode MessageFormat 2.0 WG(`LDML48.2`, **461/461** = **100.0%**, 제외 `0`), Unicode 18.0.0 `NormalizationTest.txt` NFC(`blood test` **1,452/1,452**, 전체 `20,171/20,171`), Unicode CLDR v48(`48.2.3` / `release-48-2`: **6,153/6,153** 기수, **1,174/1,174** 서수, **441/441** 복수형 범위, **166/166** ISO 4217 통화, **37/37** 핵심 숫자 기호, **452/452** 핵심 `likelySubtags`), Unicode 18.0.0(`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), CLDR 48.2 / UCA 17.0.0 `CollationTest`(`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, 전체 `434,107/434,107`) 오프라인 기계 검증 완료. [docs/CONFORMANCE.md](../CONFORMANCE.md) 참조.
-- **보안 및 DoS 상한:** 오버플로 안전 산술(`a > limit || b > limit - a`)로 입력 바이트, 중첩 깊이, 분기, 선언, 키, TMS/codegen, `MAX_DATA_BLOB_BYTES`, `std.SecureMap` `capacity_bytes` 상한을 적용하며 XXE 방어 XLIFF 2.0 파서와 강화된 확장 패키지를 제공. **34/34** 10초 VM 퍼저, `225/225` dev 테스트, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29`개 `@budget(max_heap_allocs: 0)` 가드, `750/750` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `32/32` 센서 테스트 통과. [SECURITY.md](../../SECURITY.md) 참조.
+- **보안 및 DoS 상한:** 오버플로 안전 산술(`a > limit || b > limit - a`)로 입력 바이트, 중첩 깊이, 분기, 선언, 키, TMS/codegen, `MAX_DATA_BLOB_BYTES`, `std.SecureMap` `capacity_bytes` 상한을 적용하며 XXE 방어 XLIFF 2.0 파서와 강화된 확장 패키지를 제공. **34/34** 10초 VM 퍼저, `225/225` dev 테스트, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29`개 `@budget(max_heap_allocs: 0)` 가드, `750/750` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `34/34` 센서 테스트 통과. [SECURITY.md](../../SECURITY.md) 참조.
 - **문서 및 검증 스위트:** [docs/GUIDE.md](../GUIDE.md)와 [docs/ARCHITECTURE.md](../ARCHITECTURE.md)를 읽거나 로컬에서 재현하세요:
 
 ```sh

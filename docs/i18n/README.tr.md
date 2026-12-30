@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Sıfır FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 içe aktarma"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT Lisansı"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.26 · Sıfır <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Saf Blood 0.0.28 · Sıfır <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM İçe Aktarma</b><br><sub><code>76 KB</code> çekirdek (<code>76,261</code> B) · <code>338 KB</code> tam</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · %100</b><br><sub>224 çoğul · 166 para birimi · 48 birim</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (%100) · %100 NFC/Harf/Bölme/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Blood <code>0.0.26</code> için kendi kendine yeten, üretimde kanıtlanmış uluslararasılaştırma çalışma alanı: saf <code>caps: []</code> çekirdek <code>pkg/i18n</code> (BCP 47, CLDR v48, tam <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/büyük-küçük harf/UAX #29, tam MF2, cebirsel efektler, XSS-güvenli HTML, TMS birlikte çalışabilirliği ve tip-güvenli <code>i18n.gen</code> kod üretimi) ile 4 yalıtılmış yardımcı paket (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
+<p align="center"><sub>Blood <code>0.0.28</code> için kendi kendine yeten, üretimde kanıtlanmış uluslararasılaştırma çalışma alanı: saf <code>caps: []</code> çekirdek <code>pkg/i18n</code> (BCP 47, CLDR v48, tam <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/büyük-küçük harf/UAX #29, tam MF2, cebirsel efektler, XSS-güvenli HTML, TMS birlikte çalışabilirliği ve tip-güvenli <code>i18n.gen</code> kod üretimi) ile 4 yalıtılmış yardımcı paket (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="examples"></a>
 ## Çalıştırılabilir Örnekler
 
-Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalışma alanında doğrulanan bağımsız Blood `0.0.26` kodudur:
+Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalışma alanında doğrulanan bağımsız Blood `0.0.28` kodudur:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ Her örnek, `./scripts/verify-examples.sh` tarafından yalıtılmış bir çalı
 <a id="benchmarks"></a>
 ## Ölçülen Performans
 
-Apple Silicon üzerinde ölçüldü (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, tepe RSS `2.4-3.1 MiB`):
+Apple Silicon üzerinde ölçüldü (`blood bench --samples 10`, `v1.2.1`, `-O3`, tepe RSS `2.4-3.1 MiB`):
 
 | Kıyaslama | İş Yükü | Medyan (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 10`, Blood `0.0.26`,
 <a id="compatibility"></a>
 ## Uyumluluk ve Doğrulama
 
-- **Araç Zinciri ve Hedefler:** Blood `0.0.26` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0-içe-aktarmalı `wasm32-unknown-unknown` (`76,261` B macOS / `78,699` B Ubuntu CI minimal çekirdek vs `90,000` B bütçe; `338,190` B macOS / `347,867` B Ubuntu CI tam sonda vs `360,000` B bütçe, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
+- **Araç Zinciri ve Hedefler:** Blood `0.0.28` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0-içe-aktarmalı `wasm32-unknown-unknown` (`76,261` B macOS / `78,699` B Ubuntu CI minimal çekirdek vs `90,000` B bütçe; `338,190` B macOS / `347,867` B Ubuntu CI tam sonda vs `360,000` B bütçe, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
 - **Standart Uyumluluğu:** Resmi Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **%100,0**, `0` dışlama), Unicode 18.0.0 `NormalizationTest.txt` NFC (`blood test` **1,452/1,452**, tam üst akış `20,171/20,171`), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** sıralı, **441/441** çoğul aralıkları, **166/166** ISO 4217 para birimi, **37/37** temel sayı sembolü, **452/452** temel `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) ve CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, tam `434,107/434,107`) çevrimdışı mekanik olarak doğrulandı; bkz. [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Güvenlik ve DoS Sınırları:** Taşma-güvenli aritmetik (`a > limit || b > limit - a`) ile girdi uzunluğu, iç içe geçme derinliği, dal, bildirim, anahtar, TMS/codegen, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını uygular; XXE-korumalı XLIFF 2.0 ayrıştırma ve güçlendirilmiş yardımcı paket kontrolleri içerir. **34/34** 10 sn VM fuzzer, `225/225` dev testi, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` koruması, `750/750` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`) ve `32/32` sensör testi ile doğrulandı; bkz. [SECURITY.md](../../SECURITY.md).
+- **Güvenlik ve DoS Sınırları:** Taşma-güvenli aritmetik (`a > limit || b > limit - a`) ile girdi uzunluğu, iç içe geçme derinliği, dal, bildirim, anahtar, TMS/codegen, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını uygular; XXE-korumalı XLIFF 2.0 ayrıştırma ve güçlendirilmiş yardımcı paket kontrolleri içerir. **34/34** 10 sn VM fuzzer, `225/225` dev testi, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` koruması, `750/750` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`) ve `34/34` sensör testi ile doğrulandı; bkz. [SECURITY.md](../../SECURITY.md).
 - **Belgeler ve Doğrulama Paketi:** [docs/GUIDE.md](../GUIDE.md) ve [docs/ARCHITECTURE.md](../ARCHITECTURE.md) belgelerini okuyun veya yerelde çalıştırın:
 
 ```sh

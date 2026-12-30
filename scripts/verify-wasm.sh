@@ -71,7 +71,7 @@ cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     members: ["i18n", "probe", "core_probe"]
 }
 EOF

@@ -125,6 +125,33 @@ def _check_dep_block(
             errors.append(f"{rel}: Dep `{dname}` callbacks {sorted(cbs)} exceed allowed {sorted(allowed_cbs)}")
 
 
+def _check_grants_section(rel: str, manifest: str, errors: list[str]) -> None:
+    blocks = _extract_named_blocks(_extract_section(manifest, "grants"), "Grant")
+    if not blocks:
+        errors.append(f"{rel}: missing required `grants:` declarations")
+        return
+    for blk in blocks:
+        blk_code = strip_blood_comments_and_strings(blk)
+        m_via = re.search(r"\bvia\s*:\s*\[([^\]]*)\]", blk)
+        via = tuple(_parse_str_list(m_via.group(1))) if m_via else ()
+        if not via or "i18n" in via or via not in ALLOWED_WORKSPACE_GRANTS:
+            errors.append(f"{rel}: forbidden or unapproved Grant `via: {list(via)!r}`")
+            continue
+        src_keys = re.findall(r"\bsource\s*:", blk_code)
+        sources = re.findall(r"\bsource\s*:\s*(\.[A-Za-z_][A-Za-z0-9_]*)", blk_code)
+        if len(src_keys) != 1 or sources != [".Blood"] or re.search(r"\bsource\s*:\s*\.Blood\s*[\{\.\(]", blk_code):
+            errors.append(f"{rel}: Grant `via: {list(via)!r}` must declare `source: .Blood`")
+        allow_caps, allow_ffi_ok = ALLOWED_WORKSPACE_GRANTS[via]
+        m_caps = re.search(r"\bcaps\s*:\s*\[([^\]]*)\]", blk_code)
+        gcaps = _parse_cap_set(m_caps.group(1)) if m_caps else set()
+        if not gcaps.issubset(allow_caps):
+            errors.append(f"{rel}: Grant `via: {list(via)!r}` caps {sorted(gcaps)} exceed {sorted(allow_caps)}")
+        if re.search(r"\ballow_ffi\s*:\s*true\b", blk_code) and not allow_ffi_ok:
+            errors.append(f"{rel}: Grant `via: {list(via)!r}` must not enable `allow_ffi`")
+        if re.search(r"\ballow_callbacks\s*:", blk_code):
+            errors.append(f"{rel}: Grant `via: {list(via)!r}` must not declare `allow_callbacks`")
+
+
 def _check_workspace_manifest(errors: list[str], root: pathlib.Path) -> str | None:
     ws_path = root / "workspace.blood"
     if not ws_path.is_file():
@@ -140,21 +167,7 @@ def _check_workspace_manifest(errors: list[str], root: pathlib.Path) -> str | No
     top_ws = _strip_dep_sections(ws)
     if re.search(r"\b(?:caps|deps|test_deps|ffi)\s*:", top_ws):
         errors.append("workspace.blood must not declare top-level `caps`, `deps`, `test_deps`, or `ffi`")
-    for blk in _extract_named_blocks(_extract_section(ws, "grants"), "Grant"):
-        m_via = re.search(r"\bvia\s*:\s*\[([^\]]*)\]", blk)
-        via = tuple(_parse_str_list(m_via.group(1))) if m_via else ()
-        if not via or "i18n" in via or via not in ALLOWED_WORKSPACE_GRANTS:
-            errors.append(f"workspace.blood: forbidden or unapproved Grant `via: {list(via)!r}`")
-            continue
-        allow_caps, allow_ffi_ok = ALLOWED_WORKSPACE_GRANTS[via]
-        m_caps = re.search(r"\bcaps\s*:\s*\[([^\]]*)\]", blk)
-        gcaps = _parse_cap_set(m_caps.group(1)) if m_caps else set()
-        if not gcaps.issubset(allow_caps):
-            errors.append(f"workspace.blood: Grant `via: {list(via)!r}` caps {sorted(gcaps)} exceed {sorted(allow_caps)}")
-        if re.search(r"\ballow_ffi\s*:\s*true\b", blk) and not allow_ffi_ok:
-            errors.append(f"workspace.blood: Grant `via: {list(via)!r}` must not enable `allow_ffi`")
-        if re.search(r"\ballow_callbacks\s*:", blk):
-            errors.append(f"workspace.blood: Grant `via: {list(via)!r}` must not declare `allow_callbacks`")
+    _check_grants_section("workspace.blood", ws, errors)
     return m_tc.group(1) if m_tc else None
 
 
@@ -230,6 +243,7 @@ def check_workspace_and_manifests(errors: list[str], root: pathlib.Path) -> None
         pat = rf'source\s*:\s*\.Path\s*\{{\s*path\s*:\s*"\.\./{re.escape(member)}"\s*\}}'
         if not re.search(pat, ex_pkg):
             errors.append(f'examples/package.blood must depend on `../{member}` via `.Path`')
+    _check_grants_section("examples/package.blood", ex_pkg, errors)
 
     check_version_and_toolchain_sync(errors, root, core_ver, ws_tc, ex_pkg)
 
@@ -260,6 +274,11 @@ def check_version_and_toolchain_sync(
     verify_ex = (root / "scripts" / "verify-examples.sh").read_text(encoding="utf-8")
     verify_wasm = (root / "scripts" / "verify-wasm.sh").read_text(encoding="utf-8")
     verify_cg = (root / "scripts" / "verify-codegen.sh").read_text(encoding="utf-8")
+    ex_ws_blocks = _extract_named_blocks(verify_ex, "Workspace")
+    if len(ex_ws_blocks) != 1:
+        errors.append("scripts/verify-examples.sh: expected single inline `Workspace { ... }` manifest")
+    else:
+        _check_grants_section("scripts/verify-examples.sh", strip_blood_comments_only(ex_ws_blocks[0]), errors)
     if ws_tc:
         tc_pin = f'toolchain: "{ws_tc}"'
         for name, txt in (("verify-examples.sh", verify_ex), ("verify-wasm.sh", verify_wasm), ("verify-codegen.sh", verify_cg)):

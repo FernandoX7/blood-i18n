@@ -1,6 +1,6 @@
 # `.agents` Harness Map
 
-Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.26`, `v1.2.1`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
+Agent-agnostic AAIF `AGENTS.md` + `agentskills.io` progressive-disclosure harness for the `blood-i18n` workspace (`Blood 0.0.28`, `v1.2.1`, core `pkg/i18n` `caps: []`, `blood-lint.json` `{"lexicon": true}`).
 
 ## Specialist Roles (`.agents/roles/`)
 
@@ -15,7 +15,7 @@ Every file in the repo has exactly one owner (zero overlap, enforced by `scripts
 
 Startup discovery reads only YAML frontmatter (`name` + `description <= 300` chars); full procedures load on demand (`<= 150` lines per `SKILL.md`):
 
-- [`blood-ground-truth/SKILL.md`](skills/blood-ground-truth/SKILL.md): Live `blood 0.0.26` ground-truth protocol, `caps: []` zero-FFI discipline, `lexicon: true`, and `0.0.26` stdlib/safety idioms.
+- [`blood-ground-truth/SKILL.md`](skills/blood-ground-truth/SKILL.md): Live `blood 0.0.28` ground-truth protocol, `caps: []` zero-FFI discipline, `lexicon: true`, and `0.0.28` stdlib/safety idioms.
 - [`cldr-data-pipeline/SKILL.md`](skills/cldr-data-pipeline/SKILL.md): Offline SHA-256-pinned CLDR v48 codegen (`tools/cldrgen/`), baked `pkg/i18n/data/cldr_*.blood`, zero-copy `.bdat` packs, and pure `service DataProvider`.
 - [`cldr-mf2-standards/SKILL.md`](skills/cldr-mf2-standards/SKILL.md): BCP 47, CLDR v48 plurals/symbols/months, `decimal.Decimal`, ISO 4217, MF2, XSS-safe HTML, and `CatalogAudit` verification.
 - [`release-docs-verification/SKILL.md`](skills/release-docs-verification/SKILL.md): 8-stage release gate, 0-import WASM + size budget, examples, 15-language README parity, and harness/CI hygiene.

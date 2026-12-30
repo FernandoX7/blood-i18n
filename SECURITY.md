@@ -67,7 +67,7 @@ All public parsers enforce strict upfront bounds in `pkg/i18n/i18n.blood` (and c
 
 - **HTML Rendering (`parts_to_html` / `Localizer.html` / `Translator.html` / `FormatResult.to_html` / `i18n.gen` `*_html`):** Literal text and interpolated argument strings (including `.List` items and Swiss `'` numeric separators) are HTML-escaped via `html.escape_text_into` (with BiDi direction detection evaluated on raw text before HTML escaping). Only the 17 allowlisted inline semantic tags (`strong`/`bold`, `b`, `em`/`italic`, `i`, `u`/`underline`, `del`/`s`/`strike`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`, `a`/`link`, `br`, `wbr`, unified via `allowlisted_html_tag`) are emitted; non-allowlisted tags such as `script`, `iframe`, or `style` are stripped while keeping inner text escaped. Runtime BiDi isolate controls (`FSI`/`LRI`/`RLI`..`PDI`) are lowered into balanced semantic `<bdi>` / `<bdi dir="ltr">` / `<bdi dir="rtl">` elements with automatic closing on unbalanced spans. Anchor `href` attributes are validated with `sanitize_href` / `html.Url.parse` (allowing relative references plus `http:`, `https:`, `mailto:`, and `tel:` schemes while rejecting `javascript:`, `data:`, `vbscript:`, and ASCII control bytes), and `target="_blank"` anchors automatically enforce `rel="noopener noreferrer"`.
 - **`CatalogAudit` v2 Security Checks (`catalog/catalog_audit.blood`):**
-  - `AuditIssueKind.TerminalHazard`: Scans raw base and target template strings using Blood `0.0.26`'s `std.text.term_hazard_at` / `std.text.is_term_hazard` (allowing legitimate `\n` and `\t` whitespace) to catch NUL/CR/ESC/C0/C1 control sequences, `U+2028..=U+2029`, and BiDi Trojan-Source spoofing controls (`U+061C`, `U+200E..=U+200F`, `U+202A..=U+202E`, `U+2066..=U+2069`) before templates reach CLI/TUI terminals, formatting details with safe `U+XXXX` hex codes.
+  - `AuditIssueKind.TerminalHazard`: Scans raw base and target template strings using Blood `0.0.28`'s `std.text.term_hazard_at` / `std.text.is_term_hazard` (allowing legitimate `\n` and `\t` whitespace) to catch NUL/CR/ESC/C0/C1 control sequences, `U+2028..=U+2029`, and BiDi Trojan-Source spoofing controls (`U+061C`, `U+200E..=U+200F`, `U+202A..=U+202E`, `U+2066..=U+2069`) before templates reach CLI/TUI terminals, formatting details with safe `U+XXXX` hex codes.
   - `AuditIssueKind.DisallowedHtmlTag`: Flags inline MF2 tags outside the HTML allowlist (and malformed void/non-void usage of `br`/`wbr`) in CI before runtime rendering strips them, exportable via `AuditReport.to_json()` and `AuditReport.to_sarif()` (SARIF `2.1.0`).
 
 ### Companion Package Security Controls (`i18n.http`, `i18n.tui`, `i18n.ui`, `i18n.time`)
@@ -88,4 +88,4 @@ All public parsers enforce strict upfront bounds in `pkg/i18n/i18n.blood` (and c
 
 ## Supported Versions
 
-Security fixes target the latest `1.x` release (`1.2.x`) on Blood `0.0.26`.
+Security fixes target the latest `1.x` release (`1.2.x`) on Blood `0.0.28`.

@@ -150,9 +150,16 @@ class BloodLexerAndPurityTests(unittest.TestCase):
                 self.assertEqual(bool(m_errs), expect_err, f"test_caps={tc_val!r}: {m_errs}")
             pkg_p.write_text(pkg_orig, encoding="utf-8")
 
-            # blood-lint.json lexicon opt-in (no `allow` bypass) & mechanical WASM_MAX_BYTES budget
+            # blood-lint.json lexicon opt-in (no `allow`/`affine`/`blood_repo` bypass) & mechanical WASM_MAX_BYTES budget
             lint_p = root / "blood-lint.json"
-            for bad_cfg in (None, '{"lexicon": false}\n', '{"lexicon": true, "allow": ["banned_knob_name"]}\n', "{bad"):
+            for bad_cfg in (
+                None,
+                '{"lexicon": false}\n',
+                '{"lexicon": true, "allow": ["banned_knob_name"]}\n',
+                '{"lexicon": true, "affine": ["i18n.Foo"]}\n',
+                '{"lexicon": true, "blood_repo": true}\n',
+                "{bad",
+            ):
                 if bad_cfg is None:
                     lint_p.unlink()
                 else:
@@ -165,8 +172,8 @@ class BloodLexerAndPurityTests(unittest.TestCase):
             wasm_p = root / "scripts" / "verify-wasm.sh"
             wasm_orig = wasm_p.read_text(encoding="utf-8")
             for bad_wasm in (
-                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.26"\nversion: "1.0.0"\n',
-                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.26"\nversion: "1.0.0"\n',
+                '# WASM_MAX_BYTES=360000\ntoolchain: "0.0.28"\nversion: "1.0.0"\n',
+                'WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"\ntoolchain: "0.0.28"\nversion: "1.0.0"\n',
             ):
                 wasm_p.write_text(bad_wasm, encoding="utf-8")
                 m_errs = []

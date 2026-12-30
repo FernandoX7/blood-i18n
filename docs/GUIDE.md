@@ -1,6 +1,6 @@
 # `blood-i18n` Developer Guide (`v1.2.1`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.2.1`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.28`) with `blood-i18n` (`v1.2.1`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -29,7 +29,7 @@ A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and Web
 <a id="installation--workspace-dependencies"></a>
 ## 1. Installation & Workspace Dependencies
 
-`blood-i18n` ships as a multi-package Blood `0.0.26` workspace (`workspace.blood`, `members: ["pkg/*"]`):
+`blood-i18n` ships as a multi-package Blood `0.0.28` workspace (`workspace.blood`, `members: ["pkg/*"]`):
 
 - **Core `i18n` (`pkg/i18n`, `caps: []`)**: Zero host capabilities, zero FFI, zero `std.Unsafe`, zero `grants`, 0-import `wasm32-unknown-unknown`.
 - **Optional companion bridges (`pkg/i18n_*`)**: Opt into only the ecosystem integrations you need so your capability surface stays minimal.
@@ -37,7 +37,7 @@ A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and Web
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -68,7 +68,7 @@ Package {
 }
 ```
 
-When using companion packages from `.Git`, add the corresponding transitive `grants:` in your root `package.blood` or `workspace.blood` (e.g. `i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). Core `i18n` requires zero `caps` and zero `grants`. Run `blood pkg lock` to pin exact package hashes in `package.lock`.
+When using companion packages from `.Git`, add the corresponding transitive `grants:` in your root `package.blood` or `workspace.blood`, declaring explicit `source: .Blood` (or `.Git { ... }`) on every root `Grant` (e.g. `Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }`; `i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). Core `i18n` requires zero `caps` and zero `grants`. Run `blood pkg lock` to pin exact package hashes in `package.lock`.
 
 ---
 
@@ -509,7 +509,7 @@ provide {
 
 Compile with `--release --opt z --lto full --frozen` so LLVM LTO tree-shakes every unused table and companion feature automatically:
 
-1. **Minimal Core Profile (`~76 KB` macOS / `~79 KB` Ubuntu CI, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B macOS / `78,699` B Ubuntu `x86_64` CI on Blood `0.0.26`, `<= 90,000` B budget).
+1. **Minimal Core Profile (`~76 KB` macOS / `~79 KB` Ubuntu CI, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B macOS / `78,699` B Ubuntu `x86_64` CI, `<= 90,000` B budget).
 2. **Full Interactive Web Profile (`~338 KB` macOS / `~348 KB` Ubuntu CI, `<= 360,000` B budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time` (`338,190` B macOS / `347,867` B Ubuntu `x86_64` CI).
 3. **Avoid accidental table pulls:** Keep `Collator` (38,787-entry DUCET), `WordSegmenter`/`SentenceSegmenter`, and `i18n.gen` out of tiny WASM entrypoints unless needed -- each data module (`data/cldr_*.blood`) is split into independent constants specifically for LTO dead-code elimination.
 

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Blood toolchain & library version
       description: Output of `blood --version` and `blood-i18n` tag/commit.
-      placeholder: "blood 0.0.26, blood-i18n v1.2.1"
+      placeholder: "blood 0.0.28, blood-i18n v1.2.1"
     validations:
       required: true
   - type: input

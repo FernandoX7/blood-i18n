@@ -1,4 +1,4 @@
-"""Pure-Blood 0.0.26 lexical scanner shared by architecture sensors and tests."""
+"""Pure-Blood 0.0.28 lexical scanner shared by architecture sensors and tests."""
 
 from __future__ import annotations
 

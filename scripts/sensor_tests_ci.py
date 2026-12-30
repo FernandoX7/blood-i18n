@@ -276,9 +276,9 @@ class CiWorkflowParityTests(unittest.TestCase):
             # 2) Pure-Python fallback rejects aliased write + top-level flow jobs missing timeout
             wf_root = tmp / "wf_repo"
             (wf_root / ".github" / "workflows").mkdir(parents=True)
-            (wf_root / "package.blood").write_text('Package { toolchain: "0.0.26" }\n', encoding="utf-8")
+            (wf_root / "package.blood").write_text('Package { toolchain: "0.0.28" }\n', encoding="utf-8")
             (wf_root / ".github" / "workflows" / "ci.yml").write_text(
-                'env:\n  BLOOD_VERSION: "0.0.26"\n'
+                'env:\n  BLOOD_VERSION: "0.0.28"\n'
                 "x-wp: &wp { contents: write }\n"
                 "permissions: { contents: read }\n"
                 "jobs: { verify: { runs-on: ubuntu-latest, permissions: *wp, steps: [{ run: 'sha256sum -c - && ./scripts/gate.sh' }] } }\n",
@@ -319,20 +319,20 @@ class CiWorkflowParityTests(unittest.TestCase):
             root = Path(td)
             (root / ".github" / "workflows").mkdir(parents=True)
             (root / "workspace.blood").write_text(
-                '// toolchain: "0.0.26"\nWorkspace { toolchain: "0.0.25" }\n', encoding="utf-8"
+                '// toolchain: "0.0.28"\nWorkspace { toolchain: "0.0.27" }\n', encoding="utf-8"
             )
             (root / "package.blood").write_text(
-                '// toolchain: "0.0.26"\nPackage { toolchain: "0.0.26" }\n', encoding="utf-8"
+                '// toolchain: "0.0.28"\nPackage { toolchain: "0.0.28" }\n', encoding="utf-8"
             )
             (root / ".github" / "workflows" / "ci.yml").write_text(
-                'env:\n  BLOOD_VERSION: "0.0.26"\n  BLOOD_LINUX_X86_64_SHA256: "aaaa"\npermissions:\n  contents: read\n'
+                'env:\n  BLOOD_VERSION: "0.0.28"\n  BLOOD_LINUX_X86_64_SHA256: "aaaa"\npermissions:\n  contents: read\n'
                 "jobs:\n  v:\n    timeout-minutes: 10\n    steps:\n"
                 "      - run: 'sha256sum -c - && ./scripts/gate.sh'\n"
                 "---\npermissions:\n  contents: write\n",
                 encoding="utf-8",
             )
             (root / ".github" / "workflows" / "release.yml").write_text(
-                'on:\n  push:\n    tags: ["v*"]\nenv:\n  BLOOD_VERSION: "0.0.26"\n  BLOOD_LINUX_X86_64_SHA256: "bbbb"\n'
+                'on:\n  push:\n    tags: ["v*"]\nenv:\n  BLOOD_VERSION: "0.0.28"\n  BLOOD_LINUX_X86_64_SHA256: "bbbb"\n'
                 "permissions:\n  contents: write\njobs:\n  p:\n    timeout-minutes: 10\n    steps: []\n",
                 encoding="utf-8",
             )

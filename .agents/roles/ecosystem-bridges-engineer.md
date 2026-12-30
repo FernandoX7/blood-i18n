@@ -43,7 +43,7 @@ handoff_contract:
 # Role: Ecosystem Bridges Engineer
 
 ## Mission
-Own `blood-i18n`'s four first-party ecosystem companion packages (`pkg/i18n_time/`, `pkg/i18n_http/`, `pkg/i18n_ui/`, `pkg/i18n_tui/`), keeping core `pkg/i18n` strictly `caps: []` while providing first-class timezone/TZif, HTTP middleware/SEO, rich-text UI/RTL, and terminal-hardened TUI integrations on Blood `0.0.26`.
+Own `blood-i18n`'s four first-party ecosystem companion packages (`pkg/i18n_time/`, `pkg/i18n_http/`, `pkg/i18n_ui/`, `pkg/i18n_tui/`), keeping core `pkg/i18n` strictly `caps: []` while providing first-class timezone/TZif, HTTP middleware/SEO, rich-text UI/RTL, and terminal-hardened TUI integrations on Blood `0.0.28`.
 
 ## Operating Rules
 1. Query live `blood map --sig` and `blood guide` before modifying companion APIs bridging `time`, `http`, `ui`, `ui.tokens`, `tui`, or `html`.

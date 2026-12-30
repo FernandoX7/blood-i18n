@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Blood 0.0.26 architecture, purity, lexicon, layering, benchmark, fuzz-tag, and examples sensor."""
+"""Deterministic Blood 0.0.28 architecture, purity, lexicon, layering, benchmark, fuzz-tag, and examples sensor."""
 
 from __future__ import annotations
 
@@ -164,8 +164,8 @@ def check_manifest_contracts(errors: list[str], root: pathlib.Path = ROOT) -> No
             lint_data = json.loads(lint_cfg.read_text(encoding="utf-8"))
             if not isinstance(lint_data, dict) or lint_data.get("lexicon") is not True:
                 errors.append('blood-lint.json must set `"lexicon": true`')
-            elif lint_data.get("allow"):
-                errors.append('blood-lint.json must not suppress lint rules via `"allow"`')
+            elif lint_data.get("allow") or lint_data.get("affine") or lint_data.get("blood_repo"):
+                errors.append('blood-lint.json must not suppress lint rules via `"allow"`, `"affine"`, or `"blood_repo"`')
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"blood-lint.json is not valid JSON: {exc}")
 

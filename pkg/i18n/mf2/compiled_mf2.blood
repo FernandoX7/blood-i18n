@@ -283,7 +283,7 @@ priv fn compile_mf2_pattern_ir(
     raw: [u8],
     start: u64,
     end: u64,
-) -> Result<(), Mf2ParseErr> {
+) -> Result<(), Mf2ParseError> {
     let i = start
     let lit_start = start
     let tag_stack: Vec<(str, u32)> = []
@@ -346,7 +346,7 @@ priv fn compile_mf2_open_markup_ir(
     raw: [u8],
     hash_pos: u64,
     limit: u64,
-) -> Result<(str, u32, bool, u64), Mf2ParseErr> {
+) -> Result<(str, u32, bool, u64), Mf2ParseError> {
     let (name, mopts, _mattrs, standalone, after_tag) = parse_mf2_markup_inner(src, raw, hash_pos, limit, true)?
     let attr_start = b.tag_attrs.len().to_u32()
     for opt in mopts {

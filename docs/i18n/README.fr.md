@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Zéro FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 imports"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="Licence MIT"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Pur Blood 0.0.26 · Zéro <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Pur Blood 0.0.28 · Zéro <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 import WASM</b><br><sub><code>76 KB</code> noyau (<code>76,261</code> o) · <code>338 KB</code> complet</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100 %</b><br><sub>224 pluriels · 166 devises · 48 unités</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100 %) · 100 % NFC/Casse/Seg./UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Un espace de travail d'internationalisation autonome et éprouvé en production pour Blood <code>0.0.26</code> : un noyau pur <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, <code>Decimal</code> exact, <code>Collator</code> UCA/CLDR, Unicode 18.0.0 NFC/BiDi/casse/UAX #29, MF2 complet, effets algébriques, HTML sûr contre XSS, interopérabilité TMS et génération typée <code>i18n.gen</code>) accompagné de 4 paquets compagnons isolés (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
+<p align="center"><sub>Un espace de travail d'internationalisation autonome et éprouvé en production pour Blood <code>0.0.28</code> : un noyau pur <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, <code>Decimal</code> exact, <code>Collator</code> UCA/CLDR, Unicode 18.0.0 NFC/BiDi/casse/UAX #29, MF2 complet, effets algébriques, HTML sûr contre XSS, interopérabilité TMS et génération typée <code>i18n.gen</code>) accompagné de 4 paquets compagnons isolés (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@ Ajoutez `blood-i18n` dans `package.blood` et verrouillez les dépendances avec `
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ Besoin des 459 locales numériques CLDR et 7 788 sous-balises probables ? Télé
 <a id="examples"></a>
 ## Exemples exécutables
 
-Chaque exemple est un programme Blood `0.0.26` autonome vérifié dans un espace de travail isolé par `./scripts/verify-examples.sh` :
+Chaque exemple est un programme Blood `0.0.28` autonome vérifié dans un espace de travail isolé par `./scripts/verify-examples.sh` :
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ Chaque exemple est un programme Blood `0.0.26` autonome vérifié dans un espace
 <a id="benchmarks"></a>
 ## Performances mesurées
 
-Mesurées sur Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, pic RSS `2.4-3.1 MiB`) :
+Mesurées sur Apple Silicon (`blood bench --samples 10`, `v1.2.1`, `-O3`, pic RSS `2.4-3.1 MiB`) :
 
 | Benchmark | Charge de travail | Médiane (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Mesurées sur Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, 
 <a id="compatibility"></a>
 ## Compatibilité et vérification
 
-- **Chaîne d'outils et cibles :** Compilé pour Blood `0.0.26` ; vérifié en natif sur macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), la VM Blood et vérifié mécaniquement en `wasm32-unknown-unknown` à 0 import (`76,261` o macOS / `78,699` o Ubuntu CI noyau minimal vs budget `90,000` o ; `338,190` o macOS / `347,867` o Ubuntu CI sonde complète vs budget `360,000` o via `./scripts/verify-wasm.sh`).
+- **Chaîne d'outils et cibles :** Compilé pour Blood `0.0.28` ; vérifié en natif sur macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), la VM Blood et vérifié mécaniquement en `wasm32-unknown-unknown` à 0 import (`76,261` o macOS / `78,699` o Ubuntu CI noyau minimal vs budget `90,000` o ; `338,190` o macOS / `347,867` o Ubuntu CI sonde complète vs budget `360,000` o via `./scripts/verify-wasm.sh`).
 - **Conformité aux standards :** Vérifiée mécaniquement hors ligne sur les suites officielles Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0 %**, `0` exclusion), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** dans `blood test`, `20,171/20,171` complète), Unicode CLDR v48 (`48.2.3` / `release-48-2` : **6,153/6,153** cardinaux, **1,174/1,174** ordinaux, **441/441** plages plurielles, **166/166** devises ISO 4217, **37/37** symboles numériques de base, **452/452** `likelySubtags` de base), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) et CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted dans `blood test`, `434,107/434,107` complet) ; voir [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Sécurité et limites anti-DoS :** Applique des plafonds stricts de taille d'entrée, profondeur d'imbrication, branches, déclarations, clés de catalogue, TMS/codegen, `MAX_DATA_BLOB_BYTES` et `capacity_bytes` de `std.SecureMap` avec une arithmétique protégée contre les dépassements (`a > limit || b > limit - a`), un parseur XLIFF 2.0 immunisé contre XXE et des garde-fous durcis dans les paquets compagnons ; vérifié sur **34/34** fuzzers VM de 10 s/cible, `225/225` tests dev, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` gardes `@budget(max_heap_allocs: 0)`, `750/750` éléments `pub` + `708/708` champs/variantes/opérations (`scripts/arch_docs.py`) et `32/32` tests de capteurs ; voir [SECURITY.md](../../SECURITY.md).
+- **Sécurité et limites anti-DoS :** Applique des plafonds stricts de taille d'entrée, profondeur d'imbrication, branches, déclarations, clés de catalogue, TMS/codegen, `MAX_DATA_BLOB_BYTES` et `capacity_bytes` de `std.SecureMap` avec une arithmétique protégée contre les dépassements (`a > limit || b > limit - a`), un parseur XLIFF 2.0 immunisé contre XXE et des garde-fous durcis dans les paquets compagnons ; vérifié sur **34/34** fuzzers VM de 10 s/cible, `225/225` tests dev, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` gardes `@budget(max_heap_allocs: 0)`, `750/750` éléments `pub` + `708/708` champs/variantes/opérations (`scripts/arch_docs.py`) et `34/34` tests de capteurs ; voir [SECURITY.md](../../SECURITY.md).
 - **Documentation et suite de vérification :** Consultez [docs/GUIDE.md](../GUIDE.md) et [docs/ARCHITECTURE.md](../ARCHITECTURE.md), ou reproduisez localement :
 
 ```sh

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · FFI ゼロ"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 インポート"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT ライセンス"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.26 · <code>std.Unsafe</code> ゼロ</sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>純 Blood 0.0.28 · <code>std.Unsafe</code> ゼロ</sub></td>
     <td align="center" width="25%"><b>WASM インポート 0</b><br><sub>コア <code>76 KB</code> (<code>76,261</code> B) · フル <code>338 KB</code></sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 複数形 · 166 通貨 · 48 単位</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>MF2 461/461 (100%) · NFC/大文字小文字/分割/UCA 100%</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Blood <code>0.0.26</code> 向けの自己完結型・本番実証済み国際化ワークスペース。純粋な <code>caps: []</code> コア <code>pkg/i18n</code>（BCP 47、CLDR v48、正確な <code>Decimal</code>、UCA/CLDR <code>Collator</code>、Unicode 18.0.0 NFC/BiDi/ケース変換/UAX #29、完全 MF2、代数的エフェクト、XSS 安全な HTML、TMS 相互運用、型安全な <code>i18n.gen</code> コード生成）と、権限分離された 4 つのコンパニオンパッケージ（<code>i18n.time</code>、<code>i18n.http</code>、<code>i18n.ui</code>、<code>i18n.tui</code>）で構成されます。</sub></p>
+<p align="center"><sub>Blood <code>0.0.28</code> 向けの自己完結型・本番実証済み国際化ワークスペース。純粋な <code>caps: []</code> コア <code>pkg/i18n</code>（BCP 47、CLDR v48、正確な <code>Decimal</code>、UCA/CLDR <code>Collator</code>、Unicode 18.0.0 NFC/BiDi/ケース変換/UAX #29、完全 MF2、代数的エフェクト、XSS 安全な HTML、TMS 相互運用、型安全な <code>i18n.gen</code> コード生成）と、権限分離された 4 つのコンパニオンパッケージ（<code>i18n.time</code>、<code>i18n.http</code>、<code>i18n.ui</code>、<code>i18n.tui</code>）で構成されます。</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="examples"></a>
 ## 実行可能なサンプル
 
-すべてのサンプルは独立した Blood `0.0.26` コードであり、`./scripts/verify-examples.sh` により隔離ワークスペースで検証されます：
+すべてのサンプルは独立した Blood `0.0.28` コードであり、`./scripts/verify-examples.sh` により隔離ワークスペースで検証されます：
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="benchmarks"></a>
 ## 実測パフォーマンス
 
-Apple Silicon 上での計測（`blood bench --samples 10`、Blood `0.0.26`、`-O3`、ピーク RSS `2.4-3.1 MiB`）：
+Apple Silicon 上での計測（`blood bench --samples 10`、`v1.2.1`、`-O3`、ピーク RSS `2.4-3.1 MiB`）：
 
 | ベンチマーク | ワークロード | 中央値 (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Apple Silicon 上での計測（`blood bench --samples 10`、Blood `0.0.26`、`-
 <a id="compatibility"></a>
 ## 互換性と検証
 
-- **ツールチェインとターゲット:** Blood `0.0.26` 向け。ネイティブ macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM、および機械検証済み 0 インポート `wasm32-unknown-unknown`（最小コア `76,261` B macOS / `78,699` B Ubuntu CI vs `90,000` B 予算、フルプローブ `338,190` B macOS / `347,867` B Ubuntu CI vs `360,000` B 予算、`./scripts/verify-wasm.sh`）で動作確認済み。
+- **ツールチェインとターゲット:** Blood `0.0.28` 向け。ネイティブ macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood VM、および機械検証済み 0 インポート `wasm32-unknown-unknown`（最小コア `76,261` B macOS / `78,699` B Ubuntu CI vs `90,000` B 予算、フルプローブ `338,190` B macOS / `347,867` B Ubuntu CI vs `360,000` B 予算、`./scripts/verify-wasm.sh`）で動作確認済み。
 - **標準準拠:** 公式 Unicode MessageFormat 2.0 WG（`LDML48.2`、**461/461** = **100.0%**、除外 `0`）、Unicode 18.0.0 `NormalizationTest.txt` NFC（`blood test` **1,452/1,452**、全量 `20,171/20,171`）、Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 複数形範囲、**166/166** ISO 4217 通貨、**37/37** コア数値記号、**452/452** コア `likelySubtags`）、Unicode 18.0.0（`120/120` `SpecialCasing.txt`、`1,944/1,944` `WordBreakTest.txt`、`512/512` `SentenceBreakTest.txt`）、CLDR 48.2 / UCA 17.0.0 `CollationTest`（`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted、全量 `434,107/434,107`）をオフライン機械検証済み。詳細は [docs/CONFORMANCE.md](../CONFORMANCE.md) を参照。
-- **セキュリティと DoS 上限:** オーバーフロー安全演算（`a > limit || b > limit - a`）による入力長・ネスト深度・分岐数・宣言数・キー数・TMS/codegen・`MAX_DATA_BLOB_BYTES`・`std.SecureMap` `capacity_bytes` 上限、XXE 耐性 XLIFF 2.0 パーサ、コンパニオン安全機構を実装。**34/34** 10 秒 VM ファザー、`225/225` dev テスト、`191/191` `--release --guard` / `--asan` / `--ubsan`、`29` 件の `@budget(max_heap_allocs: 0)` ガード、`750/750` `pub` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`32/32` センサーテストを通過。詳細は [SECURITY.md](../../SECURITY.md) を参照。
+- **セキュリティと DoS 上限:** オーバーフロー安全演算（`a > limit || b > limit - a`）による入力長・ネスト深度・分岐数・宣言数・キー数・TMS/codegen・`MAX_DATA_BLOB_BYTES`・`std.SecureMap` `capacity_bytes` 上限、XXE 耐性 XLIFF 2.0 パーサ、コンパニオン安全機構を実装。**34/34** 10 秒 VM ファザー、`225/225` dev テスト、`191/191` `--release --guard` / `--asan` / `--ubsan`、`29` 件の `@budget(max_heap_allocs: 0)` ガード、`750/750` `pub` 項目 + `708/708` フィールド/バリアント/操作（`scripts/arch_docs.py`）、`34/34` センサーテストを通過。詳細は [SECURITY.md](../../SECURITY.md) を参照。
 - **ドキュメントと検証スイート:** [docs/GUIDE.md](../GUIDE.md) および [docs/ARCHITECTURE.md](../ARCHITECTURE.md) を参照するか、ローカルで再現してください:
 
 ```sh

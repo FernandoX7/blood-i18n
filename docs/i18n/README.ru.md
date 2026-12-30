@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Ноль FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 импортов"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="Лицензия MIT"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Чистый Blood 0.0.26 · Ноль <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Чистый Blood 0.0.28 · Ноль <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 импортов WASM</b><br><sub><code>76 KB</code> ядро (<code>76,261</code> Б) · <code>338 KB</code> полный</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 плюрала · 166 валют · 48 единиц</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/Регистр/Сегм./UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Автономное, проверенное в продакшене рабочее пространство интернационализации для Blood <code>0.0.26</code>: чистое ядро <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, точный <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/регистр/UAX #29, полный MF2, алгебраические эффекты, XSS-безопасный HTML, совместимость с TMS и типобезопасная кодогенерация <code>i18n.gen</code>) плюс 4 изолированных пакета-компаньона (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
+<p align="center"><sub>Автономное, проверенное в продакшене рабочее пространство интернационализации для Blood <code>0.0.28</code>: чистое ядро <code>caps: []</code> <code>pkg/i18n</code> (BCP 47, CLDR v48, точный <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/регистр/UAX #29, полный MF2, алгебраические эффекты, XSS-безопасный HTML, совместимость с TMS и типобезопасная кодогенерация <code>i18n.gen</code>) плюс 4 изолированных пакета-компаньона (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="examples"></a>
 ## Запускаемые примеры
 
-Каждый пример представляет собой самостоятельный код на Blood `0.0.26`, проверяемый в изолированном workspace скриптом `./scripts/verify-examples.sh`:
+Каждый пример представляет собой самостоятельный код на Blood `0.0.28`, проверяемый в изолированном workspace скриптом `./scripts/verify-examples.sh`:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="benchmarks"></a>
 ## Измеренная производительность
 
-Измерено на Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, пик RSS `2.4-3.1 MiB`):
+Измерено на Apple Silicon (`blood bench --samples 10`, `v1.2.1`, `-O3`, пик RSS `2.4-3.1 MiB`):
 
 | Бенчмарк | Нагрузка | Медиана (нс/итер) | p95 (нс/итер) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 <a id="compatibility"></a>
 ## Совместимость и проверка
 
-- **Тулчейн и цели:** Собрано для Blood `0.0.26`; проверено нативно на macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM и механически проверенном `wasm32-unknown-unknown` с 0 импортами (`76,261` Б macOS / `78,699` Б Ubuntu CI минимальное ядро при бюджете `90,000` Б; `338,190` Б macOS / `347,867` Б Ubuntu CI полная сборка при бюджете `360,000` Б через `./scripts/verify-wasm.sh`).
+- **Тулчейн и цели:** Собрано для Blood `0.0.28`; проверено нативно на macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM и механически проверенном `wasm32-unknown-unknown` с 0 импортами (`76,261` Б macOS / `78,699` Б Ubuntu CI минимальное ядро при бюджете `90,000` Б; `338,190` Б macOS / `347,867` Б Ubuntu CI полная сборка при бюджете `360,000` Б через `./scripts/verify-wasm.sh`).
 - **Соответствие стандартам:** Механически проверено офлайн по официальным наборам Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100.0%**, `0` исключений), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** в `blood test`, `20,171/20,171` полный), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** количественные, **1,174/1,174** порядковые, **441/441** диапазоны, **166/166** валют ISO 4217, **37/37** базовых числовых символов, **452/452** базовых `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) и CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted в `blood test`, `434,107/434,107` полный); см. [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Безопасность и защита от DoS:** Строгие лимиты длины, глубины, ветвей, объявлений, ключей, TMS/codegen, `MAX_DATA_BLOB_BYTES` и `capacity_bytes` `std.SecureMap` с безопасной от переполнения арифметикой (`a > limit || b > limit - a`), защищенный от XXE парсер XLIFF 2.0 и усиленные пакеты-компаньоны; проверено на **34/34** 10-секундных VM-фаззерах, `225/225` dev-тестах, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` стражах `@budget(max_heap_allocs: 0)`, `750/750` `pub`-элементах + `708/708` полях/вариантах/операциях (`scripts/arch_docs.py`) и `32/32` тестах сенсоров; см. [SECURITY.md](../../SECURITY.md).
+- **Безопасность и защита от DoS:** Строгие лимиты длины, глубины, ветвей, объявлений, ключей, TMS/codegen, `MAX_DATA_BLOB_BYTES` и `capacity_bytes` `std.SecureMap` с безопасной от переполнения арифметикой (`a > limit || b > limit - a`), защищенный от XXE парсер XLIFF 2.0 и усиленные пакеты-компаньоны; проверено на **34/34** 10-секундных VM-фаззерах, `225/225` dev-тестах, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` стражах `@budget(max_heap_allocs: 0)`, `750/750` `pub`-элементах + `708/708` полях/вариантах/операциях (`scripts/arch_docs.py`) и `34/34` тестах сенсоров; см. [SECURITY.md](../../SECURITY.md).
 - **Документация и набор проверок:** Изучите [docs/GUIDE.md](../GUIDE.md) и [docs/ARCHITECTURE.md](../ARCHITECTURE.md) или воспроизведите локально:
 
 ```sh

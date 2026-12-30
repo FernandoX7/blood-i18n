@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.26-E11D48?style=flat" alt="Blood 0.0.26"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Blood-0.0.28-E11D48?style=flat" alt="Blood 0.0.28"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/caps%3A%20%5B%5D-Zero%20FFI-18181B?style=flat" alt="caps: [] · Nul FFI"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/WASM-0%20Imports-6366F1?style=flat" alt="WASM · 0 imports"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT-licentie"></a>
@@ -57,14 +57,14 @@
 
 <table width="100%">
   <tr>
-    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.26 · Nul <code>std.Unsafe</code></sub></td>
+    <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.28 · Nul <code>std.Unsafe</code></sub></td>
     <td align="center" width="25%"><b>0 WASM-imports</b><br><sub><code>76 KB</code> kern (<code>76,261</code> B) · <code>338 KB</code> volledig</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 meervouden · 166 valuta · 48 eenheden</sub></td>
     <td align="center" width="25%"><b>MF2 · NFC · UCA · UAX #29</b><br><sub>461/461 MF2 (100%) · 100% NFC/Case/Break/UCA</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Een zelfstandige, in productie bewezen internationalisatie-workspace voor Blood <code>0.0.26</code>: pure <code>caps: []</code>-kern <code>pkg/i18n</code> (BCP 47, CLDR v48, exacte <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/casing/UAX #29, volledig MF2, algebraïsche effecten, XSS-veilige HTML, TMS-interop en typeveilige <code>i18n.gen</code>-codegen) samen met 4 geïsoleerde uitbreidingspakketten (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
+<p align="center"><sub>Een zelfstandige, in productie bewezen internationalisatie-workspace voor Blood <code>0.0.28</code>: pure <code>caps: []</code>-kern <code>pkg/i18n</code> (BCP 47, CLDR v48, exacte <code>Decimal</code>, UCA/CLDR <code>Collator</code>, Unicode 18.0.0 NFC/BiDi/casing/UAX #29, volledig MF2, algebraïsche effecten, XSS-veilige HTML, TMS-interop en typeveilige <code>i18n.gen</code>-codegen) samen met 4 geïsoleerde uitbreidingspakketten (<code>i18n.time</code>, <code>i18n.http</code>, <code>i18n.ui</code>, <code>i18n.tui</code>).</sub></p>
 
 ---
 
@@ -92,7 +92,7 @@ Voeg `blood-i18n` toe in `package.blood` en vergrendel afhankelijkheden met `blo
 ```blood
 Package {
     name: "my_app"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     entry: "my_app.main"
     deps: [
         Dep {
@@ -163,7 +163,7 @@ Alle 459 CLDR-nummerlocales en 7.788 likely subtags nodig? Download `cldr48-core
 <a id="examples"></a>
 ## Uitvoerbare voorbeelden
 
-Elk voorbeeld is zelfstandige Blood `0.0.26`-code die geïsoleerd wordt getest door `./scripts/verify-examples.sh`:
+Elk voorbeeld is zelfstandige Blood `0.0.28`-code die geïsoleerd wordt getest door `./scripts/verify-examples.sh`:
 
 ```sh
 ./scripts/verify-examples.sh
@@ -189,7 +189,7 @@ Elk voorbeeld is zelfstandige Blood `0.0.26`-code die geïsoleerd wordt getest d
 <a id="benchmarks"></a>
 ## Gemeten prestaties
 
-Gemeten op Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, piek RSS `2.4-3.1 MiB`):
+Gemeten op Apple Silicon (`blood bench --samples 10`, `v1.2.1`, `-O3`, piek RSS `2.4-3.1 MiB`):
 
 | Benchmark | Workload | Mediaan (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
@@ -237,9 +237,9 @@ Gemeten op Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`, pie
 <a id="compatibility"></a>
 ## Compatibiliteit &amp; verificatie
 
-- **Toolchain &amp; doelen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde 0-import `wasm32-unknown-unknown` (`76,261` B macOS / `78,699` B Ubuntu CI minimale kern vs `90,000` B budget; `338,190` B macOS / `347,867` B Ubuntu CI volledige probe vs `360,000` B budget via `./scripts/verify-wasm.sh`).
+- **Toolchain &amp; doelen:** Gebouwd voor Blood `0.0.28`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde 0-import `wasm32-unknown-unknown` (`76,261` B macOS / `78,699` B Ubuntu CI minimale kern vs `90,000` B budget; `338,190` B macOS / `347,867` B Ubuntu CI volledige probe vs `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standaardconformiteit:** Offline mechanisch geverifieerd tegen officiële Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0%**, `0` uitzonderingen), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** in `blood test`, `20,171/20,171` volledig), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinaal, **1,174/1,174** ordinaal, **441/441** meervoudsbereiken, **166/166** ISO 4217-valuta, **37/37** kern-getalsymbolen, **452/452** kern-`likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) en CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted in `blood test`, `434,107/434,107` volledig); zie [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Beveiliging &amp; DoS-grenzen:** Handhaaft strikte invoer-, diepte-, tak-, declaratie-, sleutel-, TMS/codegen-, `MAX_DATA_BLOB_BYTES`- en `std.SecureMap` `capacity_bytes`-limieten met overflow-veilige rekenkunde (`a > limit || b > limit - a`), XXE-immune XLIFF 2.0-parsing en geharde uitbreidingspakketten; geverifieerd over **34/34** 10s VM-fuzzers, `225/225` dev-tests, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)`-guards, `750/750` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`) en `32/32` sensortests; zie [SECURITY.md](../../SECURITY.md).
+- **Beveiliging &amp; DoS-grenzen:** Handhaaft strikte invoer-, diepte-, tak-, declaratie-, sleutel-, TMS/codegen-, `MAX_DATA_BLOB_BYTES`- en `std.SecureMap` `capacity_bytes`-limieten met overflow-veilige rekenkunde (`a > limit || b > limit - a`), XXE-immune XLIFF 2.0-parsing en geharde uitbreidingspakketten; geverifieerd over **34/34** 10s VM-fuzzers, `225/225` dev-tests, `191/191` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)`-guards, `750/750` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`) en `34/34` sensortests; zie [SECURITY.md](../../SECURITY.md).
 - **Documentatie &amp; verificatiesuite:** Lees [docs/GUIDE.md](../GUIDE.md) en [docs/ARCHITECTURE.md](../ARCHITECTURE.md), of reproduceer lokaal:
 
 ```sh

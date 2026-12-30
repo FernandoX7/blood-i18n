@@ -1,6 +1,6 @@
 # `pkg/i18n/tests/` Agent Map
 
-Path-scoped rules for unit, property (`pkg/verify`), `@budget`, `@tag("fuzz")`, and `blood bench` suites in `pkg/i18n/tests/` on Blood `0.0.26`.
+Path-scoped rules for unit, property (`pkg/verify`), `@budget`, `@tag("fuzz")`, and `blood bench` suites in `pkg/i18n/tests/` on Blood `0.0.28`.
 
 ## Non-Discoverable Invariants
 
@@ -11,10 +11,10 @@ Path-scoped rules for unit, property (`pkg/verify`), `@budget`, `@tag("fuzz")`, 
 2. **Benchmark Lockstep (`bench_tests.blood`):**
    - `std.perf.Bencher` and `fn bench_*` may exist ONLY in `pkg/i18n/tests/bench_tests.blood` (never in library `*.blood` or companion tests).
    - Every non-`priv` benchmark (`fn bench_*` or `std.perf.Bencher` param) MUST be listed as `--entry i18n.<fn>` in BOTH `scripts/gate.sh` and `.githooks/pre-commit` (enforced by `scripts/check-arch.py`).
-   - Note: `blood bench --compare REF` exits `1` on 0 matching hits in Blood `0.0.26`.
-3. **VM Fuzz Tagging (`@tag("fuzz")`) & Blood `0.0.26` `Tape` Semantics:**
+   - Note: `blood bench --compare REF` exits `1` on 0 matching hits in Blood `0.0.28`.
+3. **VM Fuzz Tagging (`@tag("fuzz")`) & Blood `0.0.28` `Tape` Semantics:**
    - Every `test "..." (..., std.Tape)` target across `pkg/*/tests/` MUST carry `@tag("fuzz")` (enforced by `scripts/check-arch.py`).
-   - In Blood `0.0.26`, non-prop `Tape` trials skip on `reject()`/`assume(false)` only on clean return; always return early after rejecting.
+   - In Blood `0.0.28`, non-prop `Tape` trials skip on `reject()`/`assume(false)` only on clean return; always return early after rejecting.
    - Any future `verify.Spec.refine*` state/action/snapshot types require `std.Storable`.
    - Native guard (`blood test --release --guard --skip-tag fuzz`) and sanitizers (`--asan` / `--ubsan --skip-tag fuzz`) skip fuzzers; run `blood test --fuzz 10s --tag fuzz` to exercise them.
 4. **Zero-Alloc Guards:**

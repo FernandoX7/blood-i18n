@@ -4,14 +4,14 @@ namespace i18n
 
 /// Lightweight `Copy` internal parse error (avoids string-drop code bloat in WASM).
 @derive(Copy, Eq)
-priv struct Mf2ParseErr {
+priv struct Mf2ParseError {
     kind: FormatErrorKind
     at: u64
     code: u8
 }
 
-priv fn mf2_err(kind: FormatErrorKind, at: u64, code: u8) -> Mf2ParseErr {
-    Mf2ParseErr { kind, at, code }
+priv fn mf2_err(kind: FormatErrorKind, at: u64, code: u8) -> Mf2ParseError {
+    Mf2ParseError { kind, at, code }
 }
 
 priv const MF2_ERR_MSGS: str = "expected MF2 name\ninvalid MF2 name start\nMF2 name exceeds length limit\nexpected '$' variable name\nexpected MF2 unquoted literal\nNUL byte forbidden in MF2 template\ndangling escape sequence\ninvalid escape sequence\nunclosed '|' quoted literal\nexpected '=' after MF2 option name\nexpected MF2 option value\nexpected '@' attribute\nattribute value must be a literal\nexpected whitespace before MF2 element\ntoo many MF2 options or attributes\nunclosed MF2 expression\nexpression cannot contain only attributes\nunknown MF2 function\nduplicate MF2 option name\nempty MF2 expression\nexpected '}' closing MF2 expression\ninvalid MF2 function option value\ntoo many MF2 declarations\nexpected '{' in declaration\n.input expression must reference a variable\nduplicate, forward-referenced, or self-referential MF2 declaration\nexpected '=' in .local declaration\nexpected '{{' quoted pattern\nunexpected trailing content after MF2 pattern\ninvalid start character in simple MF2 message\ntoo many .match selectors\n.match requires at least one selector\ntoo many .match variants\nduplicate .match variant key tuple\nvariant key count does not match selector count\n.match requires a catch-all '*' variant\nselector requires a function annotation\nunmatched '}' inside MF2 pattern\nnested '{' inside MF2 expression\nunclosed '{{' MF2 quoted pattern\nMF2 template exceeds MAX_TEMPLATE_LEN\ntemplate nesting depth exceeded\nmismatched closing markup tag\nunclosed inline markup tag"
@@ -34,7 +34,7 @@ priv fn nth_line_msg(tbl: str, one_based: u8, fallback: str) -> str {
     fallback.clone()
 }
 
-priv fn mf2_err_to_format_error(e: Mf2ParseErr) -> FormatError {
+priv fn mf2_err_to_format_error(e: Mf2ParseError) -> FormatError {
     FormatError { kind: e.kind, at: e.at, detail: nth_line_msg(MF2_ERR_MSGS, e.code, "invalid MF2 syntax") }
 }
 
@@ -119,7 +119,7 @@ priv fn mf2_is_name_char(cp: u32) -> bool {
 }
 
 /// Parses LDML 48.2 `name = [bidi] name-start *name-char [bidi]`.
-priv fn parse_mf2_name(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_name(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     let i = pos
     if mf2_decode_cp(raw, i, limit) is .Some((cp0, clen0)) {
         if mf2_is_bidi_cp(cp0) { i = i + clen0 }
@@ -146,7 +146,7 @@ priv fn parse_mf2_name(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str
 }
 
 /// Parses LDML 48.2 `identifier = [namespace ":"] name`.
-priv fn parse_mf2_identifier(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_identifier(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     let (first, after_first) = parse_mf2_name(src, raw, pos, limit)?
     if after_first < limit && raw[after_first] == 58u8 {
         let (second, after_second) = parse_mf2_name(src, raw, after_first + 1u64, limit)?
@@ -160,13 +160,13 @@ priv fn parse_mf2_identifier(src: str, raw: [u8], pos: u64, limit: u64) -> Resul
 }
 
 /// Parses LDML 48.2 `variable = "$" name`.
-priv fn parse_mf2_var_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_var_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     if pos >= limit || raw[pos] != 36u8 { return .Err(mf2_err(.SyntaxError, pos, 4u8)) }
     parse_mf2_name(src, raw, pos + 1u64, limit)
 }
 
 /// Parses LDML 48.2 `unquoted-literal = 1*name-char`.
-priv fn parse_mf2_unquoted_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_unquoted_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     let i = pos
     while i < limit {
         let .Some((cp, clen)) = mf2_decode_cp(raw, i, limit) else { break }
@@ -178,7 +178,7 @@ priv fn parse_mf2_unquoted_checked(src: str, raw: [u8], pos: u64, limit: u64) ->
 }
 
 /// Parses LDML 48.2 `quoted-literal = "|" *(quoted-char / escaped-char) "|"`.
-priv fn parse_mf2_quoted_checked(src: str, raw: [u8], open_pipe: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_quoted_checked(src: str, raw: [u8], open_pipe: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     let i = open_pipe + 1u64
     let out = std.bytes.Bytes.with_capacity(16u64)
     let seg_start = i
@@ -204,12 +204,12 @@ priv fn parse_mf2_quoted_checked(src: str, raw: [u8], open_pipe: u64, limit: u64
     .Err(mf2_err(.SyntaxError, open_pipe, 9u8))
 }
 
-priv fn parse_mf2_literal_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseErr> {
+priv fn parse_mf2_literal_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(str, u64), Mf2ParseError> {
     if pos < limit && raw[pos] == 124u8 { return parse_mf2_quoted_checked(src, raw, pos, limit) }
     parse_mf2_unquoted_checked(src, raw, pos, limit)
 }
 
-priv fn parse_mf2_option_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(Mf2Option, u64), Mf2ParseErr> {
+priv fn parse_mf2_option_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(Mf2Option, u64), Mf2ParseError> {
     let (key, after_key) = parse_mf2_identifier(src, raw, pos, limit)?
     let p = mf2_skip_o(raw, after_key, limit)
     if p >= limit || raw[p] != 61u8 { return .Err(mf2_err(.SyntaxError, p, 10u8)) }
@@ -223,7 +223,7 @@ priv fn parse_mf2_option_checked(src: str, raw: [u8], pos: u64, limit: u64) -> R
     .Ok((Mf2Option { name: move key, is_var: false, value: move lit }, after_l))
 }
 
-priv fn parse_mf2_attr_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(TagAttr, u64), Mf2ParseErr> {
+priv fn parse_mf2_attr_checked(src: str, raw: [u8], pos: u64, limit: u64) -> Result<(TagAttr, u64), Mf2ParseError> {
     if pos >= limit || raw[pos] != 64u8 { return .Err(mf2_err(.SyntaxError, pos, 12u8)) }
     let (key, after_key) = parse_mf2_identifier(src, raw, pos + 1u64, limit)?
     let p = mf2_skip_o(raw, after_key, limit)
@@ -244,7 +244,7 @@ priv fn parse_mf2_opts_and_attrs(
     limit: u64,
     allow_opts: bool,
     allow_slash: bool,
-) -> Result<(Vec<Mf2Option>, Vec<TagAttr>, u64), Mf2ParseErr> {
+) -> Result<(Vec<Mf2Option>, Vec<TagAttr>, u64), Mf2ParseError> {
     let opts: Vec<Mf2Option> = []
     let attrs: Vec<TagAttr> = []
     let tail_from = from
@@ -286,7 +286,7 @@ priv fn parse_mf2_expr_inner(
     open_brace: u64,
     limit: u64,
     strict_builtin_check: bool,
-) -> Result<(Mf2Expr, u64), Mf2ParseErr> {
+) -> Result<(Mf2Expr, u64), Mf2ParseError> {
     let pos = mf2_skip_o(raw, open_brace + 1u64, limit)
     if pos >= limit { return .Err(mf2_err(.SyntaxError, open_brace, 16u8)) }
 
@@ -356,7 +356,7 @@ priv fn parse_mf2_markup_inner(
     sigil_pos: u64,
     limit: u64,
     allow_slash: bool,
-) -> Result<(str, Vec<Mf2Option>, Vec<TagAttr>, bool, u64), Mf2ParseErr> {
+) -> Result<(str, Vec<Mf2Option>, Vec<TagAttr>, bool, u64), Mf2ParseError> {
     let (name, after_name) = parse_mf2_identifier(src, raw, sigil_pos + 1u64, limit)?
     let (opts, attrs, after_tail) = parse_mf2_opts_and_attrs(src, raw, after_name, limit, true, allow_slash)?
     let pos = mf2_skip_o(raw, after_tail, limit)
