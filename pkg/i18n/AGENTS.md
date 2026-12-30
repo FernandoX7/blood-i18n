@@ -1,6 +1,6 @@
 # `pkg/i18n` Agent Map
 
-Core pure-Blood internationalization library (`Package { name: "i18n", version: "1.2.0", caps: [] }`, flat `namespace i18n` plus `gen/` under `namespace i18n.gen`).
+Core pure-Blood internationalization library (`Package { name: "i18n", version: "1.2.1", caps: [] }`, flat `namespace i18n` plus `gen/` under `namespace i18n.gen`).
 
 ## Non-Discoverable Invariants
 
@@ -13,4 +13,4 @@ Core pure-Blood internationalization library (`Package { name: "i18n", version: 
    - Keep all 20 `MAX_*` DoS constants in `i18n.blood`, overflow-safe checks (`a > limit || b > limit - a`), `std.i64.unsigned_abs`, and `html.Url.parse` in `message_parts.blood`.
    - Keep pure `service Localizer`, `service DataProvider`, and `service Mf2Functions` free of host services.
 3. **WASM Budget & Lexicon:**
-   - Keep `blood-lint.json` `{"lexicon": true}` at `0` findings, `100%` `///` docs (`blood map --docs`), `<= 500` lines soft per `.blood` file, and 0-import `wasm32-unknown-unknown` `<= 360,000` B (`./scripts/verify-wasm.sh`).
+   - Keep `blood-lint.json` `{"lexicon": true}` at `0` findings, `100%` `///` docs (`scripts/arch_docs.py` / `blood map --docs`), `<= 500` lines soft per `.blood` file, and 0-import `wasm32-unknown-unknown` `<= 360,000` B (`./scripts/verify-wasm.sh`).

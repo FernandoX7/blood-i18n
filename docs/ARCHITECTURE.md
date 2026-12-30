@@ -1,4 +1,4 @@
-# `blood-i18n` Architecture Reference (`v1.2.0`)
+# `blood-i18n` Architecture Reference (`v1.2.1`)
 
 This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.26`.
 
@@ -36,7 +36,7 @@ Library source files inside `pkg/i18n/` are mechanically checked to forbid:
 During the `v1.0.0` API freeze, we evaluated splitting HTML rendering into a separate `pkg/i18n_html/` package versus keeping `Dep { name: "html", source: .Blood }` in core `pkg/i18n/`. Core `pkg/i18n` retains `html` for three evidence-backed reasons:
 
 1. **Zero Capability or FFI Expansion:** Official `pkg/html` itself declares `caps: []` with zero C/FFI and zero `std.Unsafe`.
-2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 58 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`76,261` bytes (`0` host imports)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
+2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 58 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`76,261` B macOS / `78,699` B Ubuntu CI (`0` host imports, `<= 90,000` B budget)** while the full interactive probe compiles to **`338,190` B macOS / `347,867` B Ubuntu CI (`<= 360,000` B budget)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
 3. **Unified `service i18n.Localizer` & `i18n.gen` Contract:** Keeping `html` in core preserves `Localizer.html`, `Localizer.html_into`, `Translator.html`, `CompiledMessage.format_html`, `FormatResult.to_html`, `parts_to_html`, and `i18n.gen`'s `*_html` codegen under a single zero-capability `i18n` package.
 
 ---
@@ -68,9 +68,10 @@ Following Blood's `pkg/` convention, 3+ related modules are grouped into interna
 |    display_names.blood, list.blood                                          |
 |    locale/{subtag, extensions, locale, locale_tables, locale_data,          |
 |            negotiate, bidi}.blood                                           |
-|    number/{number, number_parse, currency, number_range, number_parts}.blood|
-|    datetime/{datetime*, relative_time, duration, skeleton,                  |
-|              date_range, date_parts}.blood                                  |
+|    number/{number, compact, number_parse, currency, number_range,           |
+|            measure_range, number_parts}.blood                               |
+|    datetime/{datetime*, date_symbols, relative_time, duration, skeleton,    |
+|              ldml_pattern, date_range, date_parts}.blood                    |
 |    text/{normalize, case_map, word_segmenter, sentence_segmenter}.blood     |
 |    collation/{tailoring, uca_nfd, uca_eval, uca_keys,                       |
 |               collator_simd, collator}.blood                                |
@@ -178,7 +179,7 @@ Companion layers compose cleanly without contaminating core `i18n`:
 
 1. **Ingest & Seal (`gen/api.blood`):** Sorts `SourceFile` inputs by path, parses JSON / ARB / XXE-immune XLIFF 2.0 / Gettext `.po` into a unified `Catalog` with `KeyMetadata`, and computes a canonical SHA-256 manifest digest.
 2. **Fail-Fast Audit & Type Analysis (`gen/analyze.blood`, `gen/naming.blood`):** Runs `strict_audit_options()` (`CatalogAudit`), infers/verifies placeholder types (`str`, `i64`, `u64`, `decimal.Decimal`, `std.time.Date`, `std.time.TimeOfDay`, `std.time.DateTime`, `[str]`, `UnitValue`), detects identifier collisions, and escapes Blood reserved keywords.
-3. **Direct Lowering (`gen/lower.blood`, `gen/lower_mf2.blood`):** Lowers literal strings, ICU1, and MF2 plural/markup templates directly into branch-dispatched, zero-boxing Blood expressions (`resolve_static_locale`, `html.escape_text_into`, `html.Html.raw_trusted`).
+3. **Direct Lowering (`gen/lower.blood`, `gen/lower_icu.blood`, `gen/lower_mf2.blood`):** Lowers literal strings, ICU1, and MF2 plural/markup templates directly into branch-dispatched, zero-boxing Blood expressions (`resolve_static_locale`, `html.escape_text_into`, `html.Html.raw_trusted`).
 4. **Deterministic Emission (`gen/emit.blood`):** Emits `blood-lint.json` (`{"lexicon": true}`) clean Blood source with `///` docstrings on every generated function so `blood check` enforces argument types and `blood lint --dead` catches unused message keys mechanically.
 
 ---
@@ -190,4 +191,4 @@ Every parser and formatter obeys four uniform engineering laws enforced by tests
 1. **Overflow-Safe Arithmetic:** Default `@overflow(trap)` is preserved everywhere; bounds checks use `a > limit || b > limit - a`, and signed integer formatting uses `std.i64.unsigned_abs` (safe for `i64.MIN`).
 2. **Explicit DoS Caps:** All 20 `MAX_*` constants in `pkg/i18n/i18n.blood` plus companion bounds (`MAX_ZONE_ID_LEN`, `MIN/MAX_TIMESTAMP_SECS`, `MAX_URL_PATH_LEN`, `MAX_HREFLANG_URL_LEN`) reject hostile inputs atomically with typed `Error` variants.
 3. **Context-Appropriate Output Escaping:** `html.escape_text_into` + `html.Url.parse` + 17-tag allowlist in HTML (`i18n`, `i18n.http`, `i18n.ui`); `std.text.escape_term_hazards` + strict control/BiDi URL rejection in terminals (`i18n.tui`, `CatalogAudit`).
-4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 32 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` + `arch_docs.py` -> dev & `--release --guard` tests -> 12 isolated examples + `GUIDE.md` + `core`/`full`/`subset` `.bdat` E2E + `i18n.gen` golden E2E -> dual 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof. Tag pushes (`v*`) run `.github/workflows/release.yml` to verify `cldrgen.py --check`, smoke-test `cldr48-core.bdat`/`cldr48-full.bdat`, and attach deterministic `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.
+4. **8-Stage Mechanical Release Gate (`./scripts/gate.sh`):** Harness & 4-role ownership -> arch/workspace/service purity -> 32 adversarial sensor self-tests -> offline `cldrgen`/`conformancegen --check` -> `blood check` -> `blood lint --dead` + `lexicon: true` + `arch_docs.py` (`750/750` pub items + `708/708` fields/variants/ops) -> dev (`225/225`) & `--release --guard` (`191/191`, incl. `29` `@budget(max_heap_allocs: 0)` guards) -> 12 isolated examples + `GUIDE.md` + `core`/`full`/`subset` `.bdat` E2E + `i18n.gen` golden E2E -> dual 0-import `wasm32-unknown-unknown` size-budget & Node.js runtime proof, paired with CI `34/34` 10s VM fuzzing and parallel `--asan`/`--ubsan` jobs. Tag pushes (`v*`) run `.github/workflows/release.yml` to verify `cldrgen.py --check`, smoke-test `cldr48-core.bdat`/`cldr48-full.bdat`, and attach deterministic `.bdat` + `SHA256SUMS.txt` assets to the GitHub Release.

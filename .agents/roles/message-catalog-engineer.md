@@ -69,7 +69,7 @@ gate_commands:
   - blood test --release --guard --skip-tag fuzz i18n
   - ./scripts/gate.sh
 handoff_contract:
-  - 'Preserve strict XSS safety in `parts_to_html` (`html.Html`, all 17 allowlisted tags `{strong/bold, b, em/italic, i, u, del/s, code, kbd, mark, small, sub, sup, span, bdi, a/link, br, wbr}`, `<bdi>` BiDi lowering, and `html.Url.parse` allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while rejecting `javascript:`, `data:`, `vbscript:`, and control bytes).'
+  - 'Preserve strict XSS safety in `parts_to_html` (`html.Html`, all 17 allowlisted tags `{strong/bold, b, em/italic, i, u/underline, del/s/strike, code, kbd, mark, small, sub, sup, span, bdi, a/link, br, wbr}`, `<bdi>` BiDi lowering, and `html.Url.parse` allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:` while rejecting `javascript:`, `data:`, `vbscript:`, and control bytes).'
   - Enforce bounded template length (`MAX_TEMPLATE_LEN`), nesting depth (`MAX_TEMPLATE_DEPTH`), selector/branch caps (`MAX_MF2_SELECTORS`, `MAX_TEMPLATE_BRANCHES`), and JSON catalog limits (`MAX_JSON_CATALOG_LEN`, `MAX_JSON_CATALOG_DEPTH`, `MAX_JSON_CATALOG_KEYS`).
   - 'Keep `CatalogAudit` v2 aligned with CLDR `required_plural_categories`, MF2/ICU1 syntax validation, inline markup parity (`MarkupMismatch`, `DisallowedHtmlTag`), ARB typed placeholder contracts (`PlaceholderTypeMismatch`), `TerminalHazard` (`std.text.term_hazard_at`), `ExcessiveExpansion`, JSON/SARIF output (`AuditReport.to_json`, `to_sarif`), and `blood-lint.json` (`lexicon: true`) zero findings across `pkg/i18n/{mf2,catalog,gen}/`.'
   - 'Keep ARB, XLIFF 2.0 (XXE-immune), and Gettext `.po` loaders/exporters (`pkg/i18n/catalog/catalog_{meta,types,arb,xliff*,po*}.blood`) and `i18n.gen` (`pkg/i18n/gen/*.blood`, `namespace i18n.gen`) strictly pure `caps: []`, DoS-bounded, tree-shakeable from `i18n_probe.wasm`, and verified end-to-end by `scripts/verify-codegen.sh`.'
@@ -80,7 +80,7 @@ handoff_contract:
 # Role: Message & Catalog Engineer
 
 ## Mission
-Own `blood-i18n`'s messaging, markup, catalog, effect, auditing, and codegen layers inside `pkg/i18n/`: Unicode MessageFormat 2.0 (LDML Part 9) parsing/evaluation/builtins (`pkg/i18n/mf2/`), unified ICU1/MF2 formatting and validation (`pkg/i18n/message.blood`), framework-agnostic rich `MessagePart` and XSS-safe `html.Html` output (`pkg/i18n/message_parts.blood`), HashDoS-hardened `Catalog` / `CompiledCatalog` + ARB/XLIFF 2.0/PO TMS loaders (`pkg/i18n/catalog/`), `i18n.gen` typed codegen (`pkg/i18n/gen/`), pure `service Localizer` + pseudolocalization, `CatalogAudit` v2 + JSON/SARIF, zero-clone `Translator`, and all 7 message/catalog/MF2/Localizer/TMS/codegen test suites.
+Own `blood-i18n`'s messaging, markup, catalog, effect, auditing, and codegen layers inside `pkg/i18n/`: Unicode MessageFormat 2.0 (LDML Part 9) parsing/evaluation/builtins (`pkg/i18n/mf2/`), unified ICU1/MF2 formatting and validation (`pkg/i18n/message.blood`), framework-agnostic rich `MessagePart` and XSS-safe `html.Html` output (`pkg/i18n/message_parts.blood`), HashDoS-hardened `Catalog` / `CompiledCatalog` + ARB/XLIFF 2.0/PO TMS loaders (`pkg/i18n/catalog/`), `i18n.gen` typed codegen (`pkg/i18n/gen/`), pure `service Localizer` + pseudolocalization, `CatalogAudit` v2 + JSON/SARIF, zero-clone `Translator`, and all 8 message/catalog/MF2/Localizer/TMS/codegen test suites.
 
 ## Operating Rules
 1. Never permit raw HTML injection or unvalidated link schemes in `format_message_html`, `format_mf2_html`, or `Translator.html`.

@@ -1,7 +1,7 @@
 namespace i18n.ui.tests
 
 test "i18n.ui palettes expose expected semantic styles and version" {
-    assert i18n.ui.VERSION == "1.2.0"
+    assert i18n.ui.VERSION == "1.2.1"
 
     let light = i18n.ui.RichStylePalette.default()
     let dark = i18n.ui.RichStylePalette.dark()

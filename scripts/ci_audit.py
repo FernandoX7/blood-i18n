@@ -92,17 +92,17 @@ def audit_workflow_ast(rel: str, doc: object, errors: list[str]) -> None:
                     add(f"{rel}: `actions/checkout` must set `persist-credentials: false`")
 
 
-def _extract_ci_blood_version(ci_doc: object, ci_clean: str) -> str | None:
-    if isinstance(ci_doc, dict) and isinstance(env := ci_doc.get("env"), dict):
-        val = env.get("BLOOD_VERSION")
+def _extract_workflow_env(doc: object, clean: str, key: str) -> str | None:
+    if isinstance(doc, dict) and isinstance(env := doc.get("env"), dict):
+        val = env.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()
-    m = re.search(r"""BLOOD_VERSION\s*:\s*["']?([^"'\s#]+)["']?""", ci_clean)
+    m = re.search(rf"""{re.escape(key)}\s*:\s*["']?([^"'\s#]+)["']?""", clean)
     return m.group(1) if m else None
 
 
 def check_ci_and_sync(errors: list[str], root: Path) -> None:
-    """Checks `ci.yml` toolchain/checksum/gate sync and audits all workflows via pure-Python parser."""
+    """Checks `ci.yml`/`release.yml` toolchain/checksum/gate sync and audits all workflows via pure-Python parser."""
     ws_path = root / "workspace.blood"
     pkg_path = root / "pkg" / "i18n" / "package.blood"
     tc_path = ws_path if ws_path.is_file() else (pkg_path if pkg_path.is_file() else root / "package.blood")
@@ -110,9 +110,10 @@ def check_ci_and_sync(errors: list[str], root: Path) -> None:
     ci_raw = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     ci_clean = "\n".join(strip_yaml_comment_line(line) for line in ci_raw.splitlines())
     ci_docs = parse_yaml_workflow_docs(ci_raw)
+    ci_doc0 = ci_docs[0] if ci_docs else None
 
     m_pkg_tc = re.search(r'toolchain\s*:\s*"([^"]+)"', tc_text)
-    ci_tc = _extract_ci_blood_version(ci_docs[0] if ci_docs else None, ci_clean)
+    ci_tc = _extract_workflow_env(ci_doc0, ci_clean, "BLOOD_VERSION")
     if not m_pkg_tc or not ci_tc or m_pkg_tc.group(1) != ci_tc:
         errors.append(f"toolchain mismatch between {tc_path.relative_to(root).as_posix()} and .github/workflows/ci.yml")
 
@@ -122,6 +123,26 @@ def check_ci_and_sync(errors: list[str], root: Path) -> None:
     ):
         if not re.search(pat, ci_clean):
             errors.append(f".github/workflows/ci.yml: {desc}")
+
+    rel_wf_path = root / ".github" / "workflows" / "release.yml"
+    if rel_wf_path.is_file():
+        rel_raw = rel_wf_path.read_text(encoding="utf-8")
+        rel_clean = "\n".join(strip_yaml_comment_line(line) for line in rel_raw.splitlines())
+        rel_docs = parse_yaml_workflow_docs(rel_raw)
+        rel_doc0 = rel_docs[0] if rel_docs else None
+        rel_tc = _extract_workflow_env(rel_doc0, rel_clean, "BLOOD_VERSION")
+        if not m_pkg_tc or not rel_tc or m_pkg_tc.group(1) != rel_tc:
+            errors.append(f"toolchain mismatch between {tc_path.relative_to(root).as_posix()} and .github/workflows/release.yml")
+        ci_sha = _extract_workflow_env(ci_doc0, ci_clean, "BLOOD_LINUX_X86_64_SHA256")
+        rel_sha = _extract_workflow_env(rel_doc0, rel_clean, "BLOOD_LINUX_X86_64_SHA256")
+        if ci_sha and rel_sha != ci_sha:
+            errors.append(".github/workflows/release.yml: `BLOOD_LINUX_X86_64_SHA256` mismatch vs .github/workflows/ci.yml")
+        for pat, desc in (
+            (r"sha256sum\s+-c\s+-", "must verify downloaded Blood tarball via `sha256sum -c -`"),
+            (r"tools/cldrgen/cldrgen\.py\s+--check", "must verify `tools/cldrgen/cldrgen.py --check`"),
+        ):
+            if not re.search(pat, rel_clean):
+                errors.append(f".github/workflows/release.yml: {desc}")
 
     wf_dir = root / ".github" / "workflows"
     for wf in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):

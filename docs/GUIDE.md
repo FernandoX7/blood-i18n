@@ -1,6 +1,6 @@
-# `blood-i18n` Developer Guide (`v1.2.0`)
+# `blood-i18n` Developer Guide (`v1.2.1`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.2.0`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.2.1`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -42,26 +42,26 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n" }
         }
         // Optional companion packages (include only what your app uses):
         Dep {
             name: "i18n.time"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_time" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_time" }
             caps: [.Fs]
         }
         Dep {
             name: "i18n.http"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_http" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_http" }
             caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
         }
         Dep {
             name: "i18n.ui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_ui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_ui" }
         }
         Dep {
             name: "i18n.tui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.0", path: "pkg/i18n_tui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.2.1", path: "pkg/i18n_tui" }
             caps: [.Env]
         }
     ]
@@ -218,7 +218,7 @@ let html_note = provide {
 
 When an RTL string (such as `"أحمد"` or `"יוסי"`) is interpolated into an LTR message (or vice versa), `TextDirection.detect` (Unicode 18.0.0 UAX #9 P2/P3, 0 heap allocations) automatically wraps the operand in `FSI`..`PDI` for plain text and semantic `<bdi>` in `parts_to_html` / `Localizer.html`:
 
-- **17 allowlisted inline HTML tags:** `strong`/`bold`, `b`, `em`/`italic`, `i`, `u`, `del`/`s`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`, `a`/`link`, `br`, `wbr`.
+- **17 allowlisted inline HTML tags:** `strong`/`bold`, `b`, `em`/`italic`, `i`, `u`/`underline`, `del`/`s`/`strike`, `code`, `kbd`, `mark`, `small`, `sub`, `sup`, `span`, `bdi`, `a`/`link`, `br`, `wbr`.
 - Any disallowed tag (such as `{#script}` or `{#iframe}`) is stripped while keeping inner text HTML-escaped.
 - Anchor `href` attributes are strictly validated with `html.Url.parse` (allowing relative URLs plus `http:`, `https:`, `mailto:`, `tel:`; blocking `javascript:`, `data:`, `vbscript:`, and control bytes), and `target="_blank"` anchors automatically receive `rel="noopener noreferrer"`.
 
@@ -276,7 +276,7 @@ See [examples/04_numbers_currency_dates.blood](../examples/04_numbers_currency_d
 ---
 
 <a id="collation-locale-aware-case-mapping--uax-29-segmentation"></a>
-## 6. Collation, Locale-Aware Case Mapping & UAX #29 Segmentation
+## 6. Collation, Unicode 18.0.0 NFC, Case Mapping & UAX #29 Segmentation
 
 ### Pure-Blood UCA 17.0.0 / CLDR 48.2 `Collator`
 
@@ -374,7 +374,7 @@ See [examples/11_i18n_gen_tms.blood](../examples/11_i18n_gen_tms.blood) and [scr
 <a id="http-server-middleware-i18nhttp"></a>
 ## 8. HTTP Server Middleware (`i18n.http`)
 
-`i18n.http` integrates locale negotiation (URL prefix -> Cookie -> `Accept-Language` -> Default), open-redirect hardening (`//` rejection), `Content-Language` / `Vary: Accept-Language` header merging, `Set-Cookie` formatting, SEO `<link rel="alternate" hreflang="...">` rendering, and per-request `Localizer` scoping:
+`i18n.http` integrates locale negotiation (URL prefix -> Cookie -> `Accept-Language` -> Default), open-redirect hardening (`//` and `/\` rejection), `Content-Language` / `Vary: Accept-Language` header merging, `Set-Cookie` formatting, SEO `<link rel="alternate" hreflang="...">` rendering, and per-request `Localizer` scoping:
 
 ```blood
 priv layer MyLocalizedApp(
@@ -481,10 +481,15 @@ See [examples/02_http_negotiation.blood](../examples/02_http_negotiation.blood) 
 
 Core `pkg/i18n` embeds a compact, tree-shakeable `--profile core` dataset (`DataProvider.Baked`: all 224 cardinal plurals, 108 ordinal plurals, 91 plural ranges, 166 ISO 4217 currencies, 37 core locales' symbols/dates/units/display names, and UCA/CLDR collation + UAX #29 tables).
 
-Applications needing all 459 CLDR number locales and 7,788 global likely subtags can download the deterministic `cldr48-core.bdat` / `cldr48-full.bdat` (+ `SHA256SUMS.txt`) assets from each GitHub Release, or compile a custom 16-section binary `.bdat` v1 pack offline and load it with zero payload copying (`BlobProvider.from_bytes` verified at `0` heap allocations):
+Applications needing all 459 CLDR number locales and 7,788 global likely subtags can download the deterministic, SHA-256-verified `cldr48-core.bdat` (`4,061,197` B) and `cldr48-full.bdat` (`6,154,403` B) + `SHA256SUMS.txt` assets directly from GitHub Releases, or compile a custom 16-section binary `.bdat` v1 pack offline, and load it with zero payload copying (`BlobProvider.from_bytes` verified at `0` heap allocations):
 
 ```sh
-# Generate full world pack or a custom app locale subset:
+# Option A: Download and verify prebuilt CLDR v48 packs from GitHub Releases
+RELEASE="https://github.com/FernandoX7/blood-i18n/releases/download/v1.2.1"
+curl -fsSLO "$RELEASE/cldr48-core.bdat" -O "$RELEASE/cldr48-full.bdat" -O "$RELEASE/SHA256SUMS.txt"
+sha256sum -c SHA256SUMS.txt
+
+# Option B: Generate a full world pack or a custom app locale subset offline
 python3 -B tools/cldrgen/cldrgen.py --profile full --out-bdat dist/full.bdat
 python3 -B tools/cldrgen/cldrgen.py --locales en,es,ja,ar --out-bdat dist/app.bdat
 ```
@@ -504,8 +509,8 @@ provide {
 
 Compile with `--release --opt z --lto full --frozen` so LLVM LTO tree-shakes every unused table and companion feature automatically:
 
-1. **Minimal Core Profile (`~76 KB`, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B verified on Blood `0.0.26`, `<= 90,000` B budget).
-2. **Full Interactive Web Profile (`~338 KB` macOS / `~348 KB` Linux, `<= 360 KB` budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time`.
+1. **Minimal Core Profile (`~76 KB` macOS / `~79 KB` Ubuntu CI, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`76,261` B macOS / `78,699` B Ubuntu `x86_64` CI on Blood `0.0.26`, `<= 90,000` B budget).
+2. **Full Interactive Web Profile (`~338 KB` macOS / `~348 KB` Ubuntu CI, `<= 360,000` B budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + Unicode 18.0.0 NFC + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time` (`338,190` B macOS / `347,867` B Ubuntu `x86_64` CI).
 3. **Avoid accidental table pulls:** Keep `Collator` (38,787-entry DUCET), `WordSegmenter`/`SentenceSegmenter`, and `i18n.gen` out of tiny WASM entrypoints unless needed -- each data module (`data/cldr_*.blood`) is split into independent constants specifically for LTO dead-code elimination.
 
 ---
