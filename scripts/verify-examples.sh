@@ -100,4 +100,105 @@ run_and_assert "i18n_examples.zoned_datetime.main" "mf2_zoned: Deploy window: Ju
 run_and_assert "i18n_examples.i18n_gen_tms.main" "gen_keys: 2 has_hero_saved=true"
 run_and_assert "i18n_examples.ui_tui_rich_text.main" "tui_ansi: osc8=true js=false"
 
-echo "ok: all 12 blood-i18n examples checked and executed cleanly"
+# Verify docs/GUIDE.md CLI flags against cldrgen.py --help and compile/execute key cookbook snippets + 37-locale Baked vs Blob(core.bdat) differential check!
+python3 -B - "$ROOT/docs/GUIDE.md" "$ROOT/tools/cldrgen/cldrgen.py" <<'PY'
+import pathlib, re, subprocess, sys
+
+guide = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+help_out = subprocess.check_output([sys.executable, "-B", sys.argv[2], "--help"], text=True)
+valid_flags = set(re.findall(r"--[a-z][a-z0-9-]*", help_out))
+for line in guide.splitlines():
+    if "cldrgen.py" in line:
+        for flag in re.findall(r"--[a-z][a-z0-9-]*", line):
+            if flag not in valid_flags:
+                sys.exit(f"error: docs/GUIDE.md cites unknown cldrgen.py flag `{flag}` (valid: {sorted(valid_flags)})")
+print("ok: docs/GUIDE.md CLI flags verified against cldrgen.py --help")
+PY
+
+BDAT_CORE="$TMP_DIR/cldr48-core.bdat"
+python3 -B "$ROOT/tools/cldrgen/cldrgen.py" --profile core --out-bdat "$BDAT_CORE" >/dev/null
+cat > "$TMP_DIR/examples/99_guide_and_bdat_diff.blood" <<EOF
+namespace i18n_examples.guide_and_bdat_diff
+
+pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.os.Errno, std.sys.IoError } {
+    provide { std.sys.SystemFs, std.sys.Random.Live, std.sys.SystemStdio } {
+    let en = i18n.Locale.parse("en-US")?
+    let de = i18n.Locale.parse("de-DE")?
+    let ar = i18n.Locale.parse("ar-SA")?
+
+    // 1. Live compile + run proof of docs/GUIDE.md cookbook snippets:
+    let key = std.crypto.SipKey.random()?
+    let cat = i18n.Catalog.with_budget(en, key, 2_097_152u64)
+    cat.merge_json(de, r#"{"hello":"Hallo"}"#)?
+    let _compiled = cat.compile_with_sip_key(key)?
+
+    let amt = i18n.parse_decimal(de, "1.234.567,89")?
+    let _indian = i18n.format_decimal(i18n.Locale.parse("en-IN")?, amt, i18n.NumberOptions.fixed(2u8))
+
+    let d1 = std.time.date(2026i32, 12u8, 24u8)?
+    let d2 = std.time.date(2026i32, 12u8, 29u8)?
+    let _drng = i18n.format_date_range(de, d1, d2, .YMMMd)
+
+    let parts = i18n.format_mf2_parts(ar, r#"مرحبا {#bold}بالعالم{/bold}"#, [])?
+    let .Ok(_rich) = i18n.ui.parts_to_rich_doc(ar, parts.view_of()) else { return () }
+
+    // 2. Live 37-locale DataProvider.Baked vs DataProvider.Blob(cldr48-core.bdat) differential verification:
+    let raw = std.bytes.Bytes.from_vec(std.sys.Fs.read("$BDAT_CORE")?)
+    let blob = i18n.BlobProvider.from_bytes(move raw)?
+    let tags = [
+        "en", "es", "fr", "de", "it", "pt", "nl", "ru", "uk", "pl",
+        "cs", "sk", "sl", "lt", "sv", "da", "nb", "fi", "ro", "hu", "el",
+        "tr", "ar", "he", "fa", "ur", "hi", "bn", "mr", "cy", "th", "vi",
+        "id", "zh", "zh-Hant", "ja", "ko",
+    ]
+    let matched = 0u64
+    for tag in tags {
+        let loc = i18n.Locale.parse(tag)?
+        let (b_sym, b_mon, b_wd, b_am, b_tsep, b_rng, b_sk, b_cur, b_cmp) = provide { i18n.DataProvider.Baked } {
+            (
+                i18n.DataProvider.number_symbols(loc),
+                i18n.DataProvider.month_name(loc, std.time.Month(1u8), false, .Format),
+                i18n.DataProvider.weekday_name(loc, std.time.Weekday.Mon, false, .Format),
+                i18n.DataProvider.day_period_name(loc, .Am),
+                i18n.DataProvider.time_separator(loc),
+                i18n.DataProvider.range_pattern(loc),
+                i18n.DataProvider.date_skeleton_pattern(loc, .YMMMd),
+                i18n.DataProvider.default_currency(loc),
+                i18n.DataProvider.format_compact(loc, 1250000i64),
+            )
+        }
+        let (p_sym, p_mon, p_wd, p_am, p_tsep, p_rng, p_sk, p_cur, p_cmp) = provide { i18n.DataProvider.Blob(blob) } {
+            (
+                i18n.DataProvider.number_symbols(loc),
+                i18n.DataProvider.month_name(loc, std.time.Month(1u8), false, .Format),
+                i18n.DataProvider.weekday_name(loc, std.time.Weekday.Mon, false, .Format),
+                i18n.DataProvider.day_period_name(loc, .Am),
+                i18n.DataProvider.time_separator(loc),
+                i18n.DataProvider.range_pattern(loc),
+                i18n.DataProvider.date_skeleton_pattern(loc, .YMMMd),
+                i18n.DataProvider.default_currency(loc),
+                i18n.DataProvider.format_compact(loc, 1250000i64),
+            )
+        }
+        if b_sym != p_sym {
+            std.sys.Stdio.eprintln("mismatch sym tag=\$tag baked=\$b_sym blob=\$p_sym")
+            assert b_sym == p_sym
+        }
+        if b_mon != p_mon { std.sys.Stdio.eprintln("mismatch mon tag=\$tag baked=\$b_mon blob=\$p_mon"); assert b_mon == p_mon }
+        if b_wd != p_wd { std.sys.Stdio.eprintln("mismatch wd tag=\$tag baked=\$b_wd blob=\$p_wd"); assert b_wd == p_wd }
+        if b_am != p_am { std.sys.Stdio.eprintln("mismatch am tag=\$tag baked=\$b_am blob=\$p_am"); assert b_am == p_am }
+        if b_tsep != p_tsep { std.sys.Stdio.eprintln("mismatch tsep tag=\$tag baked=\$b_tsep blob=\$p_tsep"); assert b_tsep == p_tsep }
+        if b_rng != p_rng { std.sys.Stdio.eprintln("mismatch rng tag=\$tag baked=\$b_rng blob=\$p_rng"); assert b_rng == p_rng }
+        if b_sk != p_sk { std.sys.Stdio.eprintln("mismatch sk tag=\$tag baked=\$b_sk blob=\$p_sk"); assert b_sk == p_sk }
+        if b_cur != p_cur { std.sys.Stdio.eprintln("mismatch cur tag=\$tag baked=\$b_cur blob=\$p_cur"); assert b_cur == p_cur }
+        if b_cmp != p_cmp { std.sys.Stdio.eprintln("mismatch cmp tag=\$tag baked=\$b_cmp blob=\$p_cmp"); assert b_cmp == p_cmp }
+        matched = matched + 1u64
+    }
+    std.sys.Stdio.write_out("guide_bdat_diff: ok locales=\$matched\n")?
+    }
+}
+EOF
+(cd "$TMP_DIR" && blood check --frozen)
+run_and_assert "i18n_examples.guide_and_bdat_diff.main" "guide_bdat_diff: ok locales=37"
+
+echo "ok: all 12 blood-i18n examples, docs/GUIDE.md cookbook snippets, and 37-locale Baked-vs-Blob(core.bdat) verified cleanly"

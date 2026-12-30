@@ -86,7 +86,6 @@ pub fn CurrencyCode.as_str(c: CurrencyCode) -> str {
 pub fn currency_meta(code: CurrencyCode) -> CurrencyMeta
     ensures { r => r.code == code && r.minor_units <= 4u8 }
 {
-    if cldr_fast_currency_meta(code) is .Some(fast) { return fast }
     let idx = currency_code_to_index(code)
     CurrencyMeta {
         code
@@ -116,6 +115,21 @@ pub fn format_currency(
     (try out.into_str()).ok() ?? ""
 }
 
+/// Zero-allocation buffer writer for an integer minor-unit currency amount (overflow-safe for `i64.MIN`).
+pub fn format_currency_minor_into(
+    locale: Locale,
+    minor_amount: i64,
+    currency: CurrencyCode,
+    options: CurrencyOptions,
+    mut out: std.bytes.Bytes,
+) {
+    let meta = currency_meta(currency)
+    let mag = minor_amount.unsigned_abs()
+    let neg = minor_amount < 0i64 && mag > 0u64
+    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, meta.minor_units)).ok() ?? decimal.Decimal.ZERO
+    format_currency_into(locale, d, currency, options, mut out)
+}
+
 /// Formats an integer minor-unit amount (e.g. `1999` USD cents -> `"$19.99"`, `1500` JPY -> `"¥1,500"`,
 /// `12345` KWD fils -> `"KD12.345"`) with zero floating-point conversion (overflow-safe for `i64.MIN`).
 pub fn format_currency_minor(
@@ -124,11 +138,9 @@ pub fn format_currency_minor(
     currency: CurrencyCode,
     options: CurrencyOptions,
 ) -> str {
-    let meta = currency_meta(currency)
-    let mag = minor_amount.unsigned_abs()
-    let neg = minor_amount < 0i64 && mag > 0u64
-    let d = (try decimal.Decimal.from_parts(mag, 0u32, neg, meta.minor_units)).ok() ?? decimal.Decimal.ZERO
-    format_currency(locale, d, currency, options)
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    format_currency_minor_into(locale, minor_amount, currency, options, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 /// Zero-allocation buffer writer for currency values when `out` has sufficient capacity.
@@ -314,7 +326,8 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
             sep: if is_code { NBSP } else { "" }
             accounting_parens: true
         }
-        0x6869000000000000u64 | 0x7472000000000000u64 | 0x6964000000000000u64 => CurrencyLayout {
+        0x6869000000000000u64 | 0x7472000000000000u64 | 0x6964000000000000u64
+        | 0x6661000000000000u64 => CurrencyLayout {
             prefix: true
             sep: if is_code { NBSP } else { "" }
             accounting_parens: false
@@ -324,7 +337,7 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
             sep: NBSP
             accounting_parens: true
         }
-        0x7074000000000000u64 => CurrencyLayout {
+        0x7074000000000000u64 | 0x7572000000000000u64 => CurrencyLayout {
             prefix: true
             sep: NBSP
             accounting_parens: false
@@ -339,7 +352,7 @@ priv fn currency_layout(locale: Locale, is_code: bool) -> CurrencyLayout {
         0x6465000000000000u64 | 0x6573000000000000u64 | 0x6974000000000000u64
         | 0x7275000000000000u64 | 0x756B000000000000u64 | 0x7669000000000000u64
         | 0x6373000000000000u64 | 0x7376000000000000u64 | 0x6461000000000000u64
-        | 0x6669000000000000u64 => CurrencyLayout {
+        | 0x6669000000000000u64 | 0x6172000000000000u64 | 0x6865000000000000u64 => CurrencyLayout {
             prefix: false
             sep: NBSP
             accounting_parens: false

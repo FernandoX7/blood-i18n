@@ -259,14 +259,26 @@ priv fn selector_decimal_and_operands(
 priv fn arg_to_raw_str(arg: Option<MessageArg>) -> str {
     match arg {
         .Some(.Text(s)) => s.clone()
-        .Some(.Int(v)) => "$v"
-        .Some(.UInt(v)) => "$v"
+        .Some(.Int(v)) => u64_to_ascii_str(v.unsigned_abs(), v < 0i64)
+        .Some(.UInt(v)) => u64_to_ascii_str(v, false)
         .Some(.Decimal(d)) => d.to_str()
         .Some(.Date(d)) => std.time.format_date(d)
         .Some(.Time(t)) => std.time.format_time(t)
-        .Some(.DateTime(dt)) => "${std.time.format_date(dt.date)}T${std.time.format_time(dt.time)}"
+        .Some(.DateTime(dt)) => {
+            let out = std.bytes.Bytes.with_capacity(32u64)
+            out.push_str(std.time.format_date(dt.date))
+            out.push_byte(84u8)
+            out.push_str(std.time.format_time(dt.time))
+            (try out.into_str()).ok() ?? ""
+        }
         .Some(.List(items)) => std.text.join(items, ", ")
-        .Some(.Unit { value, unit }) => "${value.to_str()} $unit"
+        .Some(.Unit { value, unit }) => {
+            let out = std.bytes.Bytes.with_capacity(32u64)
+            out.push_str(value.to_str())
+            out.push_byte(32u8)
+            out.push_str(unit)
+            (try out.into_str()).ok() ?? ""
+        }
         .None => ""
     }
 }

@@ -1,0 +1,131 @@
+/// Additive `v1.1.0` palette tests, `@budget(max_heap_allocs: 0)` guards, `verify.property`
+/// proofs, and `@tag("fuzz")` VM tape fuzzers for `i18n.ui`.
+namespace i18n.ui.tests
+
+test "i18n.ui StylePalette.dark, underline/strike fields, and v1.0.0 struct-literal compatibility" {
+    let light = i18n.ui.StylePalette.default()
+    let dark = i18n.ui.StylePalette.dark()
+    assert light != dark
+    assert dark.normal.color == .Some(ui.Theme.dark().text)
+    assert dark.link.color == .Some(ui.Theme.dark().accent)
+    assert dark.underline.font.face == ui.FACE_MEDIUM
+    assert dark.strike.color == .Some(ui.Theme.dark().subtle)
+
+    // SemVer v1.0.0 struct literal omitting new defaulted `underline`/`strike` fields must compile cleanly.
+    let v1_literal = i18n.ui.StylePalette {
+        normal: light.normal,
+        bold: light.bold,
+        italic: light.italic,
+        code: light.code,
+        link: light.link,
+        mark: light.mark,
+    }
+    assert v1_literal.bold == light.bold
+
+    // parts_to_rich_doc supports underline, strike, nested tags, and <br> inside links cleanly.
+    let en = i18n.Locale.parse("en-US")?
+    let parts = [
+        i18n.MessagePart.OpenTag { name: "underline", attrs: [] },
+        i18n.MessagePart.Text("U"),
+        i18n.MessagePart.CloseTag { name: "underline" },
+        i18n.MessagePart.OpenTag { name: "strike", attrs: [] },
+        i18n.MessagePart.Text("S"),
+        i18n.MessagePart.CloseTag { name: "strike" },
+    ]
+    let .Ok(out) = i18n.ui.parts_to_rich_doc(en, parts) else { assert false; return }
+    assert out.doc.text == "US"
+    assert out.doc.items.len() == 2u64
+    match out.doc.items[0] {
+        .Text { span } => assert span.style_ix == 3u16
+        .Atom { .. } => assert false
+    }
+    match out.doc.items[1] {
+        .Text { span } => assert span.style_ix == 4u16
+        .Atom { .. } => assert false
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_ui_layout_helpers(en: i18n.Locale, ar: i18n.Locale) -> u64 {
+    let acc = 0u64
+    if i18n.ui.ui_direction(ar) == .RightToLeft { acc = acc + 1u64 }
+    if i18n.ui.tokens_direction(en) == .Ltr { acc = acc + 1u64 }
+    if i18n.ui.detect_ui_direction("مرحبا") == .RightToLeft { acc = acc + 1u64 }
+    if i18n.ui.ui_text_align(ar, false) == .Right { acc = acc + 1u64 }
+    let ins = i18n.ui.mirror_insets(ar, 4.0, 2.0, 12.0, 6.0)
+    if ins.left == 12.0 && ins.right == 4.0 { acc = acc + 1u64 }
+    if i18n.ui.mirror_justify(ar, .Start) == .End { acc = acc + 1u64 }
+    let st = i18n.ui.locale_style(ar)
+    if st.direction == .RightToLeft { acc = acc + 1u64 }
+    acc
+}
+
+test "i18n.ui RTL direction, alignment, inset, and justify helpers allocate zero heap memory" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    assert budget_ui_layout_helpers(en, ar) == 7u64
+}
+
+test "verify.property proves mirror_insets and mirror_justify are involutions" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let justifies = [
+        ui.Justify.Start, ui.Justify.End, ui.Justify.Center,
+        ui.Justify.SpaceBetween, ui.Justify.SpaceAround, ui.Justify.SpaceEvenly,
+    ]
+    verify.property(verify.TrialOptions { seed: 412u64, trials: 100u64, name: "ui_mirror_involution" }) { mut t =>
+        let loc = if t.pick(2u64) == 0u64 { en.clone() } else { ar.clone() }
+        let s = t.uint_span(0u64, 100u64).to_f32()
+        let top = t.uint_span(0u64, 100u64).to_f32()
+        let e = t.uint_span(0u64, 100u64).to_f32()
+        let bot = t.uint_span(0u64, 100u64).to_f32()
+        let m1 = i18n.ui.mirror_insets(loc, s, top, e, bot)
+        let m2 = i18n.ui.mirror_insets(loc, m1.left, m1.top, m1.right, m1.bottom)
+        let j = justifies[t.pick(justifies.len())]
+        let j2 = i18n.ui.mirror_justify(loc, i18n.ui.mirror_justify(loc, j))
+        m2.left == s && m2.right == e && m2.top == top && m2.bottom == bot && j2 == j
+    }
+}
+
+@tag("fuzz")
+test "fuzz i18n.ui safe_link_href and parts_to_rich_doc never trap or allow unsafe URLs" (_seed: u64, mut t: std.Tape) {
+    let en = (try i18n.Locale.parse("en")).ok() ?? i18n.Locale.parse("en")?
+    let ar = (try i18n.Locale.parse("ar")).ok() ?? en.clone()
+    let loc = if t.pick(2u64) == 0u64 { en } else { ar }
+
+    let tags = ["bold", "italic", "underline", "strike", "code", "mark", "link", "script", "b", "s"]
+    let hrefs = [
+        "https://example.com", "/docs", "mailto:a@b.c", "javascript:alert(1)",
+        "data:text/html,<script>", "vbscript:x", "\x00https://a.b", "   ",
+    ]
+    let parts: Vec<i18n.MessagePart> = []
+    let n = t.uint_span(0u64, 24u64)
+    let i = 0u64
+    while i < n {
+        match t.pick(4u64) {
+            0u64 => parts.push(i18n.MessagePart.Text("txt"))
+            1u64 => {
+                let tn = tags[t.pick(tags.len())]
+                let attrs: Vec<i18n.TagAttr> = if tn == "link" {
+                    [i18n.TagAttr { name: "href", value: hrefs[t.pick(hrefs.len())].clone() }]
+                } else {
+                    []
+                }
+                parts.push(i18n.MessagePart.OpenTag { name: tn.clone(), attrs })
+            }
+            2u64 => parts.push(i18n.MessagePart.CloseTag { name: tags[t.pick(tags.len())].clone() })
+            _ => parts.push(i18n.MessagePart.StandaloneTag { name: "br", attrs: [] })
+        }
+        i = i + 1u64
+    }
+
+    assert i18n.ui.safe_link_href([i18n.TagAttr { name: "href", value: "javascript:alert(1)" }]).is_none()
+    if i18n.ui.parts_to_rich_doc(loc, parts.view_of()) is .Ok(out) {
+        for link in out.links {
+            let low = std.text.ascii_lower_str(link)
+            assert !low.starts_with("javascript:")
+            assert !low.starts_with("data:")
+            assert !low.starts_with("vbscript:")
+        }
+    }
+}

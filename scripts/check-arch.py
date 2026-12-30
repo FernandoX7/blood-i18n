@@ -28,27 +28,29 @@ CORE_MODULES = {
     "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "measure.blood", "measure_types.blood", "display_names.blood", "list.blood",
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood", "data/cldr_dates.blood",
     "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_break.blood",
-    "data/cldr_collation.blood", "data/cldr_collation_han.blood", "data/blob.blood", "data/blob_ext.blood", "data/provider.blood",
+    "data/cldr_collation.blood", "data/cldr_collation_han.blood", "data/blob.blood", "data/blob_lookup.blood", "data/blob_ext.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood",
-    "locale/negotiate.blood", "locale/bidi.blood", "number/number.blood", "number/number_parse.blood", "number/currency.blood",
-    "number/number_range.blood", "number/number_parts.blood", "datetime/datetime.blood", "datetime/datetime_data.blood",
-    "datetime/relative_time.blood", "datetime/duration.blood", "datetime/skeleton.blood", "datetime/date_range.blood", "datetime/date_parts.blood",
+    "locale/negotiate.blood", "locale/bidi.blood", "number/number.blood", "number/compact.blood", "number/number_parse.blood", "number/currency.blood",
+    "number/number_range.blood", "number/measure_range.blood", "number/number_parts.blood", "datetime/date_symbols.blood", "datetime/datetime.blood",
+    "datetime/datetime_data.blood", "datetime/relative_time.blood", "datetime/duration.blood", "datetime/ldml_pattern.blood", "datetime/skeleton.blood",
+    "datetime/date_range.blood", "datetime/date_parts.blood",
     "text/case_map.blood", "text/word_segmenter.blood", "text/sentence_segmenter.blood", "collation/tailoring.blood", "collation/uca_nfd.blood",
     "collation/uca_eval.blood", "collation/uca_keys.blood", "collation/collator_simd.blood", "collation/collator.blood",
 }
 MESSAGE_MODULES = {
     "message.blood", "message_parts.blood",
-    "mf2/mf2.blood", "mf2/mf2_lex.blood", "mf2/mf2_functions.blood", "mf2/mf2_datetime_unit.blood",
+    "mf2/mf2.blood", "mf2/mf2_lex.blood", "mf2/mf2_functions.blood",
+    "mf2/mf2_parse_values.blood", "mf2/mf2_datetime.blood", "mf2/mf2_unit_list.blood",
     "mf2/mf2_builtins.blood", "mf2/mf2_select.blood", "mf2/mf2_eval.blood", "mf2/mf2_diag.blood", "mf2/mf2_pattern.blood",
     "mf2/compiled.blood", "mf2/compiled_mf2.blood", "mf2/compiled_icu.blood", "mf2/compiled_eval.blood",
     "mf2/compiled_format.blood", "mf2/compiled_select.blood",
-    "catalog/catalog.blood", "catalog/catalog_meta.blood", "catalog/catalog_types.blood", "catalog/catalog_arb.blood",
-    "catalog/catalog_xliff.blood", "catalog/catalog_xliff_xml.blood", "catalog/catalog_po.blood", "catalog/catalog_po_lex.blood",
+    "catalog/catalog.blood", "catalog/catalog_budget.blood", "catalog/catalog_meta.blood", "catalog/catalog_types.blood", "catalog/catalog_arb.blood",
+    "catalog/catalog_xliff.blood", "catalog/catalog_xliff_xml.blood", "catalog/catalog_po.blood", "catalog/catalog_po_plural.blood", "catalog/catalog_po_lex.blood",
     "catalog/catalog_audit.blood", "catalog/audit_report.blood", "catalog/compiled_catalog.blood",
-    "catalog/translator.blood", "catalog/localizer.blood", "catalog/pseudo.blood",
+    "catalog/translator.blood", "catalog/localizer.blood", "catalog/localizer_layers.blood", "catalog/pseudo.blood",
 }
 GEN_MODULES = {
-    "gen/model.blood", "gen/naming.blood", "gen/analyze.blood", "gen/lower.blood", "gen/lower_mf2.blood", "gen/emit.blood", "gen/api.blood",
+    "gen/model.blood", "gen/naming.blood", "gen/analyze.blood", "gen/lower.blood", "gen/lower_icu.blood", "gen/lower_mf2.blood", "gen/emit.blood", "gen/api.blood",
 }
 
 FORBIDDEN_CORE_RE = re.compile(
@@ -218,7 +220,7 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         errors.append(f"{CORE_PKG_REL}/tests/bench_tests.blood is missing")
         return
 
-    for path in sorted((root / "pkg").glob("*/tests/*.blood")):
+    for path in sorted((root / "pkg").rglob("tests/*.blood")):
         if path == bench_file:
             continue
         code = strip_blood_comments_and_strings(path.read_text(encoding="utf-8"))
@@ -248,10 +250,24 @@ def check_benchmarks_and_lint_sync(errors: list[str], root: pathlib.Path = ROOT)
         stext = "\n".join(ln for ln in sp.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#"))
         if not re.search(r'"blood"\s*,\s*"lint"\s*,\s*"--json"|blood\s+lint\s+--json', stext):
             errors.append(f"{sp.relative_to(root).as_posix()}: missing `blood lint --json` lexicon zero-findings check")
-        if sp.name == "gate.sh" and "tools/cldrgen/cldrgen.py --check" not in stext:
-            errors.append("scripts/gate.sh: missing `tools/cldrgen/cldrgen.py --check` determinism gate")
-        if sp.name == "gate.sh" and "verify-codegen.sh" not in stext:
-            errors.append("scripts/gate.sh: missing `verify-codegen.sh` golden codegen gate")
+        if sp.name == "pre-commit" and "examples/" not in stext:
+            errors.append(".githooks/pre-commit: missing `examples/` staging trigger")
+        if sp.name == "gate.sh":
+            for req_tok, label in (
+                ("check-harness.py", "harness gate"),
+                ("check-arch.py", "architecture gate"),
+                ("test-sensors.py", "sensor regression gate"),
+                ("tools/cldrgen/cldrgen.py --check", "CLDR determinism gate"),
+                ("tools/conformancegen/conformancegen.py --check", "conformance determinism gate"),
+                ("blood check", "typecheck gate"),
+                ("arch_docs.py", "100% /// docstring gate"),
+                ("blood test --release --guard", "release guard gate"),
+                ("verify-examples.sh", "examples gate"),
+                ("verify-codegen.sh", "golden codegen gate"),
+                ("verify-wasm.sh", "0-import WASM gate"),
+            ):
+                if req_tok not in stext:
+                    errors.append(f"scripts/gate.sh: missing `{req_tok}` ({label})")
 
     gate_entries = gate_lint[0]
     if len(gate_entries) != len(set(gate_entries)):

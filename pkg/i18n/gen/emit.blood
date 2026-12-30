@@ -114,18 +114,18 @@ priv fn emit_key_items(
 
     if want_text {
         if options.emit_into {
-            emit_into_fn(key, locales, multi_locale, false, mut out)
-            emit_wrapper_over_into(key, false, mut out)
+            emit_into_fn(key, locales, multi_locale, false, options.dispatch_mode, mut out)
+            emit_wrapper_over_into(key, locales, multi_locale, false, options.dispatch_mode, mut out)
         } else {
-            emit_direct_fn(key, locales, multi_locale, false, mut out)
+            emit_direct_fn(key, locales, multi_locale, false, options.dispatch_mode, mut out)
         }
     }
     if want_html {
         if options.emit_into {
-            emit_into_fn(key, locales, multi_locale, true, mut out)
-            emit_wrapper_over_into(key, true, mut out)
+            emit_into_fn(key, locales, multi_locale, true, options.dispatch_mode, mut out)
+            emit_wrapper_over_into(key, locales, multi_locale, true, options.dispatch_mode, mut out)
         } else {
-            emit_direct_fn(key, locales, multi_locale, true, mut out)
+            emit_direct_fn(key, locales, multi_locale, true, options.dispatch_mode, mut out)
         }
     }
 }
@@ -137,46 +137,87 @@ priv fn emit_key_doc(key: GenKey, suffix_note: str, mut out: std.text.Builder) {
     }
 }
 
+priv fn emit_fn_sig(
+    fname: str,
+    key: GenKey,
+    with_out: bool,
+    ret_ty: str,
+    mode: DispatchMode,
+    mut out: std.text.Builder,
+) {
+    out.push_str("pub fn $fname(")
+    let need_comma = false
+    if mode == .Translator {
+        out.push_str("translator: i18n.Translator")
+        need_comma = true
+    }
+    if !key.params.is_empty() {
+        if need_comma { out.push_str(", ") }
+        out.push_str("args: ${key.struct_ident}")
+        need_comma = true
+    }
+    if with_out {
+        if need_comma { out.push_str(", ") }
+        out.push_str("mut out: std.bytes.Bytes")
+    }
+    out.push_byte(41u8)
+    if !ret_ty.is_empty() {
+        out.push_str(" -> $ret_ty")
+    }
+    if mode == .Localizer {
+        out.push_str(" needs { i18n.Localizer }")
+    }
+    out.push_str(" {\n")
+}
+
+priv fn emit_static_fast_body(
+    key: GenKey,
+    locales: [GenLocale],
+    multi_locale: bool,
+    as_html: bool,
+    mode: DispatchMode,
+    mut out: std.text.Builder,
+) {
+    if !multi_locale {
+        if mode == .Translator { out.push_str("    let _ = translator\n") }
+        out.push_str("    ")
+        emit_static_return_expr(key.templates[0u64], as_html, mut out)
+        out.push_str("\n}\n")
+        return
+    }
+    let loc_expr = if mode == .Localizer { "i18n.Localizer.locale()" } else { "translator.locale()" }
+    out.push_str("    match resolve_locale($loc_expr) {\n")
+    let li = 0u64
+    while li < locales.len() {
+        out.push_str("        .${locales[li].variant_ident} => ")
+        emit_static_return_expr(key.templates[li], as_html, mut out)
+        out.push_byte(10u8)
+        li = li + 1u64
+    }
+    out.push_str("    }\n}\n")
+}
+
 priv fn emit_direct_fn(
     key: GenKey,
     locales: [GenLocale],
     multi_locale: bool,
     as_html: bool,
+    mode: DispatchMode,
     mut out: std.text.Builder,
 ) {
     let fname = if as_html { "${key.fn_ident}_html" } else { key.fn_ident.clone() }
     let ret_ty = if as_html { "html.Html" } else { "str" }
     out.push_byte(10u8)
     emit_key_doc(key, if as_html { " as XSS-safe `html.Html`" } else { "" }, mut out)
-    out.push_str("pub fn $fname(translator: i18n.Translator")
-    if !key.params.is_empty() {
-        out.push_str(", args: ${key.struct_ident}")
-    }
-    out.push_str(") -> $ret_ty {\n")
+    emit_fn_sig(fname, key, false, ret_ty, mode, mut out)
 
-    // Fast path: all locales are pure static literals -> zero allocation return!
-    let all_lit = key.params.is_empty() && all_pure_literals(key.templates.view_of())
-    if all_lit {
-        if !multi_locale {
-            out.push_str("    let _ = translator\n    ")
-            emit_static_return_expr(key.templates[0u64], as_html, mut out)
-            out.push_str("\n}\n")
-        } else {
-            out.push_str("    match resolve_locale(translator.locale()) {\n")
-            let li = 0u64
-            while li < locales.len() {
-                out.push_str("        .${locales[li].variant_ident} => ")
-                emit_static_return_expr(key.templates[li], as_html, mut out)
-                out.push_byte(10u8)
-                li = li + 1u64
-            }
-            out.push_str("    }\n}\n")
-        }
+    if key.params.is_empty() && all_pure_literals(key.templates.view_of()) {
+        emit_static_fast_body(key, locales, multi_locale, as_html, mode, mut out)
         return
     }
 
     out.push_str("    let out = std.bytes.Bytes.with_capacity(64u64)\n")
-    emit_render_body_into(key, locales, multi_locale, as_html, mut out)
+    emit_render_body_into(key, locales, multi_locale, as_html, mode, mut out)
     if as_html {
         out.push_str("    let rendered = (try out.into_str()).ok() ?? \"\"\n")
         out.push_str("    html.Html.raw_trusted(move rendered)\n}\n")
@@ -190,37 +231,47 @@ priv fn emit_into_fn(
     locales: [GenLocale],
     multi_locale: bool,
     as_html: bool,
+    mode: DispatchMode,
     mut out: std.text.Builder,
 ) {
     let fname = if as_html { "${key.fn_ident}_html_into" } else { "${key.fn_ident}_into" }
     out.push_byte(10u8)
     emit_key_doc(key, if as_html { " into XSS-safe HTML in `out`" } else { " into `out`" }, mut out)
-    out.push_str("pub fn $fname(translator: i18n.Translator")
-    if !key.params.is_empty() {
-        out.push_str(", args: ${key.struct_ident}")
-    }
-    out.push_str(", mut out: std.bytes.Bytes) {\n")
-    emit_render_body_into(key, locales, multi_locale, as_html, mut out)
+    emit_fn_sig(fname, key, true, "", mode, mut out)
+    emit_render_body_into(key, locales, multi_locale, as_html, mode, mut out)
     out.push_str("}\n")
 }
 
-priv fn emit_wrapper_over_into(key: GenKey, as_html: bool, mut out: std.text.Builder) {
+priv fn emit_wrapper_over_into(
+    key: GenKey,
+    locales: [GenLocale],
+    multi_locale: bool,
+    as_html: bool,
+    mode: DispatchMode,
+    mut out: std.text.Builder,
+) {
     let fname = if as_html { "${key.fn_ident}_html" } else { key.fn_ident.clone() }
     let into_name = if as_html { "${key.fn_ident}_html_into" } else { "${key.fn_ident}_into" }
     let ret_ty = if as_html { "html.Html" } else { "str" }
     out.push_byte(10u8)
     emit_key_doc(key, if as_html { " as XSS-safe `html.Html`" } else { "" }, mut out)
-    out.push_str("pub fn $fname(translator: i18n.Translator")
-    if !key.params.is_empty() {
-        out.push_str(", args: ${key.struct_ident}")
+    emit_fn_sig(fname, key, false, ret_ty, mode, mut out)
+    // Preserve zero-allocation static-literal fast path even when `emit_into: true`.
+    if key.params.is_empty() && all_pure_literals(key.templates.view_of()) {
+        emit_static_fast_body(key, locales, multi_locale, as_html, mode, mut out)
+        return
     }
-    out.push_str(") -> $ret_ty {\n")
     out.push_str("    let out = std.bytes.Bytes.with_capacity(64u64)\n")
-    if key.params.is_empty() {
-        out.push_str("    $into_name(translator, mut out)\n")
-    } else {
-        out.push_str("    $into_name(translator, args, mut out)\n")
+    out.push_str("    $into_name(")
+    let need_comma = false
+    if mode == .Translator { out.push_str("translator"); need_comma = true }
+    if !key.params.is_empty() {
+        if need_comma { out.push_str(", ") }
+        out.push_str("args")
+        need_comma = true
     }
+    if need_comma { out.push_str(", ") }
+    out.push_str("mut out)\n")
     if as_html {
         out.push_str("    let rendered = (try out.into_str()).ok() ?? \"\"\n")
         out.push_str("    html.Html.raw_trusted(move rendered)\n}\n")
@@ -234,12 +285,17 @@ priv fn emit_render_body_into(
     locales: [GenLocale],
     multi_locale: bool,
     as_html: bool,
+    mode: DispatchMode,
     mut out: std.text.Builder,
 ) {
     let needs_loc = multi_locale || !all_pure_literals(key.templates.view_of())
     if needs_loc {
-        out.push_str("    let loc = translator.locale()\n")
-    } else {
+        if mode == .Localizer {
+            out.push_str("    let loc = i18n.Localizer.locale()\n")
+        } else {
+            out.push_str("    let loc = translator.locale()\n")
+        }
+    } else if mode == .Translator {
         out.push_str("    let _ = translator\n")
     }
     if !multi_locale {

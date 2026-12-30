@@ -1,0 +1,141 @@
+/// Security regressions, `@budget(max_heap_allocs: 0)` guards, `verify.property` proofs,
+/// and `@tag("fuzz")` VM tape fuzzers for `i18n.http`.
+namespace i18n.http
+
+test "i18n.http rejects backslash open redirects and non-HTTP(S) hreflang schemes" {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let options = NegotiateOptions.new([en.clone(), de.clone()], en)
+
+    // Backslash protocol-relative open redirects must NEVER strip locale prefixes.
+    for evil_path in ["/de/\\evil.com", "/\\de/docs", "/de\\evil.com", "/de//evil.com", "//de/docs"] {
+        let det = detect_locale_from_parts(evil_path, .None, .None, options)
+        assert det.source == .Default
+        assert det.matched_prefix == .None
+        assert det.stripped_path == evil_path
+    }
+
+    // Valid paths and queries still strip cleanly.
+    let ok = detect_locale_from_parts("/de/pricing?plan=pro", .None, .None, options)
+    assert ok.source == .UrlPrefix
+    assert ok.matched_prefix == .Some("/de")
+    assert ok.stripped_path == "/pricing?plan=pro"
+
+    // hreflang restricts strictly to http://, https://, or safe path-relative (/...).
+    assert build_hreflang_links("mailto:hello@example.com", "/docs", [en.clone()], .None).is_empty()
+    assert build_hreflang_links("tel:+15550100", "/docs", [en.clone()], .None).is_empty()
+    assert build_hreflang_links("//evil.com", "/docs", [en.clone()], .None).is_empty()
+    assert build_hreflang_links("/\\evil.com", "/docs", [en.clone()], .None).is_empty()
+
+    let rel_links = build_hreflang_links("/app", "/docs", [en.clone(), de.clone()], .None)
+    assert rel_links.len() == 2u64
+    assert rel_links[0u64].href == "/app/en/docs"
+    assert rel_links[1u64].href == "/app/de/docs"
+
+    let mixed = [
+        HreflangLink { hreflang: "en", href: "https://example.com/en/docs" },
+        HreflangLink { hreflang: "de", href: "/de/docs" },
+        HreflangLink { hreflang: "m1", href: "mailto:admin@example.com" },
+        HreflangLink { hreflang: "t1", href: "tel:+15550100" },
+        HreflangLink { hreflang: "p1", href: "//evil.com/phish" },
+        HreflangLink { hreflang: "p2", href: "/\\evil.com/phish" },
+        HreflangLink { hreflang: "j1", href: "javascript:alert(1)" },
+    ]
+    let rendered = render_hreflang_tags(mixed).as_str()
+    assert rendered.contains("href=\"https://example.com/en/docs\"")
+    assert rendered.contains("href=\"/de/docs\"")
+    assert !rendered.contains("mailto:")
+    assert !rendered.contains("tel:")
+    assert !rendered.contains("evil.com")
+    assert !rendered.contains("javascript:")
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_http_open_redirect_and_default_path(options: NegotiateOptions) -> u64 {
+    let acc = 0u64
+    let r1 = detect_locale_from_parts("//evil.com", .None, .None, options)
+    if r1.source == .Default && r1.matched_prefix.is_none() { acc = acc + 1u64 }
+    let r2 = detect_locale_from_parts("/\\evil.com", .None, .None, options)
+    if r2.source == .Default && r2.matched_prefix.is_none() { acc = acc + 1u64 }
+    let r3 = detect_locale_from_parts("/de/\\evil", .None, .None, options)
+    if r3.source == .Default && r3.matched_prefix.is_none() { acc = acc + 1u64 }
+    acc
+}
+
+test "detect_locale_from_parts fast-rejects protocol-relative and backslash open redirects with zero heap allocs" {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let options = NegotiateOptions.new([en.clone(), de], en)
+    assert budget_http_open_redirect_and_default_path(options) == 3u64
+}
+
+test "verify.property proves detect_locale_from_parts open-redirect and matched_prefix invariants" {
+    let en = i18n.Locale.parse("en")?
+    let de = i18n.Locale.parse("de")?
+    let pt = i18n.Locale.parse("pt-BR")?
+    let options = NegotiateOptions.new([en.clone(), de, pt], en)
+    let segs = ["", "/", "//", "/\\", "\\", "de", "DE", "pt-br", "en", "docs", "?a=1", "evil.com", "fr"]
+
+    verify.property(verify.TrialOptions { seed: 411u64, trials: 120u64, name: "http_detect_invariants" }) { mut t =>
+        let b = std.text.Builder.with_capacity(64u64)
+        let n = t.uint_span(1u64, 5u64)
+        let i = 0u64
+        while i < n {
+            b.push_str(segs[t.pick(segs.len())])
+            i = i + 1u64
+        }
+        let path = b.finish()
+        let det = detect_locale_from_parts(path, .None, .None, options)
+        let prefix_consistent = (det.source == .UrlPrefix) == det.matched_prefix.is_some()
+        let no_open_redirect = if det.source == .UrlPrefix {
+            !det.stripped_path.starts_with("//") && !det.stripped_path.starts_with("/\\")
+        } else {
+            true
+        }
+        prefix_consistent && no_open_redirect
+    }
+}
+
+@tag("fuzz")
+test "fuzz i18n.http negotiation, Vary merging, and hreflang rendering never trap or inject unsafe URLs" (_seed: u64, mut t: std.Tape) {
+    let en = (try i18n.Locale.parse("en")).ok() ?? i18n.Locale.parse("en")?
+    let de = (try i18n.Locale.parse("de")).ok() ?? en.clone()
+    let ar = (try i18n.Locale.parse("ar")).ok() ?? en.clone()
+    let options = NegotiateOptions.new([en.clone(), de, ar], en)
+
+    let path_toks = ["/", "//", "/\\", "\\", "de", "ar", "en", "evil.com", "?q=1", "a", "\x00", " "]
+    let pb = std.text.Builder.with_capacity(64u64)
+    let pn = t.uint_span(0u64, 8u64)
+    let pi = 0u64
+    while pi < pn { pb.push_str(path_toks[t.pick(path_toks.len())]); pi = pi + 1u64 }
+    let path = pb.finish()
+
+    let cookie_toks = ["", "locale=de", "locale=ar; a=1", "locale=../../", "x=1", "locale=zh-Hant"]
+    let al_toks = ["", "*", "de-AT;q=0.9, en;q=0.5", "ar;q=0, *", "fr-FR", "en;q=bad"]
+    let cookie: Option<str> = if t.pick(2u64) == 0u64 { .None } else { .Some(cookie_toks[t.pick(cookie_toks.len())].clone()) }
+    let al: Option<str> = if t.pick(2u64) == 0u64 { .None } else { .Some(al_toks[t.pick(al_toks.len())].clone()) }
+
+    let det = detect_locale_from_parts(path, cookie, al, options)
+    assert (det.source == .UrlPrefix) == det.matched_prefix.is_some()
+    if det.source == .UrlPrefix {
+        assert !det.stripped_path.starts_with("//")
+        assert !det.stripped_path.starts_with("/\\")
+    }
+
+    let hb = http.HeaderBuf.new()
+    let _ = hb.set("Vary", if t.pick(2u64) == 0u64 { "Accept-Encoding" } else { "*" })
+    let _ = apply_locale_headers(mut hb, det.locale, true)
+    let _ = html_lang_attrs(det.locale)
+
+    let href_toks = [
+        "https://example.com/a", "http://example.com/b", "/de/c",
+        "javascript:alert(1)", "mailto:a@b.c", "tel:+123", "//evil.com", "/\\evil.com", "data:text/html,x",
+    ]
+    let chosen_href = href_toks[t.pick(href_toks.len())].clone()
+    let rendered = render_hreflang_tags([HreflangLink { hreflang: "en\"x", href: move chosen_href }]).as_str()
+    assert !rendered.contains("javascript:")
+    assert !rendered.contains("mailto:")
+    assert !rendered.contains("tel:")
+    assert !rendered.contains("data:")
+    assert !rendered.contains("evil.com")
+}

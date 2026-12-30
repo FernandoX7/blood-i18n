@@ -1,6 +1,6 @@
 # `pkg/i18n` Agent Map
 
-Core pure-Blood internationalization library (`Package { name: "i18n", version: "1.0.0", caps: [] }`, flat `namespace i18n` plus `gen/` under `namespace i18n.gen`).
+Core pure-Blood internationalization library (`Package { name: "i18n", version: "1.1.0", caps: [] }`, flat `namespace i18n` plus `gen/` under `namespace i18n.gen`).
 
 ## Non-Discoverable Invariants
 

@@ -31,6 +31,12 @@ priv fn validate_mf2_expr_options(expr: Mf2Expr, at: u64) -> () fails { Error } 
             if v > 28u64 { fail Error.InvalidTemplate { at, detail: "fraction digit option exceeds maximum scale" } }
         } else if f == "currency" && (n == "code" || n == "currency") {
             let _ = CurrencyCode.parse(opt.value)?
+        } else if f == "currency" && n == "fractionDigits" {
+            if opt.value != "auto" {
+                let parsed_u: Option<u64> = try std.text.parse_u64(opt.value)
+                let .Some(v) = parsed_u else { fail Error.InvalidTemplate { at, detail: "invalid currency fractionDigits option" } }
+                if v > 28u64 { fail Error.InvalidTemplate { at, detail: "currency fractionDigits exceeds maximum scale" } }
+            }
         } else if (f == "date" || f == "datetime") && (n == "dateStyle" || n == "dateLength" || n == "length" || n == "style") {
             if parse_date_style_opt(opt.value).is_none() { fail Error.InvalidTemplate { at, detail: "invalid dateStyle option" } }
         } else if (f == "time" || f == "datetime") && (n == "timeStyle" || n == "timePrecision" || n == "precision" || (f == "time" && n == "style")) {
@@ -64,6 +70,25 @@ priv fn format_mf2_builtin_checked(
     env: [Mf2Binding],
     args: [ArgEntry],
 ) -> Result<(str, Option<decimal.Decimal>), FormatErrorKind> needs { DataProvider } {
+    if fn_name == "string" || fn_name == "date" || fn_name == "time" || fn_name == "datetime" || fn_name == "list" || fn_name == "unit" {
+        return format_mf2_non_numeric_builtin(locale, fn_name, options, raw_arg, env, args)
+    }
+    let dec_opt = match resolved_dec {
+        .Some(d) => Option.Some(d)
+        .None => arg_to_decimal_strict(raw_arg, strict_ldml)
+    }
+    let .Some(dec) = dec_opt else { return .Err(.BadOperand) }
+    format_mf2_numeric_builtin(locale, fn_name, options, raw_arg, dec, strict_ldml, env, args)
+}
+
+priv fn format_mf2_non_numeric_builtin(
+    locale: Locale,
+    fn_name: str,
+    options: [Mf2Option],
+    raw_arg: Option<MessageArg>,
+    env: [Mf2Binding],
+    args: [ArgEntry],
+) -> Result<(str, Option<decimal.Decimal>), FormatErrorKind> needs { DataProvider } {
     if fn_name == "string" {
         let .Some(_) = raw_arg else { return .Err(.BadOperand) }
         return .Ok((arg_to_raw_str(raw_arg), .None))
@@ -72,18 +97,18 @@ priv fn format_mf2_builtin_checked(
         let out = std.bytes.Bytes.with_capacity(48u64)
         let ds = first_option_val(options, "dateStyle", "length", "style", env, args)
         let fields = find_option_val(options, "fields", env, args)
-        match format_mf2_date_into(locale, raw_arg, ds, fields, mut out) {
-            .Ok(_) => return .Ok(((try out.into_str()).ok() ?? "", .None))
-            .Err(ek) => return .Err(ek)
+        return match format_mf2_date_into(locale, raw_arg, ds, fields, mut out) {
+            .Ok(_) => .Ok(((try out.into_str()).ok() ?? "", .None))
+            .Err(ek) => .Err(ek)
         }
     }
     if fn_name == "time" {
         let out = std.bytes.Bytes.with_capacity(24u64)
         let ts = first_option_val(options, "timeStyle", "precision", "style", env, args)
         let hc = find_option_val(options, "hourCycle", env, args)
-        match format_mf2_time_into(locale, raw_arg, ts, hc, mut out) {
-            .Ok(_) => return .Ok(((try out.into_str()).ok() ?? "", .None))
-            .Err(ek) => return .Err(ek)
+        return match format_mf2_time_into(locale, raw_arg, ts, hc, mut out) {
+            .Ok(_) => .Ok(((try out.into_str()).ok() ?? "", .None))
+            .Err(ek) => .Err(ek)
         }
     }
     if fn_name == "datetime" {
@@ -92,78 +117,69 @@ priv fn format_mf2_builtin_checked(
         let ts = first_option_val(options, "timeStyle", "timePrecision", "precision", env, args)
         let fields = find_option_val(options, "fields", env, args)
         let hc = find_option_val(options, "hourCycle", env, args)
-        match format_mf2_datetime_into(locale, raw_arg, ds, ts, fields, hc, mut out) {
-            .Ok(_) => return .Ok(((try out.into_str()).ok() ?? "", .None))
-            .Err(ek) => return .Err(ek)
+        return match format_mf2_datetime_into(locale, raw_arg, ds, ts, fields, hc, mut out) {
+            .Ok(_) => .Ok(((try out.into_str()).ok() ?? "", .None))
+            .Err(ek) => .Err(ek)
         }
     }
     if fn_name == "list" {
         let out = std.bytes.Bytes.with_capacity(64u64)
         let lt = first_option_val(options, "type", "style", "", env, args)
-        match format_mf2_list_into(locale, raw_arg, lt, mut out) {
-            .Ok(_) => return .Ok(((try out.into_str()).ok() ?? "", .None))
-            .Err(ek) => return .Err(ek)
+        return match format_mf2_list_into(locale, raw_arg, lt, mut out) {
+            .Ok(_) => .Ok(((try out.into_str()).ok() ?? "", .None))
+            .Err(ek) => .Err(ek)
         }
     }
-    if fn_name == "unit" {
-        let min_dp = match option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args) {
-            .Ok(v) => v
-            .Err(ek) => return .Err(ek)
-        }
-        let max_dp = match option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args) {
-            .Ok(v) => v
-            .Err(ek) => return .Err(ek)
-        }
-        let dec_dp = match option_u8_checked(options, "decimals", "", env, args) {
-            .Ok(v) => v
-            .Err(ek) => return .Err(ek)
-        }
-        let eff_min: Option<u8> = if dec_dp.is_some() { dec_dp } else { min_dp }
-        let eff_max: Option<u8> = if dec_dp.is_some() { dec_dp } else { max_dp }
-        let unit_opt = find_option_val(options, "unit", env, args)
-        let width_opt = first_option_val(options, "width", "unitDisplay", "style", env, args)
-        let out = std.bytes.Bytes.with_capacity(48u64)
-        match format_mf2_unit_into(locale, raw_arg, unit_opt, width_opt, eff_min, eff_max, option_use_grouping(options, true, env, args), mut out) {
-            .Ok(_) => {
-                let d_res = arg_to_decimal_strict(raw_arg, false)
-                return .Ok(((try out.into_str()).ok() ?? "", d_res))
-            }
-            .Err(ek) => return .Err(ek)
-        }
+    let min_dp = match option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args) {
+        .Ok(v) => v, .Err(ek) => return .Err(ek)
     }
+    let max_dp = match option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args) {
+        .Ok(v) => v, .Err(ek) => return .Err(ek)
+    }
+    let dec_dp = match option_u8_checked(options, "decimals", "", env, args) {
+        .Ok(v) => v, .Err(ek) => return .Err(ek)
+    }
+    let eff_min: Option<u8> = if dec_dp.is_some() { dec_dp } else { min_dp }
+    let eff_max: Option<u8> = if dec_dp.is_some() { dec_dp } else { max_dp }
+    let unit_opt = find_option_val(options, "unit", env, args)
+    let width_opt = first_option_val(options, "width", "unitDisplay", "style", env, args)
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    match format_mf2_unit_into(locale, raw_arg, unit_opt, width_opt, eff_min, eff_max, option_use_grouping(options, true, env, args), mut out) {
+        .Ok(_) => .Ok(((try out.into_str()).ok() ?? "", arg_to_decimal_strict(raw_arg, false)))
+        .Err(ek) => .Err(ek)
+    }
+}
 
-    let dec_opt = match resolved_dec {
-        .Some(d) => Option.Some(d)
-        .None => arg_to_decimal_strict(raw_arg, strict_ldml)
-    }
-    let .Some(dec) = dec_opt else { return .Err(.BadOperand) }
-
+priv fn format_mf2_numeric_builtin(
+    locale: Locale,
+    fn_name: str,
+    options: [Mf2Option],
+    raw_arg: Option<MessageArg>,
+    dec: decimal.Decimal,
+    strict_ldml: bool,
+    env: [Mf2Binding],
+    args: [ArgEntry],
+) -> Result<(str, Option<decimal.Decimal>), FormatErrorKind> needs { DataProvider } {
     if fn_name == "offset" {
         let add_opt = find_option_val(options, "add", env, args)
         let sub_opt = find_option_val(options, "subtract", env, args)
         let shifted = match resolve_mf2_offset(dec, add_opt, sub_opt) {
-            .Ok(v) => v
-            .Err(ek) => return .Err(ek)
+            .Ok(v) => v, .Err(ek) => return .Err(ek)
         }
         let sign_disp = find_option_val(options, "signDisplay", env, args) ?? "auto"
         let min_dp = match option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args) {
-            .Ok(v) => v ?? 0u8
-            .Err(ek) => return .Err(ek)
+            .Ok(v) => v ?? 0u8, .Err(ek) => return .Err(ek)
         }
         let max_dp = match option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args) {
-            .Ok(v) => v ?? std.num.max<u8>(min_dp, 3u8)
-            .Err(ek) => return .Err(ek)
+            .Ok(v) => v ?? std.num.max<u8>(min_dp, 3u8), .Err(ek) => return .Err(ek)
         }
         let out = std.bytes.Bytes.with_capacity(32u64)
         format_decimal_with_sign_into(locale, shifted, NumberOptions {
-            min_fraction_digits: min_dp
-            max_fraction_digits: max_dp
-            use_grouping: option_use_grouping(options, true, env, args)
-            rounding: .HalfEven
+            min_fraction_digits: min_dp, max_fraction_digits: max_dp,
+            use_grouping: option_use_grouping(options, true, env, args), rounding: .HalfEven,
         }, sign_disp, mut out)
         return .Ok(((try out.into_str()).ok() ?? "", .Some(shifted)))
     }
-
     if fn_name == "compact" || has_option_eq(options, "style", "compact", env, args) {
         let out = std.bytes.Bytes.with_capacity(48u64)
         format_compact_decimal_with_provider_into(locale, dec, mut out)
@@ -174,26 +190,22 @@ priv fn format_mf2_builtin_checked(
         let sign_disp = find_option_val(options, "signDisplay", env, args) ?? "auto"
         let out = std.bytes.Bytes.with_capacity(32u64)
         format_decimal_with_sign_into(locale, rounded, NumberOptions {
-            min_fraction_digits: 0u8
-            max_fraction_digits: 0u8
-            use_grouping: option_use_grouping(options, true, env, args)
-            rounding: .HalfEven
+            min_fraction_digits: 0u8, max_fraction_digits: 0u8,
+            use_grouping: option_use_grouping(options, true, env, args), rounding: .HalfEven,
         }, sign_disp, mut out)
         return .Ok(((try out.into_str()).ok() ?? "", .Some(rounded)))
     }
     if fn_name == "number" || fn_name == "decimal" {
         let min_dp = if strict_ldml {
             match option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args) {
-                .Ok(v) => v ?? 0u8
-                .Err(ek) => return .Err(ek)
+                .Ok(v) => v ?? 0u8, .Err(ek) => return .Err(ek)
             }
         } else {
             option_u8(options, "minFractionDigits", "minimumFractionDigits", env, args) ?? 0u8
         }
         let max_dp = if strict_ldml {
             match option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args) {
-                .Ok(v) => v ?? std.num.max<u8>(min_dp, 3u8)
-                .Err(ek) => return .Err(ek)
+                .Ok(v) => v ?? std.num.max<u8>(min_dp, 3u8), .Err(ek) => return .Err(ek)
             }
         } else {
             option_u8(options, "maxFractionDigits", "maximumFractionDigits", env, args) ?? std.num.max<u8>(min_dp, 3u8)
@@ -201,18 +213,18 @@ priv fn format_mf2_builtin_checked(
         let sign_disp = find_option_val(options, "signDisplay", env, args) ?? "auto"
         let out = std.bytes.Bytes.with_capacity(32u64)
         format_decimal_with_sign_into(locale, dec, NumberOptions {
-            min_fraction_digits: min_dp
-            max_fraction_digits: max_dp
-            use_grouping: option_use_grouping(options, true, env, args)
-            rounding: .HalfEven
+            min_fraction_digits: min_dp, max_fraction_digits: max_dp,
+            use_grouping: option_use_grouping(options, true, env, args), rounding: .HalfEven,
         }, sign_disp, mut out)
         return .Ok(((try out.into_str()).ok() ?? "", .Some(dec)))
     }
     if fn_name == "percent" {
         if strict_ldml {
-            let min_dp_chk = option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args)
-            let max_dp_chk = option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args)
-            if min_dp_chk.is_err() || max_dp_chk.is_err() { return .Err(.BadOption) }
+            if option_u8_checked(options, "minFractionDigits", "minimumFractionDigits", env, args).is_err()
+                || option_u8_checked(options, "maxFractionDigits", "maximumFractionDigits", env, args).is_err()
+            {
+                return .Err(.BadOption)
+            }
         }
         let (pct_val, min_dp, max_dp) = resolve_percent_selector_mode(dec, options, strict_ldml, env, args)
         let out = std.bytes.Bytes.with_capacity(48u64)
@@ -223,19 +235,14 @@ priv fn format_mf2_builtin_checked(
         let code_opt = first_option_val(options, "code", "currency", "", env, args)
         if strict_ldml {
             if code_opt.is_none() { return .Err(.BadOperand) }
-            if code_opt is .Some(cs) {
-                if (try CurrencyCode.parse(cs)).is_err() { return .Err(.BadOption) }
-            }
+            if code_opt is .Some(cs) { if (try CurrencyCode.parse(cs)).is_err() { return .Err(.BadOption) } }
         }
         let (cur_code, min_dp, max_dp) = resolve_currency_selector(locale, options, env, args)
         let disp: CurrencyDisplay = match find_option_val(options, "display", env, args) {
-            .Some("symbol") => .Symbol
-            .Some("code") => .Code
-            _ => .NarrowSymbol
+            .Some("symbol") => .Symbol, .Some("code") => .Code, _ => .NarrowSymbol
         }
         let sty: CurrencyStyle = match find_option_val(options, "style", env, args) {
-            .Some("accounting") => .Accounting
-            _ => .Standard
+            .Some("accounting") => .Accounting, _ => .Standard
         }
         let out = std.bytes.Bytes.with_capacity(48u64)
         format_currency_dp_range_with_provider_into(locale, dec, cur_code, CurrencyOptions {

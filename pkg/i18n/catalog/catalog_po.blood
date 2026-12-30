@@ -60,16 +60,16 @@ pub fn Catalog.merge_po_with(
     }
     let entries = parse_po_entries(po_str)?
     let budget = prepare_merge_budget(c, locale)?
-    let staged = std.SecureMap.with_key<str, str>(c.sip_key)
+    let staged = staged_bundle_new(c.sip_key)
     let staged_meta: Vec<(str, KeyMetadata)> = []
+    let meta_keys: Vec<str> = []
     let state = FlattenState { parsed_count: 0u64, new_distinct: 0u64, key_bytes: 0u64 }
-    let existing = c.bundles.get_view(locale)
+    let existing = catalog_bundle_id(c, locale)
     let is_base = locale == c.base_locale
 
     let i = 0u64
     while i < entries.len() {
         let e = entries[i]
-        // Header entry: `msgid ""` without `msgctxt` or `msgid_plural`.
         if e.msgid.is_empty() && e.msgctxt.is_none() && e.msgid_plural.is_none() {
             validate_po_header(e.msgstr ?? "")?
             i = i + 1u64
@@ -80,11 +80,7 @@ pub fn Catalog.merge_po_with(
             continue
         }
         let full_key = match e.msgctxt {
-            .Some(ctx) => if ctx.is_empty() {
-                e.msgid.clone()
-            } else {
-                "$ctx${options.context_separator}${e.msgid}"
-            }
+            .Some(ctx) => if ctx.is_empty() { e.msgid.clone() } else { "$ctx${options.context_separator}${e.msgid}" }
             .None => e.msgid.clone()
         }
         if full_key.is_empty() {
@@ -110,15 +106,16 @@ pub fn Catalog.merge_po_with(
             if state.parsed_count >= MAX_JSON_CATALOG_KEYS {
                 fail Error.InvalidPo { at: e.at, detail: "Gettext .po key limit exceeded" }
             }
-            check_staged_key_budget(budget, existing, staged, full_key, mut state)?
+            check_staged_key_budget(budget, c, existing, staged, full_key, mut state)?
             state.parsed_count = state.parsed_count + 1u64
-            staged.insert(full_key.clone(), move tpl)
+            staged_bundle_insert(mut staged, full_key.clone(), move tpl)
 
             let phs: Vec<PlaceholderSpec> = []
             if plural_var_opt is .Some(pv) {
                 phs.push(PlaceholderSpec { name: move pv, value_type: .Int })
             }
             if e.comment.is_some() || e.msgctxt.is_some() || e.msgid_plural.is_some() || !phs.is_empty() {
+                meta_keys.push(full_key.clone())
                 staged_meta.push((
                     move full_key,
                     KeyMetadata {
@@ -132,6 +129,9 @@ pub fn Catalog.merge_po_with(
         }
         i = i + 1u64
     }
+
+    let proj_bundle_entries = if budget.existing_len == 0u64 { staged.entries.len() } else { budget.existing_len + state.new_distinct }
+    check_staged_metadata_budget(c, budget, proj_bundle_entries, locale, meta_keys.view_of())?
 
     merge_staged_bundle(mut c, locale, move staged)
     let mi = 0u64
@@ -179,9 +179,7 @@ pub fn Catalog.to_po_into(c: Catalog, locale: Locale, mut out: std.bytes.Bytes) 
                 .None => if locale == c.base_locale { .None } else { c.metadata(k) }
             }
             if meta_opt is .Some(m) {
-                if m.description is .Some(desc) {
-                    write_po_extracted_comment(desc, mut out)
-                }
+                if m.description is .Some(desc) { write_po_extracted_comment(desc, mut out) }
             }
             let msgid = k.clone()
             let plural_src: Option<str> = .None
@@ -224,220 +222,6 @@ pub fn Catalog.to_po_into(c: Catalog, locale: Locale, mut out: std.bytes.Bytes) 
         }
         i = i + 1u64
     }
-}
-
-priv fn build_po_plural_mf2(
-    locale: Locale,
-    is_base: bool,
-    msgid: str,
-    msgid_plural: str,
-    plurals: [(u64, str)],
-) -> Option<(str, Option<str>)> {
-    let forms: Vec<str> = []
-    let max_idx = 0u64
-    let any_nonempty = false
-    let i = 0u64
-    while i < plurals.len() {
-        if plurals[i].0 >= max_idx { max_idx = plurals[i].0 + 1u64 }
-        if !plurals[i].1.is_empty() { any_nonempty = true }
-        i = i + 1u64
-    }
-    if !any_nonempty {
-        if !is_base { return .None }
-        forms.push(msgid.clone())
-        forms.push(msgid_plural.clone())
-    } else {
-        let fi = 0u64
-        while fi < max_idx {
-            let val = ""
-            let j = 0u64
-            while j < plurals.len() {
-                if plurals[j].0 == fi { val = plurals[j].1.clone() }
-                j = j + 1u64
-            }
-            forms.push(move val)
-            fi = fi + 1u64
-        }
-    }
-    if forms.is_empty() { return .None }
-
-    let pvar = detect_po_plural_var(msgid, msgid_plural, forms.view_of())
-    let req = required_plural_categories(locale, false)
-    let out = std.bytes.Bytes.with_capacity(128u64)
-    out.push_str(".input {$$")
-    out.push_str(pvar)
-    out.push_str(" :number}\n.match $$")
-    out.push_str(pvar)
-
-    let count = forms.len()
-    if count == 1u64 {
-        out.push_str("\n* {{")
-        push_po_branch_as_mf2(forms[0u64], pvar, mut out)
-        out.push_str("}}")
-    } else {
-        let last_form = forms[count - 1u64]
-        let ri = 0u64
-        while ri < req.len() {
-            let cat = req[ri]
-            let chosen = if cat == .Other {
-                last_form
-            } else if ri + 1u64 < count {
-                forms[ri]
-            } else {
-                last_form
-            }
-            out.push_byte(10u8)
-            if cat == .Other {
-                out.push_byte(42u8) // '*'
-            } else {
-                out.push_str(cat.as_str())
-            }
-            out.push_str(" {{")
-            push_po_branch_as_mf2(chosen, pvar, mut out)
-            out.push_str("}}")
-            ri = ri + 1u64
-        }
-    }
-    .Some(((try out.into_str()).ok() ?? "", .Some(move pvar)))
-}
-
-priv fn detect_po_plural_var(msgid: str, msgid_plural: str, forms: [str]) -> str {
-    if find_first_placeholder_name(msgid_plural) is .Some(v) { return v }
-    if find_first_placeholder_name(msgid) is .Some(v) { return v }
-    let i = 0u64
-    while i < forms.len() {
-        if find_first_placeholder_name(forms[i]) is .Some(v) { return v }
-        i = i + 1u64
-    }
-    "n"
-}
-
-priv fn find_first_placeholder_name(s: str) -> Option<str> {
-    let raw: [u8] = s
-    let n = raw.len()
-    let i = 0u64
-    while i < n {
-        if raw[i] == 123u8 {
-            let p = i + 1u64
-            if p < n && raw[p] == 36u8 { p = p + 1u64 }
-            let ns = p
-            while p < n && is_ident_byte(raw[p], p == ns) { p = p + 1u64 }
-            if p > ns && p < n && (raw[p] == 125u8 || is_ws(raw[p]) || raw[p] == 58u8) {
-                return .Some(s[ns..p].clone())
-            }
-        }
-        i = i + 1u64
-    }
-    .None
-}
-
-priv fn push_po_branch_as_mf2(text: str, pvar: str, mut out: std.bytes.Bytes) {
-    let raw: [u8] = text
-    let n = raw.len()
-    let i = 0u64
-    while i < n {
-        let b = raw[i]
-        if b == 92u8 { // '\'
-            out.push_str("\\\\")
-            i = i + 1u64
-            continue
-        }
-        if b == 123u8 { // '{'
-            if i + 1u64 < n && (raw[i + 1u64] == 36u8 || raw[i + 1u64] == 35u8 || raw[i + 1u64] == 47u8) {
-                let close = i + 2u64
-                while close < n && raw[close] != 125u8 { close = close + 1u64 }
-                if close < n {
-                    out.push_str(text[i..(close + 1u64)])
-                    i = close + 1u64
-                    continue
-                }
-            }
-            let p = i + 1u64
-            let ns = p
-            while p < n && is_ident_byte(raw[p], p == ns) { p = p + 1u64 }
-            if p > ns && p < n && raw[p] == 125u8 {
-                out.push_str("{$$")
-                out.push_str(text[ns..p])
-                out.push_byte(125u8)
-                i = p + 1u64
-                continue
-            }
-            out.push_str("\\{")
-            i = i + 1u64
-            continue
-        }
-        if b == 125u8 {
-            out.push_str("\\}")
-            i = i + 1u64
-            continue
-        }
-        if b == 37u8 && i + 1u64 < n { // '%' printf specifier
-            let nb = raw[i + 1u64]
-            if nb == 37u8 { out.push_byte(37u8); i = i + 2u64; continue }
-            if nb == 100u8 || nb == 105u8 || nb == 117u8 {
-                out.push_str("{$$")
-                out.push_str(pvar)
-                out.push_byte(125u8)
-                i = i + 2u64
-                continue
-            }
-            if (nb == 108u8 || nb == 122u8) && i + 2u64 < n {
-                let n2 = raw[i + 2u64]
-                if n2 == 100u8 || n2 == 105u8 || n2 == 117u8 {
-                    out.push_str("{$$")
-                    out.push_str(pvar)
-                    out.push_byte(125u8)
-                    i = i + 3u64
-                    continue
-                }
-            }
-        }
-        out.push_byte(b)
-        i = i + 1u64
-    }
-}
-
-priv fn extract_po_plural_export(tpl: str, req: [PluralCategory]) -> Option<Vec<str>> {
-    if !is_mf2_template(tpl) { return .None }
-    let .Ok(msg) = (try parse_mf2_message(tpl)) else { return .None }
-    if msg.selectors.len() != 1u64 || msg.variants.is_empty() { return .None }
-    let forms: Vec<str> = Vec.with_capacity<str>(req.len())
-    let default_body = ""
-    let vi = 0u64
-    while vi < msg.variants.len() {
-        if msg.variants[vi].keys.len() == 1u64 && msg.variants[vi].keys[0u64] == "*" {
-            default_body = tpl[msg.variants[vi].body_start..msg.variants[vi].body_end].clone()
-        }
-        vi = vi + 1u64
-    }
-    let ri = 0u64
-    while ri < req.len() {
-        let want = if req[ri] == .Other { "*" } else { req[ri].as_str() }
-        let chosen = default_body.clone()
-        let vj = 0u64
-        while vj < msg.variants.len() {
-            if msg.variants[vj].keys.len() == 1u64 && msg.variants[vj].keys[0u64] == want {
-                chosen = tpl[msg.variants[vj].body_start..msg.variants[vj].body_end].clone()
-                break
-            }
-            vj = vj + 1u64
-        }
-        forms.push(move chosen)
-        ri = ri + 1u64
-    }
-    .Some(move forms)
-}
-
-priv fn gettext_plural_expr(locale: Locale, nplurals: u64) -> str {
-    let lang = locale.language_code()
-    if nplurals == 1u64 { return "0" }
-    if lang == "pl" && nplurals == 4u64 {
-        return "(n==1 ? 0 : (n%10>=2 && n%10<=4 && (n%100<12 || n%100>14)) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3)"
-    }
-    if lang == "ar" && nplurals == 6u64 {
-        return "(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5)"
-    }
-    "(n != 1)"
 }
 
 priv fn write_po_extracted_comment(desc: str, mut out: std.bytes.Bytes) {

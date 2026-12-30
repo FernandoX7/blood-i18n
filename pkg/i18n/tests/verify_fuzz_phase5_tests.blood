@@ -93,11 +93,12 @@ test "fuzz MF2 Phase 5 format_mf2_result, :date/:time/:datetime/:unit/:list/:off
     let tokens = [
         "Hello ", "مرحبا ", r#"{$u}"#, r#"{$d :date dateStyle=short}"#, r#"{$d :date fields=year-month}"#,
         r#"{$t :time timeStyle=short hourCycle=h23}"#, r#"{$dt :datetime dateStyle=medium timeStyle=short}"#,
-        r#"{$r :unit minFractionDigits=1}"#, r#"{$xs :list type=disjunction}"#, r#"{$n :offset subtract=1}"#,
+        r#"{$r :unit minFractionDigits=1 width=long}"#, r#"{$xs :list type=disjunction}"#,
+        r#"{$n :offset subtract=1}"#, r#"{$p :currency code=USD minFractionDigits=0 maxFractionDigits=0}"#,
         r#"{$u :acme:echo p=|x:| @u:dir=rtl @u:id=id1}"#, r#"{$u :string u:dir=auto}"#,
         r#"{$u :string u:dir=inherit}"#, "{#bdi}", "{/bdi}", "{#script}", "{/script}",
         "{#a href=javascript:alert(1)}", "{/a}", r#".local $k = {1 :offset add=1} "#,
-        r#".match $k 2 {{two}} * {{other}}"#, "<script>alert(1)</script>", BIDI_FSI, BIDI_PDI,
+        r#".match $k 2 {{two}} * {{other}}"#, "<script>alert(1)</script>", "<שלום>", BIDI_FSI, BIDI_PDI,
     ]
     let count = t.uint_span(1u64, 10u64)
     let b = std.text.Builder.with_capacity(160u64)
@@ -112,12 +113,14 @@ test "fuzz MF2 Phase 5 format_mf2_result, :date/:time/:datetime/:unit/:list/:off
     let tod = std.time.TimeOfDay { hour: 14u8, minute: 5u8, second: 9u8, nano: 0u32 }
     let dt = std.time.DateTime { date: d, time: tod }
     let rate = (try decimal.Decimal.parse("42.5")).ok() ?? decimal.Decimal.ZERO
+    let price = (try decimal.Decimal.parse("19.99")).ok() ?? decimal.Decimal.ZERO
     let args = [
         arg_str("u", "יוסי <img onerror=alert(1)>"),
         arg_date("d", d),
         arg_time("t", tod),
         arg_datetime("dt", dt),
         arg_unit("r", rate, "ms"),
+        arg_decimal("p", price),
         arg_list("xs", ["<a>", "b", "c"]),
         arg_i64("n", t.int_span(-10i64, 50i64)),
     ]
@@ -138,6 +141,9 @@ test "fuzz MF2 Phase 5 format_mf2_result, :date/:time/:datetime/:unit/:list/:off
             assert !ch.contains("<script")
             assert !ch.contains("<img")
             assert !ch.contains("javascript:")
+            if opts == Mf2Options.default() && res.is_ok() {
+                assert compiled.format_with_service(loc, args) == res.output
+            }
         }
     }
 }

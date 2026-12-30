@@ -18,7 +18,7 @@ pub struct CompiledCatalog {
     priv base_fallback_ids: Vec<u32>
     priv sip_key: std.crypto.SipKey
     priv max_map_bytes: u64
-    priv locale_index: std.SecureMap<Locale, u32>
+    priv locale_index: Vec<LocaleSlot>
     priv bundles: Vec<CompiledBundle>
     priv messages: Vec<CompiledMessage>
 }
@@ -31,8 +31,8 @@ pub fn Catalog.compile(c: Catalog) -> CompiledCatalog fails { Error } {
 
 /// Compiles `c` into a `CompiledCatalog` re-keyed with an explicit `std.crypto.SipKey`.
 pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> CompiledCatalog fails { Error } {
-    let loc_count = c.locale_order.len()
-    let .Some(outer_bytes) = std.SecureMap.capacity_bytes<Locale, u32>(loc_count) else {
+    let loc_count = c.bundles.len()
+    let .Some(outer_bytes) = locale_index_bytes(loc_count) else {
         fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
     }
     let total_map_bytes = outer_bytes
@@ -40,19 +40,17 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
         fail Error.InputTooLong { len: total_map_bytes, limit: c.max_map_bytes }
     }
 
-    let locale_index = std.SecureMap.with_key_and_capacity<Locale, u32>(key, loc_count)
+    let locale_index: Vec<LocaleSlot> = Vec.with_capacity<LocaleSlot>(loc_count)
     let bundles: Vec<CompiledBundle> = Vec.with_capacity<CompiledBundle>(loc_count)
     let messages: Vec<CompiledMessage> = []
 
     let li = 0u64
     while li < loc_count {
-        let loc = c.locale_order[li]
-        locale_index.insert(loc.clone(), li.to_u32())
+        let loc = c.bundles[li].locale
+        locale_index_insert(mut locale_index, loc.clone(), li.to_u32())
 
-        let entry_count = match c.bundles.get_view(loc) {
-            .Some(b) => b.len()
-            .None => 0u64
-        }
+        let raw_entries = c.bundles[li].entries
+        let entry_count = raw_entries.len()
         let .Some(bundle_bytes) = std.SecureMap.capacity_bytes<str, u32>(entry_count) else {
             fail Error.InputTooLong { len: std.u64.MAX, limit: c.max_map_bytes }
         }
@@ -62,19 +60,17 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
         total_map_bytes = total_map_bytes + bundle_bytes
 
         let compiled_entries = std.SecureMap.with_key_and_capacity<str, u32>(key, entry_count)
-        if c.bundles.get_view(loc) is .Some(raw_bundle) {
-            let keys = raw_bundle.keys_view()
-            let ki = 0u64
-            while ki < keys.len() {
-                let k = keys[ki]
-                if raw_bundle.get_view_str(k) is .Some(tpl) {
-                    let compiled = CompiledMessage.compile(tpl.to_owned())?
-                    let msg_id = messages.len().to_u32()
-                    messages.push(move compiled)
-                    compiled_entries.insert(k.clone(), msg_id)
-                }
-                ki = ki + 1u64
+        let keys = raw_entries.keys_view()
+        let ki = 0u64
+        while ki < keys.len() {
+            let k = keys[ki]
+            if raw_entries.get_view_str(k) is .Some(tid) {
+                let compiled = CompiledMessage.compile(c.templates[tid.to_u64()])?
+                let msg_id = messages.len().to_u32()
+                messages.push(move compiled)
+                compiled_entries.insert(k.clone(), msg_id)
             }
+            ki = ki + 1u64
         }
         bundles.push(CompiledBundle {
             locale: loc.clone()
@@ -91,7 +87,7 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
         let fids: Vec<u32> = []
         let ci = 0u64
         while ci < candidates.len() {
-            if locale_index.get_view(candidates[ci]) is .Some(fid) {
+            if locale_index_find(locale_index.view_of(), candidates[ci]) is .Some(fid) {
                 if !fids.contains(fid) {
                     fids.push(fid)
                 }
@@ -107,7 +103,7 @@ pub fn Catalog.compile_with_sip_key(c: Catalog, key: std.crypto.SipKey) -> Compi
     let base_chain = c.base_locale.fallback_chain()
     for step in base_chain.as_slice() {
         if scripts_compatible(base_script, effective_script_subtag(step)) {
-            if locale_index.get_view(step) is .Some(fid) {
+            if locale_index_find(locale_index.view_of(), step) is .Some(fid) {
                 if !base_fallback_ids.contains(fid) {
                     base_fallback_ids.push(fid)
                 }
@@ -144,7 +140,7 @@ pub fn CompiledCatalog.locales(c: CompiledCatalog) -> Vec<Locale> {
 
 /// Returns the total logical `std.SecureMap` backing-table bytes used by `c`.
 pub fn CompiledCatalog.map_capacity_bytes(c: CompiledCatalog) -> u64 {
-    let total = std.SecureMap.capacity_bytes<Locale, u32>(c.locale_index.len()) ?? std.u64.MAX
+    let total = locale_index_bytes(c.locale_index.len()) ?? std.u64.MAX
     let i = 0u64
     while i < c.bundles.len() {
         let b_bytes = std.SecureMap.capacity_bytes<str, u32>(c.bundles[i].entries.len()) ?? std.u64.MAX
@@ -156,10 +152,7 @@ pub fn CompiledCatalog.map_capacity_bytes(c: CompiledCatalog) -> u64 {
 
 /// Internal O(1) lookup returning the registered bundle index for `locale` when present.
 priv fn resolve_registered_locale_id(c: CompiledCatalog, locale: Locale) -> Option<u32> {
-    match c.locale_index.get_view(locale) {
-        .Some(id) => .Some(id)
-        .None => .None
-    }
+    locale_index_find(c.locale_index.view_of(), locale)
 }
 
 /// Internal zero-allocation lookup for a pre-resolved registered locale index.
@@ -179,7 +172,7 @@ priv fn lookup_msg_id_by_locale_id(c: CompiledCatalog, locale_id: u32, key: str)
 /// locales and stack-only script-safe candidate probing for unregistered locales.
 priv fn lookup_msg_id(c: CompiledCatalog, locale: Locale, key: str) -> Option<u32> {
     // Fast path: registered locale uses pre-resolved `fallback_ids` with 0 allocations.
-    if c.locale_index.get_view(locale) is .Some(lid) {
+    if locale_index_find(c.locale_index.view_of(), locale) is .Some(lid) {
         return lookup_msg_id_by_locale_id(c, lid, key)
     }
 
@@ -274,7 +267,7 @@ priv fn probe_candidate_msg_id(
     if !scripts_compatible(req_script, effective_script_subtag(cand)) {
         return .None
     }
-    if c.locale_index.get_view(cand) is .Some(cid) {
+    if locale_index_find(c.locale_index.view_of(), cand) is .Some(cid) {
         if c.bundles[cid.to_u64()].entries.get_view_str(key) is .Some(mid) {
             return .Some(mid)
         }

@@ -2,7 +2,7 @@
 namespace i18n.tui
 
 /// Semantic version string of the `i18n.tui` companion package.
-pub const VERSION: str = "1.0.0"
+pub const VERSION: str = "1.1.0"
 
 /// Neutralizes terminal escape sequences (`ESC`), C0/C1 controls, `DEL`, line/paragraph
 /// separators, and BiDi Trojan-Source overrides in `text` via `std.text.escape_term_hazards`.
@@ -15,9 +15,11 @@ pub fn sanitize_terminal_text(text: str) -> str {
 /// Rejects `.None` immediately if `raw_url` is empty, contains any ASCII control byte
 /// (`<= 0x1F` or `0x7F`), or triggers `std.text.term_hazard_at` (C1 controls, line/paragraph
 /// separators, or BiDi override/isolate controls), without stripping or mutating unsafe inputs.
-/// Then validates via `html.Url.parse`, allowing relative references plus `http:`, `https:`,
+/// Then delegates to `i18n.sanitize_href`, allowing relative references plus `http:`, `https:`,
 /// `mailto:`, and `tel:` schemes while rejecting `javascript:`, `data:`, and `vbscript:`.
-pub fn sanitize_link_url(raw_url: str) -> Option<str> {
+pub fn sanitize_link_url(raw_url: str) -> Option<str>
+    ensures { r => match r { .Some(s) => !s.is_empty(), .None => true } }
+{
     let bytes: [u8] = raw_url
     let len = bytes.len()
     if len == 0u64 {
@@ -34,17 +36,7 @@ pub fn sanitize_link_url(raw_url: str) -> Option<str> {
         }
         idx = idx + 1u64
     }
-    let parsed = (try html.Url.parse(raw_url)).ok()
-    match parsed {
-        .Some(url) => {
-            if url.is_empty() {
-                .None
-            } else {
-                .Some(url.into_str())
-            }
-        }
-        .None => .None
-    }
+    i18n.sanitize_href(raw_url)
 }
 
 @derive(Copy, Eq)

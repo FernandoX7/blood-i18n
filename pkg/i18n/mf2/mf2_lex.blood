@@ -57,6 +57,9 @@ priv fn mf2_err_to_format_error(e: Mf2ParseErr) -> FormatError {
         39u8 => "nested '{' inside MF2 expression"
         40u8 => "unclosed '{{' MF2 quoted pattern"
         41u8 => "MF2 template exceeds MAX_TEMPLATE_LEN"
+        42u8 => "template nesting depth exceeded"
+        43u8 => "mismatched closing markup tag"
+        44u8 => "unclosed inline markup tag"
         _ => "invalid MF2 syntax"
     }
     FormatError { kind: e.kind, at: e.at, detail }

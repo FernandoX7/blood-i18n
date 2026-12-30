@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Puur-Blood internationalisatie &amp; Unicode MessageFormat 2.0 voor native en WebAssembly</b><br>
-  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · Meervouden 14,09 ns</i>
+  <i>Geen FFI · Geen <code>std.Unsafe</code> · <code>caps: []</code> · Exacte 96-bits Decimal · CLDR v48 · UCA Collator · MF2 WG 450/450 · SIMD-Collator 10,51 ns</i>
 </p>
 
 <p align="center">
@@ -16,8 +16,6 @@
   <a href="#license"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat" alt="MIT-licentie"></a>
   <a href="https://hol.org/registry/blood-lang/awesome-blood-i18n/trust?utm_source=hol_marketplace&amp;utm_medium=blood_badge&amp;utm_campaign=blood&amp;utm_content=awesome-blood-i18n&amp;utm_term=awesome_blood"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-i18n&amp;style=flat" alt="HOL Blood-scan"></a>
   <br>
-  <a href="../GUIDE.md">Handleiding</a> ·
-  <a href="../ARCHITECTURE.md">Architectuur</a> ·
   <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Unicode-CLDR%20v48%20%26%20MF2-7C3AED?style=flat" alt="Unicode CLDR v48 en MF2"></a>
   <a href="#features"><img src="https://img.shields.io/badge/Decimal-Exact%2096--bit-059669?style=flat" alt="Exacte 96-bits Decimal"></a>
   <a href="../CONFORMANCE.md"><img src="https://img.shields.io/badge/Conformance-Verified-0284C7?style=flat" alt="Conformiteit geverifieerd"></a>
@@ -27,6 +25,8 @@
 <p align="center">
   <a href="#quick-start">Snelstart</a> ·
   <a href="#features">Functies</a> ·
+  <a href="../GUIDE.md">Handleiding</a> ·
+  <a href="../ARCHITECTURE.md">Architectuur</a> ·
   <a href="#examples">Voorbeelden</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="../CONFORMANCE.md">Conformiteit</a> ·
@@ -57,7 +57,7 @@
 <table width="100%">
   <tr>
     <td align="center" width="25%"><b>0 FFI · <code>caps: []</code></b><br><sub>Puur Blood 0.0.26 · Geen <code>std.Unsafe</code></sub></td>
-    <td align="center" width="25%"><b>0 WASM-imports</b><br><sub><code>346,917</code> B / <code>360,000</code> B budget</sub></td>
+    <td align="center" width="25%"><b>0 WASM-imports</b><br><sub><code>330,901</code> B volledig · <code>80,706</code> B kern</sub></td>
     <td align="center" width="25%"><b>CLDR 48.2.3 · 100%</b><br><sub>224 meervouden · 166 valuta's · 48 eenheden</sub></td>
     <td align="center" width="25%"><b>MF2 · UCA · UAX #29</b><br><sub>450/450 MF2 · 100% Case/Break/UCA</sub></td>
   </tr>
@@ -80,7 +80,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n" }
         }
     ]
 }
@@ -89,10 +89,10 @@ Package {
 Optionele eerste-partij begeleidende pakketten staan in `pkg/i18n_*` binnen dezelfde workspace. Downstream `.Git`-gebruikers die `i18n.time`, `i18n.http`, `i18n.ui` of `i18n.tui` importeren autoriseren begeleidende en transitieve capability-/FFI-randen in hun root-`grants:` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), terwijl kernpakket `i18n` nul `caps` en nul `grants` vereist:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compileer een `Catalog` eenmalig en lever `service i18n.Localizer` via `Localizer.Catalog` (of leen via `Translator.from_compiled`) om zonder klonen MF2-rijke HTML met automatische `<bdi>`-isolatie, exacte valuta, byte-eenheden en RTL-controles op te maken:
@@ -174,36 +174,36 @@ Gemeten op Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`):
 
 | Benchmark | Werkbelasting | Mediaan (ns/iter) | p95 (ns/iter) |
 |---|---|---:|---:|
-| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII-snelpad (0 allocaties) | `14.09` | `14.63` |
-| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `14.09` | `16.11` |
-| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `15.94` | `17.96` |
-| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocaties) | `26.80` | `30.11` |
-| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` meervoud + bereik + valuta + maand | `29.43` | `33.44` |
-| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `37.29` | `39.82` |
-| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `41.91` | `46.53` |
-| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `43.78` | `49.02` |
-| `i18n.bench_parse_decimal_arab` | Oost-Arabische (`ar-SA`) cijfernormalisatie + `parse_decimal` | `49.61` | `52.98` |
-| `i18n.bench_compiled_message_plural_html` | Vooraf gecompileerd ICU1-meervoud + XSS-veilige HTML `*_into` (0 allocaties) | `83.19` | `90.87` |
-| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd (`Copy`-subtags) | `87.99` | `100.4` |
-| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `108.8` | `115.2` |
-| `i18n.bench_compiled_mf2_datetime_bidi` | Vooraf gecompileerd MF2 `:datetime` + automatische `<bdi>` `html_into` | `156.1` | `176.7` |
-| `i18n.bench_format_measure_into` | `format_measure_into` enkelvoudige + samengestelde `Per`-eenheden (0 allocaties) | `178.8` | `193.7` |
-| `i18n.bench_compiled_mf2_match_markup` | Vooraf gecompileerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `183.3` | `199.6` |
-| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `186.7` | `217.0` |
-| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog`-terugval (`es-MX` naar `es`) + `html_into` | `197.9` | `227.4` |
-| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `210.3` | `221.3` |
-| `i18n.bench_format_duration_into` | `format_duration_into` stijlen `Long` + `Digital` (0 allocaties) | `285.2` | `298.7` |
-| `i18n.bench_case_map_locale_into` | Taalgevoelig `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `311.5` | `353.7` |
-| `i18n.bench_format_ranges_into` | Gelokaliseerde valuta- + datum- + eenheidsbereiken `*_range_into` (0 allocaties) | `353.5` | `374.8` |
-| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `380.3` | `421.2` |
-| `i18n.bench_format_message_plural_html` | Geïnterpreteerd ICU1-meervoud + XSS-veilige `html.Html` | `384.6` | `411.2` |
-| `i18n.bench_catalog_from_json` | Geneste JSON parsen en in `SecureMap` afvlakken | `589.5` | `672.1` |
-| `i18n.bench_catalog_from_arb` | ARB-catalogus parsen + `@key`-metadata extraheren | `911.5` | `1,038.5` |
-| `i18n.bench_mf2_match_markup` | Geïnterpreteerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,411.9` | `1,578.3` |
-| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + taalaanpassing, 0 allocaties) | `1,618.6` | `1,926.0` |
-| `i18n.bench_segmenter_word_sentence` | Zero-copy UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,735.9` | `1,784.9` |
-| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po`-catalogus parsen | `1,827.5` | `1,883.5` |
-| `i18n.bench_i18n_gen_codegen` | End-to-end `i18n.gen` ARB/XLIFF/PO-analyse &amp; -codegeneratie | `14,121` | `14,943` |
+| `i18n.bench_collator_ascii_simd` | `Collator.compare` SIMD `u8x16` ASCII-snelpad (0 allocaties) | `10.51` | `10.76` |
+| `i18n.bench_text_direction_detect` | Unicode 18.0.0 UAX #9 P2/P3 `TextDirection.detect` (0 allocaties) | `25.19` | `28.21` |
+| `i18n.bench_data_provider_baked` | `provide { DataProvider.Baked }` meervoud + bereik + valuta + maand | `60.04` | `62.65` |
+| `i18n.bench_format_number_indian` | `format_decimal_into` Indiase `3,2`-groepering (0 allocaties) | `73.54` | `75.98` |
+| `i18n.bench_parse_decimal_de` | `parse_decimal` op `"1.234.567,89"` in `de-DE` (0 allocaties) | `77.42` | `79.27` |
+| `i18n.bench_plural_arabic_slovenian` | 6-vormig Arabisch + Sloveens + Litouws meervoud (0 allocaties) | `77.74` | `83.86` |
+| `i18n.bench_parse_decimal_arab` | Oost-Arabische (`ar-SA`) cijfernormalisatie + `parse_decimal` | `78.37` | `79.52` |
+| `i18n.bench_format_currency_decimal` | `format_currency_into` ISO 4217 `Decimal` (0 allocaties) | `86.59` | `91.89` |
+| `i18n.bench_plural_cardinal` | Pools + Russisch + Frans hoofdtelwoord-meervoud (0 allocaties) | `92.10` | `94.91` |
+| `i18n.bench_compiled_message_plural_html` | Vooraf gecompileerd ICU1-meervoud + XSS-veilige HTML `*_into` (0 allocaties) | `125.6` | `127.1` |
+| `i18n.bench_locale_parse` | 3 BCP 47-localetags gecanoniseerd (`Copy`-subtags) | `132.5` | `136.1` |
+| `i18n.bench_format_date_skeleton_into` | `format_date_skeleton_into` (`yMMMd`, `MMMEd`, `yQQQ`, `jm`) | `141.4` | `142.5` |
+| `i18n.bench_translator_from_compiled` | Zero-clone `Translator.from_compiled` + `html_into` | `145.3` | `146.5` |
+| `i18n.bench_compiled_mf2_datetime_bidi` | Vooraf gecompileerd MF2 `:datetime` + automatische `<bdi>` `html_into` | `162.6` | `166.5` |
+| `i18n.bench_compiled_catalog_format_into` | `CompiledCatalog`-terugval (`es-MX` naar `es`) + `html_into` | `170.1` | `175.5` |
+| `i18n.bench_localizer_catalog_html_into` | `provide { Localizer.Catalog }` + `Localizer.html_into` | `175.1` | `182.2` |
+| `i18n.bench_case_map_locale_into` | Taalgevoelig `to_upper_into`/`to_lower_into`/`to_title_into` (`tr`/`el`/`nl`) | `260.1` | `269.8` |
+| `i18n.bench_compiled_mf2_match_markup` | Vooraf gecompileerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `270.9` | `284.4` |
+| `i18n.bench_format_measure_into` | `format_measure_into` enkelvoudige + samengestelde `Per`-eenheden (0 allocaties) | `325.1` | `332.3` |
+| `i18n.bench_format_message_plural_html` | Geïnterpreteerd ICU1-meervoud + XSS-veilige `html.Html` | `369.8` | `384.3` |
+| `i18n.bench_negotiate_lookup` | `Accept-Language` met 5 items over 15 locales | `377.3` | `384.3` |
+| `i18n.bench_format_ranges_into` | Gelokaliseerde valuta- + datum- + eenheidsbereiken `*_range_into` (0 allocaties) | `394.8` | `401.8` |
+| `i18n.bench_format_duration_into` | `format_duration_into` stijlen `Long` + `Digital` (0 allocaties) | `441.4` | `451.6` |
+| `i18n.bench_catalog_from_json` | Geneste JSON parsen en in `SecureMap` afvlakken | `683.4` | `694.7` |
+| `i18n.bench_catalog_from_arb` | ARB-catalogus parsen + `@key`-metadata extraheren | `945.9` | `957.6` |
+| `i18n.bench_mf2_match_markup` | Geïnterpreteerd MF2 `.input` + `.match` + `{#bold}` + `:bytes` | `1,301.1` | `1,342.4` |
+| `i18n.bench_collator_unicode_sort_key_into` | UCA/CLDR `Collator.sort_key_into` (NFD + taalaanpassing, 0 allocaties) | `1,303.8` | `1,315.3` |
+| `i18n.bench_segmenter_word_sentence` | Zero-copy UAX #29 `WordSegmenter` + CLDR `SentenceSegmenter` | `1,442.2` | `1,487.5` |
+| `i18n.bench_catalog_from_xliff_po` | XLIFF 2.0 + Gettext `.po`-catalogus parsen | `1,547.9` | `1,620.6` |
+| `i18n.bench_i18n_gen_codegen` | End-to-end `i18n.gen` ARB/XLIFF/PO-analyse &amp; -codegeneratie | `13,525` | `13,655` |
 
 ---
 
@@ -217,24 +217,25 @@ Gemeten op Apple Silicon (`blood bench --samples 10`, Blood `0.0.26`, `-O3`):
 <a id="compatibility"></a>
 ## Compatibiliteit &amp; verificatie
 
-- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`346,917` B / `360,000` B budget via `./scripts/verify-wasm.sh`).
+- **Toolchain en doelplatformen:** Gebouwd voor Blood `0.0.26`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde `wasm32-unknown-unknown` zonder imports (`330,901` (`80,706` core) B / `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standaardconformiteit:** Offline mechanisch geverifieerd tegen de officiële Unicode MF2 WG-suite (`LDML48.2`, **450/450** niet-NFC-tests geslaagd; 11 NFC-gevallen gedocumenteerd), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinaal, **1,174/1,174** ordinaal, **441/441** meervoudsbereiken, **166/166** ISO 4217-valuta's, **37/37** kern-getalsymbolen, **452/452** kern-`likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) en CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted in `blood test`, `434,107/434,107` volledig); zie [docs/CONFORMANCE.md](../CONFORMANCE.md).
 - **Beveiliging en DoS-grenzen:** Handhaaft strikte limieten op invoerbytes, nestdiepte, vertakkingen, declaraties, catalogussleutels, TMS/codegen, `MAX_DATA_BLOB_BYTES` en `std.SecureMap` `capacity_bytes` met overflow-veilige rekenkunde (`a > limit || b > limit - a`), plus XXE-immune XLIFF 2.0-parsing en geharde beveiligingscontroles in begeleidende pakketten; zie [SECURITY.md](../../SECURITY.md).
 - **Verificatiesuite:**
 
 ```sh
 ./scripts/gate.sh                      # Harness, architectuur, sensoren, cldrgen+conformancegen --check, check, lint --dead + lexicon, test, guard, 12 voorbeelden, codegen, 0-import wasm32
-blood test --fuzz 60s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 26 fuzz-doelen
+blood test --fuzz 10s --tag fuzz       # Dekkingsgestuurde VM-fuzzing over 33 fuzz-doelen
 blood test --asan --skip-tag fuzz      # Native AddressSanitizer-suite
-blood bench --samples 10                # Statistische microbenchmarks (-O3)
+blood test --ubsan --skip-tag fuzz     # Native UndefinedBehaviorSanitizer-suite (188/188)
+blood bench --samples 10               # Statistische microbenchmarks (-O3)
 ```
 
 ---
 
 <a id="roadmap"></a>
-## Stabiliteit &amp; roadmap (`v1.0.0`)
+## Stabiliteit &amp; roadmap (`v1.1.0`)
 
-`blood-i18n` `v1.0.0` levert **eersteklas, officiële Blood `pkg/i18n`-kwaliteit**: bevroren SemVer `1.0`-API's met `ensures`-contracten, 100% `///`-documentatiedekking (`705/705` `blood map --docs`), `0` `lexicon: true`- en `--dead`-meldingen, offline met SHA-256 vastgezette CLDR v48- &amp; MF2 WG-conformiteit, `i18n.gen` compile-time typeveilige codegeneratie, ARB/XLIFF 2.0/PO TMS-interop en 4 optionele begeleidende pakketten (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) terwijl de kern `pkg/i18n` strikt `caps: []` en 0-import WASM blijft.
+`blood-i18n` `v1.1.0` levert **eersteklas, officiële Blood `pkg/i18n`-kwaliteit**: bevroren SemVer `1.0`-API's met `ensures`-contracten, 100% `///`-documentatiedekking (`747/747` `blood map --docs`), `0` `lexicon: true`- en `--dead`-meldingen, offline met SHA-256 vastgezette CLDR v48- &amp; MF2 WG-conformiteit, `i18n.gen` compile-time typeveilige codegeneratie, ARB/XLIFF 2.0/PO TMS-interop en 4 optionele begeleidende pakketten (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) terwijl de kern `pkg/i18n` strikt `caps: []` en 0-import WASM blijft.
 
 > [!NOTE]
 > **SemVer `1.0.0`-stabiliteitsbelofte:** Publieke API's in `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` en `i18n.tui` volgen [Semantic Versioning](https://semver.org/) voor alle `1.x`-releases, terwijl toolchain-pins Blood `0.0.x` volgen. Zie [docs/ROADMAP.md](../ROADMAP.md) voor de richting na `1.0`.

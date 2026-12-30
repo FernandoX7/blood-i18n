@@ -42,7 +42,7 @@ EOF
 cat > "$TMP_DIR/generator/package.blood" <<'EOF'
 Package {
     name: "codegen_runner"
-    version: "1.0.0"
+    version: "1.1.0"
     caps: [.Stdio]
     entry: "codegen_runner.main"
     deps: [
@@ -83,16 +83,26 @@ pub fn main() fails { std.sys.IoError } {
   "bidi.user": "User: {$user}",
   "@bidi.user": {
     "placeholders": { "user": { "type": "str" } }
+  },
+  "tags.html": "Tags: {#bold}{$items :list}{/bold}",
+  "@tags.html": {
+    "placeholders": { "items": { "type": "List" } }
+  },
+  "num.html": "Count: {#bold}{$count :number}{/bold}",
+  "@num.html": {
+    "placeholders": { "count": { "type": "int" } }
   }
 }"#
 
     let de_arb = r#"{
-  "@@locale": "de-DE",
+  "@@locale": "de-CH",
   "nav.home": "Startseite",
   "hero.welcome": "Willkommen, {name}! {count, plural, =0 {Keine Dateien} one {# Datei} other {# Dateien}} gespeichert.",
   "hero.cta": ".input {$n :number}\n.match $n\none {{{#bold}{$n} Datei{/bold} speichern}}\n* {{{#bold}{$n} Dateien{/bold} speichern}}",
   "invoice.total": "Gesamt: $USD {amount, currency, USD}",
-  "bidi.user": "Benutzer: {$user}"
+  "bidi.user": "Benutzer: {$user}",
+  "tags.html": "Tags: {#bold}{$items :list}{/bold}",
+  "num.html": "Anzahl: {#bold}{$count :number}{/bold}"
 }"#
 
     let res = i18n.gen.generate_from_sources(
@@ -105,13 +115,30 @@ pub fn main() fails { std.sys.IoError } {
             base_locale: "en-US"
             output_path: "msg.gen.blood"
             emit_mode: .Smart
-            emit_into: false
+            emit_into: true
             ..i18n.gen.CodegenOptions.default()
         },
     )
     let .Some(gen_file) = res.file else {
         provide { std.sys.SystemStdio } {
             std.sys.Stdio.eprintln("codegen failed: ${i18n.gen.render_diagnostics(res.diagnostics.view_of())}")
+        }
+        return ()
+    }
+
+    // Verify derived-name collision (`hero` + `hero_html`) is rejected cleanly.
+    let col_res = i18n.gen.generate_from_sources(
+        [i18n.gen.SourceFile { path: "col.json", locale: .Some("en"), source: r#"{"hero":"{#bold}A{/bold}","hero_html":"B"}"# }],
+        i18n.gen.CodegenOptions {
+            target_namespace: "consumer.col"
+            base_locale: "en"
+            emit_mode: .TextAndMarkupHtml
+            ..i18n.gen.CodegenOptions.default()
+        },
+    )
+    if col_res.is_ok() || col_res.diagnostics.is_empty() || col_res.diagnostics[0u64].code != .NameCollision {
+        provide { std.sys.SystemStdio } {
+            std.sys.Stdio.eprintln("error: expected NameCollision for derived hero_html collision")
         }
         return ()
     }
@@ -131,6 +158,7 @@ pub fn main() fails { std.sys.IoError } {
             output_path: "tms.gen.blood"
             emit_mode: .Smart
             emit_into: false
+            dispatch_mode: .Localizer
             ..i18n.gen.CodegenOptions.default()
         },
     )
@@ -169,7 +197,7 @@ PY
 cat > "$TMP_DIR/consumer/package.blood" <<'EOF'
 Package {
     name: "consumer"
-    version: "1.0.0"
+    version: "1.1.0"
     caps: [.Stdio]
     entry: "consumer.main"
     deps: [
@@ -187,13 +215,12 @@ namespace consumer
 
 pub fn main() fails { i18n.Error, std.sys.IoError } {
     let en = i18n.Locale.parse("en-US")?
-    let de = i18n.Locale.parse("de-AT")?
+    let de = i18n.Locale.parse("de-CH")?
     let pl = i18n.Locale.parse("pl-PL")?
     let fr = i18n.Locale.parse("fr-FR")?
 
     let tr_en = i18n.Translator.for_locale(en)
     let tr_de = i18n.Translator.for_locale(de)
-    let tr_pl = i18n.Translator.for_locale(pl)
     let tr_fr = i18n.Translator.for_locale(fr)
 
     let amt = (try decimal.Decimal.parse("19.99")).ok() ?? decimal.Decimal.ZERO
@@ -204,11 +231,32 @@ pub fn main() fails { i18n.Error, std.sys.IoError } {
     let line5 = consumer.msg.invoice_total(tr_en, amount: amt)
     let line6 = consumer.msg.bidi_user(tr_en, user: "أحمد")
     let line7 = consumer.msg.nav_home(tr_fr)
-    let line8 = consumer.tms.po_files(tr_pl, count: 5i64)
-    let line9 = consumer.tms.xlf_title(tr_pl)
+    let (line8, line9) = provide { i18n.Localizer.Static(pl) } {
+        (consumer.tms.po_files(count: 5i64), consumer.tms.xlf_title())
+    }
+    let line10 = consumer.msg.tags_html_html(tr_en, items: ["<b>A</b>", "C & D"]).as_str().to_owned()
+    let line11 = consumer.msg.num_html_html(tr_de, count: 1234i64).as_str().to_owned()
+
+    // Exercise generated `*_into` & `*_html_into` functions directly (proves 0 dead defs under emit_into: true!).
+    let b = std.bytes.Bytes.with_capacity(64u64)
+    consumer.msg.nav_home_into(tr_de, mut b)
+    let line12 = (try b.to_str()).ok() ?? ""
+    b.clear()
+    consumer.msg.hero_welcome_into(tr_en, consumer.msg.HeroWelcomeArgs { name: "Ada", count: 0i64 }, mut b)
+    let line13 = (try b.to_str()).ok() ?? ""
+    b.clear()
+    consumer.msg.hero_cta_html_into(tr_en, consumer.msg.HeroCtaArgs { n: 1i64 }, mut b)
+    b.clear()
+    consumer.msg.invoice_total_into(tr_en, consumer.msg.InvoiceTotalArgs { amount: amt }, mut b)
+    b.clear()
+    consumer.msg.bidi_user_into(tr_en, consumer.msg.BidiUserArgs { user: "Ada" }, mut b)
+    b.clear()
+    consumer.msg.tags_html_html_into(tr_en, consumer.msg.TagsHtmlArgs { items: ["X"] }, mut b)
+    b.clear()
+    consumer.msg.num_html_html_into(tr_de, consumer.msg.NumHtmlArgs { count: 1234i64 }, mut b)
 
     provide { std.sys.SystemStdio } {
-        std.sys.Stdio.write_out("1:$line1\n2:$line2\n3:$line3\n4:$line4\n5:$line5\n6:$line6\n7:$line7\n8:$line8\n9:$line9\n")?
+        std.sys.Stdio.write_out("1:$line1\n2:$line2\n3:$line3\n4:$line4\n5:$line5\n6:$line6\n7:$line7\n8:$line8\n9:$line9\n10:$line10\n11:$line11\n12:$line12\n13:$line13\n")?
     }
 }
 EOF
@@ -253,11 +301,18 @@ expected = [
     "7:Home",
     "8:5 plików",
     "9:Raporty",
+    "10:Tags: <strong>&lt;b&gt;A&lt;/b&gt; and C &amp; D</strong>",
+    "12:Startseite",
+    "13:Welcome, Ada! Saved no files.",
 ]
 for item in expected:
     if item not in out:
         sys.exit(f"error: missing expected generated output {item!r}\nactual:\n{out}")
-print("ok: generated Blood modules executed end-to-end across ARB, XLIFF 2.0, and PO")
+if "11:Anzahl: <strong>1&#39;234</strong>" not in out and "11:Anzahl: <strong>1\u2019234</strong>" not in out:
+    sys.exit(f"error: Swiss numeric HTML escaping failed\nactual:\n{out}")
+if "<b>A</b>" in out:
+    sys.exit(f"error: unescaped HTML XSS leaked via .List lowering!\nactual:\n{out}")
+print("ok: generated Blood modules executed end-to-end across ARB, XLIFF 2.0, PO, emit_into, Localizer dispatch, .List XSS & Swiss HTML")
 PY
 
 # Proof 3: Dead-key detection via `blood lint --dead` when a generated key is uncalled!

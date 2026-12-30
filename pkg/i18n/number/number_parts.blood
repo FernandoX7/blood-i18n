@@ -43,9 +43,9 @@ pub fn number_parts_to_str(parts: [NumberPart]) -> str {
     (try out.into_str()).ok() ?? ""
 }
 
-priv fn push_num_part(mut parts: Vec<NumberPart>, kind: NumberPartKind, value: str) {
+priv fn push_num_part(mut parts: Vec<NumberPart>, kind: NumberPartKind, move value: str) {
     if !value.is_empty() {
-        parts.push(NumberPart { kind, value: value.clone() })
+        parts.push(NumberPart { kind, value: move value })
     }
 }
 
@@ -85,7 +85,7 @@ priv fn push_decimal_parts(
     let pad_zeros = if have_frac < min_dp.to_u64() { min_dp.to_u64() - have_frac } else { 0u64 }
     let all_zero = is_all_zero_ascii(int_slice) && is_all_zero_ascii(buf[raw_f_start..keep_end])
     if neg && !all_zero {
-        push_num_part(mut parts, .MinusSign, syms.minus_sign)
+        push_num_part(mut parts, .MinusSign, syms.minus_sign.clone())
     }
 
     let n = int_slice.len()
@@ -106,7 +106,7 @@ priv fn push_decimal_parts(
         if emit_sep {
             push_num_part(mut parts, .Integer, (try grp.to_str()).ok() ?? "")
             grp.clear()
-            push_num_part(mut parts, .Group, syms.group_sep)
+            push_num_part(mut parts, .Group, syms.group_sep.clone())
         }
         ii = ii + 1u64
     }
@@ -115,7 +115,7 @@ priv fn push_decimal_parts(
     }
 
     if have_frac > 0u64 || pad_zeros > 0u64 {
-        push_num_part(mut parts, .Decimal, syms.decimal_sep)
+        push_num_part(mut parts, .Decimal, syms.decimal_sep.clone())
         let frac = std.bytes.Bytes.with_capacity(have_frac * 3u64 + pad_zeros * 3u64)
         let fi = raw_f_start
         while fi < keep_end {
@@ -181,16 +181,16 @@ priv fn format_currency_parts_with_data(
     if use_parens {
         push_num_part(mut parts, .Literal, "(")
     } else if is_neg {
-        push_num_part(mut parts, .MinusSign, syms.minus_sign)
+        push_num_part(mut parts, .MinusSign, syms.minus_sign.clone())
     }
     if layout.prefix {
-        push_num_part(mut parts, .Currency, label)
-        if !layout.sep.is_empty() { push_num_part(mut parts, .Literal, layout.sep) }
+        push_num_part(mut parts, .Currency, label.clone())
+        if !layout.sep.is_empty() { push_num_part(mut parts, .Literal, layout.sep.clone()) }
         push_decimal_parts(abs_val, num_opts, syms, mut parts)
     } else {
         push_decimal_parts(abs_val, num_opts, syms, mut parts)
-        if !layout.sep.is_empty() { push_num_part(mut parts, .Literal, layout.sep) }
-        push_num_part(mut parts, .Currency, label)
+        if !layout.sep.is_empty() { push_num_part(mut parts, .Literal, layout.sep.clone()) }
+        push_num_part(mut parts, .Currency, label.clone())
     }
     if use_parens { push_num_part(mut parts, .Literal, ")") }
     parts
@@ -234,20 +234,20 @@ pub fn format_percent_to_parts(
     let neg = rounded.is_negative() && !rounded.is_zero()
     let opts = NumberOptions.fixed(dp)
     let parts: Vec<NumberPart> = []
-    if neg { push_num_part(mut parts, .MinusSign, syms.minus_sign) }
+    if neg { push_num_part(mut parts, .MinusSign, syms.minus_sign.clone()) }
     match syms.percent_placement {
         .Prefix => {
-            push_num_part(mut parts, .PercentSign, syms.percent_sign)
+            push_num_part(mut parts, .PercentSign, syms.percent_sign.clone())
             push_decimal_parts(rounded.abs(), opts, syms, mut parts)
         }
         .Suffix => {
             push_decimal_parts(rounded.abs(), opts, syms, mut parts)
-            push_num_part(mut parts, .PercentSign, syms.percent_sign)
+            push_num_part(mut parts, .PercentSign, syms.percent_sign.clone())
         }
         .SuffixSpaced => {
             push_decimal_parts(rounded.abs(), opts, syms, mut parts)
-            push_num_part(mut parts, .Literal, syms.percent_sep)
-            push_num_part(mut parts, .PercentSign, syms.percent_sign)
+            push_num_part(mut parts, .Literal, syms.percent_sep.clone())
+            push_num_part(mut parts, .PercentSign, syms.percent_sign.clone())
         }
     }
     parts
@@ -336,11 +336,11 @@ priv fn format_measure_parts_with_data(
             push_num_part(mut parts, .Literal, per_pat[0u64..p0].clone())
             push_measure_single_parts(value, num_opts, syms, num_pat, mut parts)
             push_num_part(mut parts, .Literal, per_pat[(p0 + 3u64)..p1].clone())
-            push_num_part(mut parts, .Unit, stem)
+            push_num_part(mut parts, .Unit, move stem)
             push_num_part(mut parts, .Literal, per_pat[(p1 + 3u64)..plen].clone())
         } else {
             push_num_part(mut parts, .Literal, per_pat[0u64..p1].clone())
-            push_num_part(mut parts, .Unit, stem)
+            push_num_part(mut parts, .Unit, move stem)
             push_num_part(mut parts, .Literal, per_pat[(p1 + 3u64)..p0].clone())
             push_measure_single_parts(value, num_opts, syms, num_pat, mut parts)
             push_num_part(mut parts, .Literal, per_pat[(p0 + 3u64)..plen].clone())
@@ -348,7 +348,7 @@ priv fn format_measure_parts_with_data(
     } else {
         push_measure_single_parts(value, num_opts, syms, num_pat, mut parts)
         push_num_part(mut parts, .Literal, "/")
-        push_num_part(mut parts, .Unit, stem)
+        push_num_part(mut parts, .Unit, move stem)
     }
     parts
 }

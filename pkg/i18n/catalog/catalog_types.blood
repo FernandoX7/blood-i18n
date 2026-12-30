@@ -125,19 +125,38 @@ priv fn record_mf2_expr_constraint(expr: Mf2Expr, var_name: str, mut out: Vec<Pl
     let .Some(fname) = expr.func else { return }
     let kind_opt: Option<ConstraintKind> = match fname {
         "integer" | "ordinal" | "offset" => .Some(.NumericInt)
+        "decimal" => .Some(.NumericDecimal)
         "number" => {
             let has_frac = false
             let oi = 0u64
             while oi < expr.options.len() {
                 let oname = expr.options[oi].name
-                if oname == "minimumFractionDigits" || oname == "maximumFractionDigits" || oname == "decimals" {
+                if oname == "minFractionDigits" || oname == "maxFractionDigits"
+                    || oname == "minimumFractionDigits" || oname == "maximumFractionDigits"
+                    || oname == "decimals"
+                {
                     has_frac = true
                 }
                 oi = oi + 1u64
             }
             if has_frac { .Some(.NumericDecimal) } else { .Some(.NumericInt) }
         }
-        "percent" | "compact" => .Some(.NumericInt)
+        "percent" => {
+            let needs_dec = false
+            let oi = 0u64
+            while oi < expr.options.len() {
+                let opt = expr.options[oi]
+                if (opt.name == "input" && !opt.is_var && opt.value == "ratio")
+                    || opt.name == "minFractionDigits" || opt.name == "maxFractionDigits"
+                    || opt.name == "minimumFractionDigits" || opt.name == "maximumFractionDigits"
+                {
+                    needs_dec = true
+                }
+                oi = oi + 1u64
+            }
+            if needs_dec { .Some(.NumericDecimal) } else { .Some(.NumericInt) }
+        }
+        "compact" => .Some(.NumericInt)
         "currency" => .Some(.Currency)
         "bytes" => .Some(.Bytes)
         "date" => .Some(.Date)
@@ -297,16 +316,18 @@ priv fn audit_placeholder_types(
                     "ARB metadata declares placeholder '${spec.name}' absent from template",
                 )
             }
-            let ci = 0u64
-            while ci < constraints.len() {
-                if constraints[ci].name == spec.name && !constraint_compatible(spec.value_type, constraints[ci].kind) {
-                    push_issue(
-                        mut issues, tag, key, .PlaceholderTypeMismatch,
-                        "placeholder '${spec.name}' declared as '${spec.value_type.as_str()}' is incompatible with template formatter",
-                    )
-                    break
+            if spec.type_declared {
+                let ci = 0u64
+                while ci < constraints.len() {
+                    if constraints[ci].name == spec.name && !constraint_compatible(spec.value_type, constraints[ci].kind) {
+                        push_issue(
+                            mut issues, tag, key, .PlaceholderTypeMismatch,
+                            "placeholder '${spec.name}' declared as '${spec.value_type.as_str()}' is incompatible with template formatter",
+                        )
+                        break
+                    }
+                    ci = ci + 1u64
                 }
-                ci = ci + 1u64
             }
             i = i + 1u64
         }
@@ -315,28 +336,30 @@ priv fn audit_placeholder_types(
         let ti = 0u64
         while ti < tm.placeholders.len() {
             let tspec = tm.placeholders[ti]
-            if base_meta is .Some(bm2) {
-                let bi = 0u64
-                while bi < bm2.placeholders.len() {
-                    if bm2.placeholders[bi].name == tspec.name && bm2.placeholders[bi].value_type != tspec.value_type {
+            if tspec.type_declared {
+                if base_meta is .Some(bm2) {
+                    let bi = 0u64
+                    while bi < bm2.placeholders.len() {
+                        if bm2.placeholders[bi].name == tspec.name && bm2.placeholders[bi].type_declared && bm2.placeholders[bi].value_type != tspec.value_type {
+                            push_issue(
+                                mut issues, tag, key, .PlaceholderTypeMismatch,
+                                "placeholder '${tspec.name}' type '${tspec.value_type.as_str()}' conflicts with base ARB type '${bm2.placeholders[bi].value_type.as_str()}'",
+                            )
+                        }
+                        bi = bi + 1u64
+                    }
+                }
+                let ci2 = 0u64
+                while ci2 < constraints.len() {
+                    if constraints[ci2].name == tspec.name && !constraint_compatible(tspec.value_type, constraints[ci2].kind) {
                         push_issue(
                             mut issues, tag, key, .PlaceholderTypeMismatch,
-                            "placeholder '${tspec.name}' type '${tspec.value_type.as_str()}' conflicts with base ARB type '${bm2.placeholders[bi].value_type.as_str()}'",
+                            "placeholder '${tspec.name}' declared as '${tspec.value_type.as_str()}' is incompatible with template formatter",
                         )
+                        break
                     }
-                    bi = bi + 1u64
+                    ci2 = ci2 + 1u64
                 }
-            }
-            let ci2 = 0u64
-            while ci2 < constraints.len() {
-                if constraints[ci2].name == tspec.name && !constraint_compatible(tspec.value_type, constraints[ci2].kind) {
-                    push_issue(
-                        mut issues, tag, key, .PlaceholderTypeMismatch,
-                        "placeholder '${tspec.name}' declared as '${tspec.value_type.as_str()}' is incompatible with template formatter",
-                    )
-                    break
-                }
-                ci2 = ci2 + 1u64
             }
             ti = ti + 1u64
         }

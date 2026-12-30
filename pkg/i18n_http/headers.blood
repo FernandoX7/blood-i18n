@@ -166,7 +166,9 @@ pub fn format_locale_cookie(
 }
 
 /// Formats HTML root attributes `lang="<bcp47>" dir="<ltr|rtl>"` for `locale`.
-pub fn html_lang_attrs(locale: i18n.Locale) -> str {
+pub fn html_lang_attrs(locale: i18n.Locale) -> str
+    ensures { r => r.starts_with("lang=\"") && r.ends_with("\"") }
+{
     let out = std.text.with_capacity(32u64)
     out.push("lang=\"")
     out.push(locale.to_bcp47())
@@ -174,6 +176,27 @@ pub fn html_lang_attrs(locale: i18n.Locale) -> str {
     out.push(locale.direction().as_str())
     out.push("\"")
     out
+}
+
+/// Validates an alternate-language `hreflang` URL, restricting strictly to `http://`,
+/// `https://`, or safe path-relative (`/`, never `//` or `/\`) URLs within `MAX_HREFLANG_URL_LEN`
+/// (rejecting `mailto:`, `tel:`, `javascript:`, `data:`, `vbscript:`, and control bytes).
+priv fn validate_hreflang_url(raw: str) -> Option<str> {
+    if raw.len() == 0u64 || raw.len() > MAX_HREFLANG_URL_LEN {
+        return .None
+    }
+    let .Some(safe) = i18n.sanitize_href(raw) else { return .None }
+    if safe.len() == 0u64 || safe.len() > MAX_HREFLANG_URL_LEN {
+        return .None
+    }
+    let is_http = safe.len() > 7u64 && std.bytes.eq_ignore_ascii_case(safe, 0u64, 7u64, "http://")
+    let is_https = safe.len() > 8u64 && std.bytes.eq_ignore_ascii_case(safe, 0u64, 8u64, "https://")
+    let is_safe_path = safe.byte(0u64) == 47u8
+        && !(safe.len() >= 2u64 && (safe.byte(1u64) == 47u8 || safe.byte(1u64) == 92u8))
+    if !is_http && !is_https && !is_safe_path {
+        return .None
+    }
+    .Some(move safe)
 }
 
 priv fn build_single_hreflang_url(base_clean: str, slug: str, path_clean: str) -> Option<str> {
@@ -200,16 +223,12 @@ priv fn build_single_hreflang_url(base_clean: str, slug: str, path_clean: str) -
     raw.push("/")
     raw.push(slug)
     raw.push(path_clean)
-    let .Ok(parsed) = (try html.Url.parse(raw)) else { return .None }
-    let safe = parsed.as_str().to_owned()
-    if safe.len() == 0u64 || safe.len() > MAX_HREFLANG_URL_LEN {
-        return .None
-    }
-    .Some(safe)
+    validate_hreflang_url(raw)
 }
 
 /// Builds SEO `HreflangLink` entries for `supported` locales (plus optional `"x-default"`),
-/// validating URLs via `html.Url.parse` and skipping any entry exceeding `MAX_HREFLANG_URL_LEN`.
+/// restricting URLs to `http://`, `https://`, or safe path-relative references within
+/// `MAX_HREFLANG_URL_LEN`.
 pub fn build_hreflang_links(
     base_url: str,
     path: str,
@@ -220,8 +239,7 @@ pub fn build_hreflang_links(
     if path.len() > MAX_URL_PATH_LEN {
         return out
     }
-    let .Ok(parsed_base) = (try html.Url.parse(base_url)) else { return out }
-    let base_raw = parsed_base.as_str()
+    let .Some(base_raw) = validate_hreflang_url(base_url) else { return out }
     let base_end = base_raw.len()
     while base_end > 0u64 && base_raw.byte(base_end - 1u64) == 47u8 {
         base_end -= 1u64
@@ -259,7 +277,8 @@ pub fn build_hreflang_links(
 }
 
 /// Renders `links` into XSS-safe `<link rel="alternate" hreflang="..." href="...">` markup,
-/// enforcing `MAX_HREFLANG_URL_LEN`, `html.Url.parse`, and `html.escape_attr_into`.
+/// enforcing `MAX_HREFLANG_URL_LEN`, strict `http://`/`https://`/path-relative URL validation,
+/// and `html.escape_attr_into`.
 pub fn render_hreflang_tags(links: [HreflangLink]) -> html.Html {
     let out = std.bytes.Bytes.with_capacity(links.len() * 80u64)
     let wrote_any = false
@@ -267,14 +286,7 @@ pub fn render_hreflang_tags(links: [HreflangLink]) -> html.Html {
         if link.hreflang.len() == 0u64 || link.hreflang.len() > i18n.MAX_LOCALE_TAG_LEN {
             continue
         }
-        if link.href.len() == 0u64 || link.href.len() > MAX_HREFLANG_URL_LEN {
-            continue
-        }
-        let .Ok(safe_url) = (try html.Url.parse(link.href)) else { continue }
-        let safe_href = safe_url.as_str()
-        if safe_href.len() == 0u64 || safe_href.len() > MAX_HREFLANG_URL_LEN {
-            continue
-        }
+        let .Some(safe_href) = validate_hreflang_url(link.href) else { continue }
         if wrote_any {
             out.push_byte(10u8)
         }

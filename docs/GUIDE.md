@@ -1,6 +1,6 @@
-# `blood-i18n` Developer Guide (`v1.0.0`)
+# `blood-i18n` Developer Guide (`v1.1.0`)
 
-A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.0.0`).
+A practical cookbook for internationalizing native, CLI, HTTP, GUI, TUI, and WebAssembly applications in pure Blood (`0.0.26`) with `blood-i18n` (`v1.1.0`).
 
 - Looking for internal design, security boundaries, and CLDR/BDAT pipeline details? See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Looking for mechanically verified Unicode CLDR v48, MessageFormat 2.0, UCA, and UAX #29 pass rates? See [CONFORMANCE.md](CONFORMANCE.md).
@@ -42,26 +42,26 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n" }
         }
         // Optional companion packages (include only what your app uses):
         Dep {
             name: "i18n.time"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_time" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_time" }
             caps: [.Fs]
         }
         Dep {
             name: "i18n.http"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_http" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_http" }
             caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
         }
         Dep {
             name: "i18n.ui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_ui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_ui" }
         }
         Dep {
             name: "i18n.tui"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.0.0", path: "pkg/i18n_tui" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.1.0", path: "pkg/i18n_tui" }
             caps: [.Env]
         }
     ]
@@ -106,9 +106,8 @@ let html_cta = tr.html("hero.cta", [i18n.arg_i64("n", 3i64)])?
 `Catalog` and `CompiledCatalog` store bundles in `std.SecureMap`. Core `pkg/i18n` is `caps: []` and defaults to a deterministic SipHash key; multi-tenant servers accepting untrusted catalog bundles should seed a per-process or per-tenant `SipKey` at the host boundary and cap map memory:
 
 ```blood
-let key = std.crypto.SipKey.random() // at host boundary with .Random
-let cat = i18n.Catalog.with_sip_key(en, key)
-cat.with_budget(2_097_152u64)        // fail atomically with Error.InputTooLong above 2 MiB
+let key = std.crypto.SipKey.random()? // at host boundary with .Random
+let cat = i18n.Catalog.with_budget(en, key, 2_097_152u64) // fail atomically with Error.InputTooLong above 2 MiB
 cat.merge_json(de, untrusted_json)?
 let compiled = cat.compile_with_sip_key(key)?
 ```
@@ -238,7 +237,7 @@ let de = i18n.Locale.parse("de-DE")?
 let pl = i18n.Locale.parse("pl-PL")?
 
 // Indian 3,2 lakh/crore grouping & German localized decimal parsing:
-let amt = i18n.parse_decimal(de, "12.34.567,89")? // or "1.234.567,89"
+let amt = i18n.parse_decimal(de, "1.234.567,89")?
 let indian = i18n.format_decimal(en_in, amt, i18n.NumberOptions.fixed(2u8))
 
 // Exact minor-unit ISO 4217 currency (166 currencies, Standard & Accounting styles):
@@ -266,7 +265,7 @@ let date_jan = i18n.month_name_with(pl, std.time.Month(1u8), false, .Format)    
 let d1 = std.time.date(2026i32, 12u8, 24u8)?
 let d2 = std.time.date(2026i32, 12u8, 29u8)?
 let skel = i18n.format_date_skeleton(de, d1, .MMMEd)
-let drng = i18n.format_date_range(de, d1, d2, .Medium)
+let drng = i18n.format_date_range(de, d1, d2, .YMMMd)
 
 // Structured format_to_parts (NumberPart, DatePart, ListPart) for styled UI components:
 let nparts = i18n.format_currency_to_parts(de, amt, .EUR, i18n.CurrencyOptions.default())
@@ -427,7 +426,7 @@ See [examples/10_zoned_datetime.blood](../examples/10_zoned_datetime.blood).
 `i18n.ui` (`caps: []`, zero C/FFI in `pkg/i18n_ui`) turns structured `MessagePart` sequences into `ui.tokens.RichDoc` documents or interactive `ui.View<Msg>` nodes while mirroring logical padding/alignment for RTL locales:
 
 ```blood
-let rich = i18n.ui.parts_to_rich_doc(ar, parts.view_of())?
+let .Ok(rich) = i18n.ui.parts_to_rich_doc(ar, parts.view_of()) else { return }
 let pad = i18n.ui.mirror_insets(ar, 8.0, 4.0, 24.0, 4.0) // swaps left/right for RTL
 let just = i18n.ui.mirror_justify(ar, .Start)            // .End for RTL
 i18n.ui.apply_locale_a11y(mut view, ar)                  // attaches BCP 47 accessibility tag
@@ -474,8 +473,8 @@ Applications needing all 459 CLDR number locales and 7,788 global likely subtags
 
 ```sh
 # Generate full world pack or a custom app locale subset:
-python3 -B tools/cldrgen/cldrgen.py --profile full --bdat dist/full.bdat
-python3 -B tools/cldrgen/cldrgen.py --locales en,es,ja,ar --bdat dist/app.bdat
+python3 -B tools/cldrgen/cldrgen.py --profile full --out-bdat dist/full.bdat
+python3 -B tools/cldrgen/cldrgen.py --locales en,es,ja,ar --out-bdat dist/app.bdat
 ```
 
 ```blood
@@ -493,8 +492,8 @@ provide {
 
 Compile with `--release --opt z --lto full --frozen` so LLVM LTO tree-shakes every unused table and companion feature automatically:
 
-1. **Minimal Core Profile (`~86 KB`, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`85,988` B verified on Blood `0.0.26`).
-2. **Full Interactive Web Profile (`~347 KB` macOS / `~358 KB` Linux, `<= 360 KB` budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time`.
+1. **Minimal Core Profile (`~81 KB`, `0` host imports):** Calling `Locale.parse`, plurals, `format_decimal`, `parse_decimal`, `format_currency_minor`, and `format_date` completely drops `html`, `std.json`, MF2, `Catalog`, `Collator`, `MeasureUnit`, and UAX #29 tables (`80,706` B verified on Blood `0.0.26`, `<= 90,000` B budget).
+2. **Full Interactive Web Profile (`~331 KB` macOS / `~342 KB` Linux, `<= 360 KB` budget, `0` host imports):** Includes `CompiledCatalog`, `Translator`, `Localizer`, `DataProvider.Baked`, `BlobProvider`, MF2 `:date` + BiDi `<bdi>` XSS-safe `html.Html`, `endonym`, and `relative_time`.
 3. **Avoid accidental table pulls:** Keep `Collator` (38,787-entry DUCET), `WordSegmenter`/`SentenceSegmenter`, and `i18n.gen` out of tiny WASM entrypoints unless needed -- each data module (`data/cldr_*.blood`) is split into independent constants specifically for LTO dead-code elimination.
 
 ---

@@ -314,3 +314,69 @@ def escape_blood_str(s: str) -> str:
 def format_blood_bytes_literal(data: bytes) -> str:
     """Encodes raw bytes as a Blood b\"...\" byte array literal."""
     return 'b"' + "".join(f"\\x{b:02x}" for b in data) + '"'
+
+
+def pack_u16_le(v: int) -> bytes:
+    if not (0 <= v <= 0xFFFF):
+        raise ValueError(f"u16 overflow: {v}")
+    return v.to_bytes(2, "little")
+
+
+def pack_u32_le(v: int) -> bytes:
+    return v.to_bytes(4, "little")
+
+
+def pack_lang3_bytes(code: str) -> bytes:
+    """Packs 2..3 lowercase ASCII language bytes (big-endian order, right-padded with 0)."""
+    raw = code.lower().encode("ascii")
+    if not (2 <= len(raw) <= 3):
+        raise ValueError(f"expected 2..3 char language code, got {code!r}")
+    return bytes([raw[0], raw[1], raw[2] if len(raw) == 3 else 0])
+
+
+def pack_lang3_u32(code: str) -> int:
+    b = pack_lang3_bytes(code)
+    return (b[0] << 16) | (b[1] << 8) | b[2]
+
+
+class StringPool:
+    """Deterministic longest-first substring & suffix-prefix overlap UTF-8 string pool."""
+
+    def __init__(self) -> None:
+        self._buf = bytearray()
+        self._pending: set[str] = set()
+        self._index: dict[str, tuple[int, int]] = {}
+
+    def add(self, text: str) -> None:
+        if text not in self._index:
+            self._pending.add(text)
+
+    def pack(self) -> None:
+        if not self._pending:
+            return
+        items = sorted(
+            ((s.encode("utf-8"), s) for s in self._pending),
+            key=lambda kv: (-len(kv[0]), kv[0]),
+        )
+        self._pending.clear()
+        for raw, text in items:
+            pos = self._buf.find(raw)
+            if pos != -1:
+                self._index[text] = (pos, len(raw))
+                continue
+            max_ov = min(len(raw) - 1, len(self._buf))
+            ov = 0
+            for k in range(max_ov, 0, -1):
+                if self._buf[-k:] == raw[:k]:
+                    ov = k
+                    break
+            off = len(self._buf) - ov
+            self._buf.extend(raw[ov:])
+            self._index[text] = (off, len(raw))
+
+    def ref(self, text: str) -> tuple[int, int]:
+        return self._index[text]
+
+    def raw_bytes(self) -> bytes:
+        self.pack()
+        return bytes(self._buf)

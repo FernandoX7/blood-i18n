@@ -31,6 +31,7 @@ REQUIRED_MF2_FUNCTIONS_LAYERS = (
 PURE_SERVICE_SPECS: dict[str, dict[str, object]] = {
     "Localizer": {
         "file": "pkg/i18n/catalog/localizer.blood",
+        "layer_files": ("pkg/i18n/catalog/localizer.blood", "pkg/i18n/catalog/localizer_layers.blood"),
         "required_layers": REQUIRED_LOCALIZER_LAYERS,
         "allowed_needs": frozenset({
             "Localizer", "i18n.Localizer",
@@ -252,7 +253,9 @@ def _check_services(
 
         layers_here = _parse_service_layers(code, rel, target_set, check_unknown, errors)
         for name in service_names:
-            if rel == PURE_SERVICE_SPECS[name]["file"]:
+            spec = PURE_SERVICE_SPECS[name]
+            layer_files = spec.get("layer_files", (spec["file"],))
+            if rel in layer_files:  # type: ignore[operator]
                 found_builtin[name].update(layers_here[name])
 
     for name in service_names:

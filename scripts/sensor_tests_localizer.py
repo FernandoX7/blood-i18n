@@ -254,8 +254,9 @@ class PureServicesSensorTests(unittest.TestCase):
 
     def test_requires_data_and_localizer_modules_classified(self) -> None:
         for mod in (
-            "catalog/localizer.blood", "catalog/pseudo.blood", "catalog/audit_report.blood",
-            "mf2/mf2_functions.blood", "mf2/mf2_lex.blood", "mf2/mf2_datetime_unit.blood", "mf2/mf2_diag.blood",
+            "catalog/localizer.blood", "catalog/localizer_layers.blood", "catalog/pseudo.blood",
+            "catalog/audit_report.blood", "mf2/mf2_functions.blood", "mf2/mf2_lex.blood",
+            "mf2/mf2_parse_values.blood", "mf2/mf2_datetime.blood", "mf2/mf2_unit_list.blood", "mf2/mf2_diag.blood",
         ):
             self.assertIn(mod, ARCH.MESSAGE_MODULES)
         for mod in (

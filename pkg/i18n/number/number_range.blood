@@ -1,6 +1,6 @@
-/// Localized CLDR v48 numeric, percentage, ISO 4217 currency, and measurement ranges
-/// (`format_number_range`, `format_percent_range`, `format_currency_range`, `format_measure_range`)
-/// with identical-endpoint collapsing, CLDR `plural_range` wiring, and zero-alloc `*_into` writers.
+/// Localized CLDR v48 numeric, percentage, and ISO 4217 currency ranges
+/// (`format_number_range`, `format_percent_range`, `format_currency_range`) with
+/// single-pass endpoint collapsing, CLDR `plural_range`, and zero-alloc `*_into` writers.
 namespace i18n
 
 /// Evaluates the CLDR v48 plural range category for numeric endpoints `start` and `end`.
@@ -21,6 +21,39 @@ priv fn bytes_slice_eq(a: [u8], b: [u8]) -> bool {
     true
 }
 
+/// Collapses `[base..e_end)` in place to `[s_start..s_end)` when start and end formatted identically,
+/// otherwise appends `tail`. Zero heap allocations and zero redundant decimal formatting.
+priv fn finalize_range_pair_in_place(
+    base: u64,
+    s_start: u64,
+    s_end: u64,
+    e_start: u64,
+    e_end: u64,
+    tail: [u8],
+    mut out: std.bytes.Bytes,
+) {
+    if bytes_slice_eq(out.view_range(s_start, s_end), out.view_range(e_start, e_end)) {
+        let slen = s_end - s_start
+        if s_start > base {
+            let i = 0u64
+            while i < slen {
+                out.set(base + i, out.byte(s_start + i))
+                i = i + 1u64
+            }
+        }
+        out.truncate(base + slen)
+        return
+    }
+    out.push_bytes(tail)
+}
+
+priv fn range_pattern_parts(rng_pat: [u8]) -> (bool, u64, u64) {
+    let p0 = find_placeholder_bytes(rng_pat, 48u8)
+    let p1 = find_placeholder_bytes(rng_pat, 49u8)
+    let rn = rng_pat.len()
+    if p0 + 3u64 <= rn && p1 + 3u64 <= rn && p0 < p1 { (true, p0, p1) } else { (false, 0u64, 0u64) }
+}
+
 priv fn push_range_pair_decimals_into(
     start: decimal.Decimal,
     end: decimal.Decimal,
@@ -30,29 +63,17 @@ priv fn push_range_pair_decimals_into(
     mut out: std.bytes.Bytes,
 ) {
     let base = out.len()
+    let (has_pat, p0, p1) = range_pattern_parts(rng_pat)
+    if has_pat { out.push_bytes(rng_pat[0u64..p0]) }
+    let s_start = out.len()
     format_decimal_with_symbols_into(start, options, syms, mut out)
-    let mid = out.len()
+    let s_end = out.len()
+    if has_pat { out.push_bytes(rng_pat[(p0 + 3u64)..p1]) } else { out.push_str("\u{2013}") }
+    let e_start = out.len()
     format_decimal_with_symbols_into(end, options, syms, mut out)
-    let finish = out.len()
-    if bytes_slice_eq(out.view_range(base, mid), out.view_range(mid, finish)) {
-        out.truncate(mid)
-        return
-    }
-    out.truncate(base)
-    let p0 = find_placeholder_bytes(rng_pat, 48u8)
-    let p1 = find_placeholder_bytes(rng_pat, 49u8)
-    let rn = rng_pat.len()
-    if p0 + 3u64 <= rn && p1 + 3u64 <= rn && p0 < p1 {
-        out.push_bytes(rng_pat[0u64..p0])
-        format_decimal_with_symbols_into(start, options, syms, mut out)
-        out.push_bytes(rng_pat[(p0 + 3u64)..p1])
-        format_decimal_with_symbols_into(end, options, syms, mut out)
-        out.push_bytes(rng_pat[(p1 + 3u64)..rn])
-    } else {
-        format_decimal_with_symbols_into(start, options, syms, mut out)
-        out.push_str("\u{2013}")
-        format_decimal_with_symbols_into(end, options, syms, mut out)
-    }
+    let e_end = out.len()
+    let tail = if has_pat { rng_pat[(p1 + 3u64)..rng_pat.len()] } else { rng_pat[0u64..0u64] }
+    finalize_range_pair_in_place(base, s_start, s_end, e_start, e_end, tail, mut out)
 }
 
 /// Zero-allocation buffer writer for a localized CLDR number range (`"10–20"`, `"10～20"`),
@@ -118,29 +139,17 @@ priv fn format_percent_range_with_data_into(
         return
     }
     let base = out.len()
+    let (has_pat, p0, p1) = range_pattern_parts(rng_pat)
+    if has_pat { out.push_bytes(rng_pat[0u64..p0]) }
+    let s_start = out.len()
     format_percent_decimal_range_with_symbols_into(r_start, dp, dp, syms, mut out)
-    let mid = out.len()
+    let s_end = out.len()
+    if has_pat { out.push_bytes(rng_pat[(p0 + 3u64)..p1]) } else { out.push_str("\u{2013}") }
+    let e_start = out.len()
     format_percent_decimal_range_with_symbols_into(r_end, dp, dp, syms, mut out)
-    let finish = out.len()
-    if bytes_slice_eq(out.view_range(base, mid), out.view_range(mid, finish)) {
-        out.truncate(mid)
-        return
-    }
-    out.truncate(base)
-    let p0 = find_placeholder_bytes(rng_pat, 48u8)
-    let p1 = find_placeholder_bytes(rng_pat, 49u8)
-    let rn = rng_pat.len()
-    if p0 + 3u64 <= rn && p1 + 3u64 <= rn && p0 < p1 {
-        out.push_bytes(rng_pat[0u64..p0])
-        format_percent_decimal_range_with_symbols_into(r_start, dp, dp, syms, mut out)
-        out.push_bytes(rng_pat[(p0 + 3u64)..p1])
-        format_percent_decimal_range_with_symbols_into(r_end, dp, dp, syms, mut out)
-        out.push_bytes(rng_pat[(p1 + 3u64)..rn])
-    } else {
-        format_percent_decimal_range_with_symbols_into(r_start, dp, dp, syms, mut out)
-        out.push_str("\u{2013}")
-        format_percent_decimal_range_with_symbols_into(r_end, dp, dp, syms, mut out)
-    }
+    let e_end = out.len()
+    let tail = if has_pat { rng_pat[(p1 + 3u64)..rng_pat.len()] } else { rng_pat[0u64..0u64] }
+    finalize_range_pair_in_place(base, s_start, s_end, e_start, e_end, tail, mut out)
 }
 
 /// Zero-allocation buffer writer for a localized percentage range (`"10–20%"`, `"10–20\u{00A0}%"`, `"%10–20"`).
@@ -189,29 +198,17 @@ priv fn format_currency_range_with_data_into(
         .None => meta.minor_units
     }
     let base = out.len()
+    let (has_pat, p0, p1) = range_pattern_parts(rng_pat)
+    if has_pat { out.push_bytes(rng_pat[0u64..p0]) }
+    let s_start = out.len()
     format_currency_with_data_into(locale, start, currency, options, dp, dp, meta, home, syms, mut out)
-    let mid = out.len()
+    let s_end = out.len()
+    if has_pat { out.push_bytes(rng_pat[(p0 + 3u64)..p1]) } else { out.push_str("\u{2013}") }
+    let e_start = out.len()
     format_currency_with_data_into(locale, end, currency, options, dp, dp, meta, home, syms, mut out)
-    let finish = out.len()
-    if bytes_slice_eq(out.view_range(base, mid), out.view_range(mid, finish)) {
-        out.truncate(mid)
-        return
-    }
-    out.truncate(base)
-    let p0 = find_placeholder_bytes(rng_pat, 48u8)
-    let p1 = find_placeholder_bytes(rng_pat, 49u8)
-    let rn = rng_pat.len()
-    if p0 + 3u64 <= rn && p1 + 3u64 <= rn && p0 < p1 {
-        out.push_bytes(rng_pat[0u64..p0])
-        format_currency_with_data_into(locale, start, currency, options, dp, dp, meta, home, syms, mut out)
-        out.push_bytes(rng_pat[(p0 + 3u64)..p1])
-        format_currency_with_data_into(locale, end, currency, options, dp, dp, meta, home, syms, mut out)
-        out.push_bytes(rng_pat[(p1 + 3u64)..rn])
-    } else {
-        format_currency_with_data_into(locale, start, currency, options, dp, dp, meta, home, syms, mut out)
-        out.push_str("\u{2013}")
-        format_currency_with_data_into(locale, end, currency, options, dp, dp, meta, home, syms, mut out)
-    }
+    let e_end = out.len()
+    let tail = if has_pat { rng_pat[(p1 + 3u64)..rng_pat.len()] } else { rng_pat[0u64..0u64] }
+    finalize_range_pair_in_place(base, s_start, s_end, e_start, e_end, tail, mut out)
 }
 
 /// Zero-allocation buffer writer for a localized ISO 4217 currency range (`"$10.00–$25.00"`),
@@ -273,224 +270,5 @@ pub fn format_currency_range_with_provider(
 ) -> str needs { DataProvider } {
     let out = std.bytes.Bytes.with_capacity(64u64)
     format_currency_range_with_provider_into(locale, start, end, currency, options, mut out)
-    (try out.into_str()).ok() ?? ""
-}
-
-priv fn push_unit_range_val_into(
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    num_opts: NumberOptions,
-    syms: NumberSymbols,
-    rng_pat: [u8],
-    pfx: u8,
-    body: [u8],
-    mut out: std.bytes.Bytes,
-) {
-    if pfx == 1u8 {
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        out.push_byte(32u8)
-        out.push_bytes(body)
-        return
-    }
-    if pfx == 2u8 {
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        out.push_bytes(body)
-        return
-    }
-    if pfx == 3u8 {
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        out.push_str(NBSP)
-        out.push_bytes(body)
-        return
-    }
-    if pfx == 4u8 {
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        out.push_str("\u{202F}")
-        out.push_bytes(body)
-        return
-    }
-    let pos = find_placeholder_bytes(body, 48u8)
-    if pos + 3u64 <= body.len() {
-        out.push_bytes(body[0u64..pos])
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        out.push_bytes(body[(pos + 3u64)..body.len()])
-    } else {
-        push_range_pair_decimals_into(start, end, num_opts, syms, rng_pat, mut out)
-        if !body.is_empty() { out.push_byte(32u8); out.push_bytes(body) }
-    }
-}
-
-priv fn format_measure_range_with_data_into(
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    num_opts: NumberOptions,
-    syms: NumberSymbols,
-    rng_pat: [u8],
-    num_pfx: u8,
-    num_body: [u8],
-    has_den: bool,
-    den_pfx: u8,
-    den_body: [u8],
-    per_bytes: [u8],
-    mut out: std.bytes.Bytes,
-) {
-    if !has_den {
-        push_unit_range_val_into(start, end, num_opts, syms, rng_pat, num_pfx, num_body, mut out)
-        return
-    }
-    let stem = extract_unit_stem_bytes(den_pfx, den_body)
-    let p0 = find_placeholder_bytes(per_bytes, 48u8)
-    let p1 = find_placeholder_bytes(per_bytes, 49u8)
-    let plen = per_bytes.len()
-    if p0 + 3u64 <= plen && p1 + 3u64 <= plen {
-        if p0 < p1 {
-            out.push_bytes(per_bytes[0u64..p0])
-            push_unit_range_val_into(start, end, num_opts, syms, rng_pat, num_pfx, num_body, mut out)
-            out.push_bytes(per_bytes[(p0 + 3u64)..p1])
-            out.push_bytes(stem)
-            out.push_bytes(per_bytes[(p1 + 3u64)..plen])
-        } else {
-            out.push_bytes(per_bytes[0u64..p1])
-            out.push_bytes(stem)
-            out.push_bytes(per_bytes[(p1 + 3u64)..p0])
-            push_unit_range_val_into(start, end, num_opts, syms, rng_pat, num_pfx, num_body, mut out)
-            out.push_bytes(per_bytes[(p0 + 3u64)..plen])
-        }
-    } else {
-        push_unit_range_val_into(start, end, num_opts, syms, rng_pat, num_pfx, num_body, mut out)
-        out.push_byte(47u8)
-        out.push_bytes(stem)
-    }
-}
-
-priv fn decimals_format_equal(
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    opts: NumberOptions,
-    syms: NumberSymbols,
-    mut out: std.bytes.Bytes,
-) -> bool {
-    let base = out.len()
-    format_decimal_with_symbols_into(start, opts, syms, mut out)
-    let mid = out.len()
-    format_decimal_with_symbols_into(end, opts, syms, mut out)
-    let finish = out.len()
-    let same = bytes_slice_eq(out.view_range(base, mid), out.view_range(mid, finish))
-    out.truncate(base)
-    same
-}
-
-/// Zero-allocation buffer writer for a localized CLDR measurement range (`"1–5 kilometers"`,
-/// `"1–2 kilometry"`, `"1–5 kilometrów"`), wired directly to CLDR `plural_range` and collapsing
-/// identical formatted endpoints to a single unit measurement.
-pub fn format_measure_range_into(
-    locale: Locale,
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    unit: MeasureUnit,
-    options: MeasureOptions,
-    mut out: std.bytes.Bytes,
-) {
-    let syms = number_symbols(locale)
-    if decimals_format_equal(start, end, options.number, syms, mut out) {
-        format_measure_into(locale, start, unit, options, mut out)
-        return
-    }
-    let c1 = plural_cardinal(locale, plural_operands_for_number(start, options.number))
-    let c2 = plural_cardinal(locale, plural_operands_for_number(end, options.number))
-    let cat = plural_range(locale, c1, c2)
-    let (num_u, den_opt) = resolve_measure_unit(unit)
-    let n_uid = simple_unit_id(num_u)
-    let has_den = den_opt.is_some()
-    let d_uid = match den_opt { .Some(du) => simple_unit_id(du), .None => 0u8 }
-    let (ro, rl) = cldr_range_span(locale)
-    let rng_b = CLDR_RANGE_STRS[ro..(ro + rl)]
-    let (po, pl) = if has_den { cldr_unit_per_span(locale, unit_width_id(options.width)) } else { (0u64, 0u64) }
-    let per_b = CLDR_UNIT_PER_STRS[po..(po + pl)]
-    match options.width {
-        .Short => {
-            let (np, no, nl) = cldr_unit_short_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_short_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_range_with_data_into(
-                start, end, options.number, syms, rng_b, np, CLDR_UNIT_S_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_S_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-        .Narrow => {
-            let (np, no, nl) = cldr_unit_narrow_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_narrow_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_range_with_data_into(
-                start, end, options.number, syms, rng_b, np, CLDR_UNIT_N_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_N_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-        .Long => {
-            let (np, no, nl) = cldr_unit_long_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_long_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_range_with_data_into(
-                start, end, options.number, syms, rng_b, np, CLDR_UNIT_L_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_L_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-    }
-}
-
-/// Formats a localized CLDR measurement range wired to CLDR `plural_range`, collapsing identical endpoints.
-pub fn format_measure_range(
-    locale: Locale,
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    unit: MeasureUnit,
-    options: MeasureOptions,
-) -> str {
-    let out = std.bytes.Bytes.with_capacity(64u64)
-    format_measure_range_into(locale, start, end, unit, options, mut out)
-    (try out.into_str()).ok() ?? ""
-}
-
-/// Buffer writer for a localized CLDR measurement range routed through `service DataProvider`.
-pub fn format_measure_range_with_provider_into(
-    locale: Locale,
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    unit: MeasureUnit,
-    options: MeasureOptions,
-    mut out: std.bytes.Bytes,
-) needs { DataProvider } {
-    let syms = DataProvider.number_symbols(locale)
-    if decimals_format_equal(start, end, options.number, syms, mut out) {
-        format_measure_with_provider_into(locale, start, unit, options, mut out)
-        return
-    }
-    let c1 = DataProvider.plural_cardinal(locale, plural_operands_for_number(start, options.number))
-    let c2 = DataProvider.plural_cardinal(locale, plural_operands_for_number(end, options.number))
-    let cat = DataProvider.plural_range(locale, c1, c2)
-    let rpat = DataProvider.range_pattern(locale)
-    let rb: [u8] = rpat
-    let (num_u, den_opt) = resolve_measure_unit(unit)
-    let num_pat = DataProvider.unit_pattern(locale, num_u, options.width, cat)
-    let nb: [u8] = num_pat
-    if den_opt is .Some(den_u) {
-        let den_pat = DataProvider.unit_pattern(locale, den_u, options.width, .One)
-        let per_pat = DataProvider.unit_per_pattern(locale, options.width)
-        let db: [u8] = den_pat
-        let pb: [u8] = per_pat
-        format_measure_range_with_data_into(start, end, options.number, syms, rb, 0u8, nb, true, 0u8, db, pb, mut out)
-    } else {
-        let empty: [u8] = ""
-        format_measure_range_with_data_into(start, end, options.number, syms, rb, 0u8, nb, false, 0u8, empty, empty, mut out)
-    }
-}
-
-/// Formats a localized CLDR measurement range routed through `service DataProvider`.
-pub fn format_measure_range_with_provider(
-    locale: Locale,
-    start: decimal.Decimal,
-    end: decimal.Decimal,
-    unit: MeasureUnit,
-    options: MeasureOptions,
-) -> str needs { DataProvider } {
-    let out = std.bytes.Bytes.with_capacity(64u64)
-    format_measure_range_with_provider_into(locale, start, end, unit, options, mut out)
     (try out.into_str()).ok() ?? ""
 }

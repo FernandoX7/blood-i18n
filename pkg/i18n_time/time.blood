@@ -3,7 +3,7 @@
 namespace i18n.time
 
 /// Semantic version string of the `i18n.time` companion package.
-pub const VERSION: str = "1.0.0"
+pub const VERSION: str = "1.1.0"
 
 /// Maximum accepted byte length of an IANA timezone identifier.
 pub const MAX_ZONE_ID_LEN: u64 = 128u64
@@ -105,7 +105,9 @@ priv fn validate_zone_id(zone_id: str) -> () fails { Error } {
 
 /// Converts whole Unix seconds into a `std.time.Timestamp`, failing with
 /// `Error.TimestampOutOfRange` if outside `[MIN_TIMESTAMP_SECS, MAX_TIMESTAMP_SECS]`.
-pub fn unix_secs_to_timestamp(unix_secs: i64) -> std.time.Timestamp fails { Error } {
+pub fn unix_secs_to_timestamp(unix_secs: i64) -> std.time.Timestamp fails { Error }
+    ensures { r => r.ns / NS_PER_SEC == unix_secs }
+{
     if unix_secs < MIN_TIMESTAMP_SECS || unix_secs > MAX_TIMESTAMP_SECS {
         fail Error.TimestampOutOfRange { unix_secs }
     }

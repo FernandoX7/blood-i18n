@@ -96,8 +96,22 @@ def make_full_workspace_fixture(tmp: Path, version: str = "1.0.0") -> Path:
             '  ]\n}\n'
         ),
         "examples/01_demo.blood": "namespace ex.demo\npub fn main() {}\n",
-        "scripts/gate.sh": f"#!/usr/bin/env bash\npython3 -B tools/cldrgen/cldrgen.py --check\n./scripts/verify-codegen.sh\n{lint_cmd}",
-        ".githooks/pre-commit": f"#!/usr/bin/env bash\n{lint_cmd}",
+        "scripts/gate.sh": (
+            "#!/usr/bin/env bash\n"
+            "python3 -B scripts/check-harness.py\n"
+            "python3 -B scripts/check-arch.py\n"
+            "python3 -B scripts/test-sensors.py\n"
+            "python3 -B tools/cldrgen/cldrgen.py --check\n"
+            "python3 -B tools/conformancegen/conformancegen.py --check\n"
+            "blood check\n"
+            f"{lint_cmd}"
+            "python3 -B scripts/arch_docs.py\n"
+            "blood test --release --guard --skip-tag fuzz\n"
+            "./scripts/verify-examples.sh\n"
+            "./scripts/verify-codegen.sh\n"
+            "./scripts/verify-wasm.sh\n"
+        ),
+        ".githooks/pre-commit": f"#!/usr/bin/env bash\nif grep -Eq '(^examples/)'; then ./scripts/verify-examples.sh; fi\n{lint_cmd}",
         "scripts/verify-examples.sh": 'toolchain: "0.0.26"\nrun_and_assert "ex.demo.main" "ok"\n',
         "scripts/verify-wasm.sh": f'WASM_MAX_BYTES="${{WASM_MAX_BYTES:-360000}}"\ntoolchain: "0.0.26"\nversion: "{version}"\nif len(data) > max_bytes:\n  pass\n',
         "scripts/verify-codegen.sh": f'toolchain: "0.0.26"\nversion: "{version}"\n',

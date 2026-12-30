@@ -32,7 +32,9 @@ priv struct ArXbFrame {
 /// Pseudolocalizes `text` in `mode` (`EnXa` or `ArXb`), preserving `\{`/`\}`/`\\` escapes,
 /// brace-delimited `{...}` placeholders, and `<...>` markup tags untouched, and wrapping the
 /// message once in `"[!! "` and `" !!]"`.
-pub fn pseudolocalize(mode: PseudoMode, text: str) -> str {
+pub fn pseudolocalize(mode: PseudoMode, text: str) -> str
+    ensures { r => r.starts_with("[!! ") && r.ends_with(" !!]") }
+{
     match mode {
         .EnXa => {
             let out = std.bytes.Bytes.with_capacity(text.len() * 2u64 + 16u64)

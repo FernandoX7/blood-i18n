@@ -49,7 +49,6 @@ priv enum SpanKind {
 priv struct TagFrame {
     orig_name: str
     kind: SpanKind
-    link_tag: u32
     link_href: Option<str>
 }
 
@@ -59,37 +58,16 @@ priv struct FlattenedSpan {
     link_href: Option<str>
 }
 
-priv fn has_control_bytes(raw: str) -> bool {
-    let bytes: [u8] = raw
-    let i = 0u64
-    while i < bytes.len() {
-        let b = bytes[i]
-        if b < 0x20u8 || b == 0x7Fu8 {
-            return true
-        }
-        i = i + 1u64
-    }
-    false
-}
-
-/// Validates and extracts an XSS-safe `href` attribute from `attrs` using `html.Url.parse`,
+/// Validates and extracts an XSS-safe `href` attribute from `attrs` via `i18n.sanitize_href`,
 /// allowing relative references plus `http:`, `https:`, `mailto:`, and `tel:` while rejecting
 /// `javascript:`, `data:`, `vbscript:`, empty values, and ASCII control bytes.
-pub fn safe_link_href(attrs: [i18n.TagAttr]) -> Option<str> {
+pub fn safe_link_href(attrs: [i18n.TagAttr]) -> Option<str>
+    ensures { r => match r { .Some(s) => !s.is_empty(), .None => true } }
+{
     let i = 0u64
     while i < attrs.len() {
         if std.text.ascii_lower_str(attrs[i].name) == "href" {
-            let raw = attrs[i].value
-            if has_control_bytes(raw) {
-                return .None
-            }
-            if (try html.Url.parse(raw)).ok() is .Some(parsed) {
-                let normalized = parsed.as_str()
-                if !normalized.is_empty() {
-                    return .Some(normalized.to_owned())
-                }
-            }
-            return .None
+            return i18n.sanitize_href(attrs[i].value)
         }
         i = i + 1u64
     }
@@ -124,16 +102,16 @@ priv fn pop_matching_frame(mut stack: Vec<TagFrame>, name: str) {
     }
 }
 
-priv fn current_frame_state(stack: Vec<TagFrame>) -> (SpanKind, u32, Option<str>) {
+priv fn current_frame_state(stack: Vec<TagFrame>) -> (SpanKind, Option<str>) {
     if stack.is_empty() {
-        return (.Normal, 0u32, .None)
+        return (.Normal, .None)
     }
     let top = stack[stack.len() - 1u64]
     let href_copy: Option<str> = match top.link_href {
         .Some(v) => .Some(v.clone())
         .None => .None
     }
-    (top.kind, top.link_tag, href_copy)
+    (top.kind, href_copy)
 }
 
 priv fn style_ix_for_kind(
@@ -164,14 +142,18 @@ priv fn style_id_for_kind(
     normal_id: ui.StyleId,
     bold_id: ui.StyleId,
     italic_id: ui.StyleId,
+    underline_id: ui.StyleId,
+    strike_id: ui.StyleId,
     code_id: ui.StyleId,
     link_id: ui.StyleId,
     mark_id: ui.StyleId,
 ) -> ui.StyleId {
     match kind {
-        .Normal | .Underline | .Strike => normal_id
+        .Normal => normal_id
         .Bold => bold_id
         .Italic => italic_id
+        .Underline => underline_id
+        .Strike => strike_id
         .Code => code_id
         .Link => link_id
         .Mark => mark_id
@@ -214,14 +196,14 @@ priv fn flatten_parts(parts: [i18n.MessagePart]) -> Vec<FlattenedSpan> {
     while i < parts.len() {
         match parts[i] {
             .Text(s) => {
-                let (kind, _, href_opt) = current_frame_state(stack)
+                let (kind, href_opt) = current_frame_state(stack)
                 push_flattened_text(mut spans, s, kind, move href_opt)
             }
             .OpenTag { name, attrs } => {
                 if stack.len() >= i18n.MAX_TEMPLATE_DEPTH {
                     overflow_depth = overflow_depth + 1u64
                 } else {
-                    let (parent_kind, parent_tag, parent_href) = current_frame_state(stack)
+                    let (parent_kind, parent_href) = current_frame_state(stack)
                     let next_kind = parent_kind
                     let next_href = parent_href
                     if classify_open_tag(name) is .Some(tag_kind) {
@@ -237,7 +219,6 @@ priv fn flatten_parts(parts: [i18n.MessagePart]) -> Vec<FlattenedSpan> {
                     stack.push(TagFrame {
                         orig_name: name.clone(),
                         kind: next_kind,
-                        link_tag: parent_tag,
                         link_href: next_href,
                     })
                 }
@@ -251,7 +232,7 @@ priv fn flatten_parts(parts: [i18n.MessagePart]) -> Vec<FlattenedSpan> {
             }
             .StandaloneTag { name, attrs: _ } => {
                 if std.text.ascii_lower_str(name) == "br" {
-                    let (kind, _, href_opt) = current_frame_state(stack)
+                    let (kind, href_opt) = current_frame_state(stack)
                     push_flattened_text(mut spans, "\n", kind, move href_opt)
                 }
             }
@@ -283,66 +264,22 @@ pub fn parts_to_rich_doc(
     let link_ix = doc.push_style(palette.link)?
     let mark_ix = doc.push_style(palette.mark)?
 
+    let spans = flatten_parts(parts)
     let links: Vec<str> = []
-    let stack: Vec<TagFrame> = []
-    let overflow_depth = 0u64
     let i = 0u64
-    while i < parts.len() {
-        match parts[i] {
-            .Text(s) => {
-                if !s.is_empty() {
-                    let (kind, active_tag, _) = current_frame_state(stack)
-                    let style_ix = style_ix_for_kind(
-                        kind, normal_ix, bold_ix, italic_ix, underline_ix, strike_ix, code_ix, link_ix, mark_ix,
-                    )
-                    let _ = doc.push_text_tagged(s, style_ix, active_tag)?
-                }
+    while i < spans.len() {
+        let span = spans[i]
+        let style_ix = style_ix_for_kind(
+            span.kind, normal_ix, bold_ix, italic_ix, underline_ix, strike_ix, code_ix, link_ix, mark_ix,
+        )
+        let active_tag = match span.link_href {
+            .Some(href) => {
+                links.push(href.clone())
+                links.len().to_u32()
             }
-            .OpenTag { name, attrs } => {
-                if stack.len() >= i18n.MAX_TEMPLATE_DEPTH {
-                    overflow_depth = overflow_depth + 1u64
-                } else {
-                    let (parent_kind, parent_tag, parent_href) = current_frame_state(stack)
-                    let next_kind = parent_kind
-                    let next_tag = parent_tag
-                    let next_href = parent_href
-                    if classify_open_tag(name) is .Some(tag_kind) {
-                        if tag_kind == .Link {
-                            if safe_link_href(attrs.view_of()) is .Some(safe_href) {
-                                links.push(safe_href.clone())
-                                next_tag = links.len().to_u32()
-                                next_kind = .Link
-                                next_href = .Some(safe_href)
-                            }
-                        } else {
-                            next_kind = tag_kind
-                        }
-                    }
-                    stack.push(TagFrame {
-                        orig_name: name.clone(),
-                        kind: next_kind,
-                        link_tag: next_tag,
-                        link_href: next_href,
-                    })
-                }
-            }
-            .CloseTag { name } => {
-                if overflow_depth > 0u64 {
-                    overflow_depth = overflow_depth - 1u64
-                } else {
-                    pop_matching_frame(mut stack, name)
-                }
-            }
-            .StandaloneTag { name, attrs: _ } => {
-                if std.text.ascii_lower_str(name) == "br" {
-                    let (kind, active_tag, _) = current_frame_state(stack)
-                    let style_ix = style_ix_for_kind(
-                        kind, normal_ix, bold_ix, italic_ix, underline_ix, strike_ix, code_ix, link_ix, mark_ix,
-                    )
-                    let _ = doc.push_text_tagged("\n", style_ix, active_tag)?
-                }
-            }
+            .None => 0u32
         }
+        let _ = doc.push_text_tagged(span.text, style_ix, active_tag)?
         i = i + 1u64
     }
     .Ok(RichDocOutput { doc, links })
@@ -361,6 +298,8 @@ pub fn render_parts<Msg>(
     let normal_id = view.style(locale_style(locale, palette.normal))
     let bold_id = view.style(locale_style(locale, palette.bold))
     let italic_id = view.style(locale_style(locale, palette.italic))
+    let underline_id = view.style(locale_style(locale, palette.underline))
+    let strike_id = view.style(locale_style(locale, palette.strike))
     let code_id = view.style(locale_style(locale, palette.code))
     let link_id = view.style(locale_style(locale, palette.link))
     let mark_id = view.style(locale_style(locale, palette.mark))
@@ -370,7 +309,9 @@ pub fn render_parts<Msg>(
         let i = 0u64
         while i < spans.len() {
             let span = spans[i]
-            let sid = style_id_for_kind(span.kind, normal_id, bold_id, italic_id, code_id, link_id, mark_id)
+            let sid = style_id_for_kind(
+                span.kind, normal_id, bold_id, italic_id, underline_id, strike_id, code_id, link_id, mark_id,
+            )
             if i == 0u64 {
                 v.text("0", span.text, sid)
             } else {
@@ -396,6 +337,8 @@ pub fn render_parts_interactive<Msg>(
     let normal_id = view.style(locale_style(locale, palette.normal))
     let bold_id = view.style(locale_style(locale, palette.bold))
     let italic_id = view.style(locale_style(locale, palette.italic))
+    let underline_id = view.style(locale_style(locale, palette.underline))
+    let strike_id = view.style(locale_style(locale, palette.strike))
     let code_id = view.style(locale_style(locale, palette.code))
     let link_id = view.style(locale_style(locale, palette.link))
     let mark_id = view.style(locale_style(locale, palette.mark))
@@ -410,7 +353,9 @@ pub fn render_parts_interactive<Msg>(
             if span.link_href is .Some(href) {
                 view.action_styled(span.text, link_id, on_link(href))
             } else {
-                let sid = style_id_for_kind(span.kind, normal_id, bold_id, italic_id, code_id, link_id, mark_id)
+                let sid = style_id_for_kind(
+                    span.kind, normal_id, bold_id, italic_id, underline_id, strike_id, code_id, link_id, mark_id,
+                )
                 view.label_styled(span.text, sid)
             }
             i = i + 1u64

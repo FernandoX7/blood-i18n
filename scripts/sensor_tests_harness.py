@@ -16,7 +16,8 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from markdown_links import check_markdown_links  # noqa: E402
+from arch_docs import check_member_docstrings  # noqa: E402
+from markdown_links import check_markdown_links, check_readme_parity  # noqa: E402
 from yaml_frontmatter import parse_yaml_frontmatter  # noqa: E402
 
 
@@ -88,19 +89,22 @@ class YamlFrontmatterDifferentialTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            for label, content in cases:
+            rb_docs = None
+            if ruby:
+                fms = [c.split("\n", 1)[1].split("\n---", 1)[0] + "\n" for _, c in cases]
+                rb_json = subprocess.check_output(
+                    [ruby, "-ryaml", "-rjson", "-e", "puts JSON.generate(JSON.parse(STDIN.read).map { |s| YAML.safe_load(s) })"],
+                    input=json.dumps(fms),
+                    text=True,
+                )
+                rb_docs = json.loads(rb_json)
+            for idx, (label, content) in enumerate(cases):
                 p = tmp / f"{label}.md"
                 p.write_text(content, encoding="utf-8")
                 parsed, err = parse_yaml_frontmatter(p, tmp)
                 self.assertIsNone(err, f"{label}: unexpected parse error: {err}")
-                if ruby:
-                    fm_only = content.split("\n", 1)[1].split("\n---", 1)[0] + "\n"
-                    rb_json = subprocess.check_output(
-                        [ruby, "-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.safe_load(STDIN.read))"],
-                        input=fm_only,
-                        text=True,
-                    )
-                    self.assertEqual(parsed, json.loads(rb_json), f"{label}: mismatch vs ruby -ryaml")
+                if rb_docs is not None:
+                    self.assertEqual(parsed, rb_docs[idx], f"{label}: mismatch vs ruby -ryaml")
 
     def test_whitespace_only_skill_description_rejected(self) -> None:
         for desc_yaml in ('description: "   "\n', "description: >-\n     \n"):
@@ -233,3 +237,60 @@ class VendorStaleClaimsAndLinksTests(unittest.TestCase):
             h_warns: list[str] = []
             HARNESS.check_line_limits_and_hygiene(["docs/hygiene.md"], h_warns, h_errs, root)
             self.assertEqual(len(h_errs), 3)
+
+    def test_commit_msg_hook_arch_docs_and_badge_row_guard(self) -> None:
+        hook = REPO_ROOT / ".githooks" / "commit-msg"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            msg = root / "COMMIT_EDITMSG"
+            for ok_subj in ("feat(core): add helper\n", "fix!: drop old behavior\n", "Merge branch 'main'\n", "Revert \"x\"\n"):
+                msg.write_text(ok_subj, encoding="utf-8")
+                r = subprocess.run(["bash", str(hook), str(msg)], capture_output=True, text=True, check=False)
+                self.assertEqual(r.returncode, 0, f"commit-msg rejected valid {ok_subj!r}: {r.stderr}")
+            for bad_subj in ("Update README\n", "wip: stuff\n", "feat(): empty scope\n"):
+                msg.write_text(bad_subj, encoding="utf-8")
+                r = subprocess.run(["bash", str(hook), str(msg)], capture_output=True, text=True, check=False)
+                self.assertNotEqual(r.returncode, 0, f"commit-msg accepted invalid {bad_subj!r}")
+
+            # arch_docs.py must reject undocumented pub struct field, pub enum variant, and pub service op.
+            (root / "pkg" / "demo").mkdir(parents=True)
+            (root / "pkg" / "demo" / "a.blood").write_text(
+                "namespace demo\n"
+                "/// S\npub struct S {\n    pub x: u64\n}\n"
+                "/// E\npub enum E {\n    A\n}\n"
+                "/// Svc\npub service Svc {\n    fn op1() -> u64;\n}\n",
+                encoding="utf-8",
+            )
+            d_errs: list[str] = []
+            check_member_docstrings(d_errs, root)
+            self.assertEqual(len(d_errs), 3, d_errs)
+
+            # markdown_links.py must reject GUIDE.md injected inside a shields.io badge <p> block.
+            (root / "assets").mkdir()
+            (root / "docs" / "i18n").mkdir(parents=True)
+            (root / "assets" / "blood-i18n-mark.svg").write_text("<svg/>\n", encoding="utf-8")
+            (root / "workspace.blood").write_text('Workspace { toolchain: "0.0.26" }\n', encoding="utf-8")
+            (root / "pkg" / "i18n").mkdir(parents=True)
+            (root / "pkg" / "i18n" / "package.blood").write_text('Package { name: "i18n" version: "1.0.0" }\n', encoding="utf-8")
+            for d in ("GUIDE.md", "ARCHITECTURE.md", "CONFORMANCE.md", "ROADMAP.md"):
+                (root / "docs" / d).write_text("# Doc\n", encoding="utf-8")
+            langs = ("es", "zh-hans", "hi", "fr", "de", "ja", "pt-br", "nl", "ko", "pl", "it", "ru", "tr", "id")
+            all_r = " ".join(f"[{lg}](docs/i18n/README.{lg}.md)" for lg in langs)
+            (root / "README.md").write_text(
+                '<p><img src="https://img.shields.io/badge/a-b"><a href="docs/GUIDE.md">G</a></p>\n'
+                '![m](assets/blood-i18n-mark.svg) [A](docs/ARCHITECTURE.md) [C](docs/CONFORMANCE.md) [R](docs/ROADMAP.md)\n'
+                f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" {all_r}\n',
+                encoding="utf-8",
+            )
+            for lg in langs:
+                others = " ".join(f"[{o}](README.{o}.md)" for o in langs if o != lg)
+                (root / "docs" / "i18n" / f"README.{lg}.md").write_text(
+                    '![m](../../assets/blood-i18n-mark.svg) [G](../GUIDE.md) [A](../ARCHITECTURE.md) [C](../CONFORMANCE.md) [R](../ROADMAP.md)\n'
+                    f'https://tinyblood.com/ toolchain: "0.0.26" tag: "v1.0.0" path: "pkg/i18n" [en](../../README.md) {others}\n',
+                    encoding="utf-8",
+                )
+            rf = ["README.md"] + [f"docs/i18n/README.{lg}.md" for lg in langs]
+            p_errs: list[str] = []
+            rl = check_markdown_links(rf, p_errs, root)
+            check_readme_parity(rl, p_errs, root)
+            self.assertTrue(any("not the badge row" in e for e in p_errs), p_errs)

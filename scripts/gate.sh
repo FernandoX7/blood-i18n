@@ -18,7 +18,7 @@ done
 echo "==> [2/8] blood check"
 blood check
 
-echo "==> [3/8] blood lint --dead + lexicon zero-findings check"
+echo "==> [3/8] blood lint --dead + lexicon zero-findings + 100% /// docstring gate"
 blood lint --dead \
   --entry i18n.bench_locale_parse \
   --entry i18n.bench_negotiate_lookup \
@@ -79,6 +79,7 @@ else:
     sys.exit("error: blood lint --json returned unexpected empty or non-object payload")
 print("ok: blood lint (lexicon: true) reported 0 findings")
 PY
+python3 -B scripts/arch_docs.py
 
 echo "==> [4/8] blood test (dev + VM fuzz seeds)"
 blood test

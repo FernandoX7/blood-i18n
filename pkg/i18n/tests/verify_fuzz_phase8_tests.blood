@@ -138,9 +138,12 @@ test "fuzz ARB Catalog.from_arb, parse_arb_locale, to_arb, and CatalogAudit neve
     assert payload.len() <= MAX_TMS_CATALOG_LEN
     let _ = try Catalog.parse_arb_locale(payload)
     if (try Catalog.from_arb(en, en, payload)).ok() is .Some(cat) {
+        assert cat.map_capacity_bytes() <= MAX_CATALOG_MAP_BYTES
         let exported = cat.to_arb(en)
         let eb: [u8] = exported
         assert (try std.bytes.validate_utf8(eb)).is_ok()
+        let reparsed = try Catalog.from_arb(en, en, exported)
+        assert reparsed.is_ok()
         let _ = CatalogAudit.default().verify(cat)
     }
 }
@@ -151,10 +154,13 @@ test "fuzz XLIFF 2.0 Catalog.from_xliff and to_xliff resist XXE/malformed XML an
     let payload = fuzz_xliff_payload(mut t)
     assert payload.len() <= MAX_TMS_CATALOG_LEN
     if (try Catalog.from_xliff(payload)).ok() is .Some(cat) {
+        assert cat.map_capacity_bytes() <= MAX_CATALOG_MAP_BYTES
         let de = fuzz_loc("de-DE")
         let exported = cat.to_xliff(de)
         let eb: [u8] = exported
         assert (try std.bytes.validate_utf8(eb)).is_ok()
+        let reparsed = try Catalog.from_xliff(exported)
+        assert reparsed.is_ok()
     }
 }
 
@@ -171,8 +177,11 @@ test "fuzz Gettext .po Catalog.from_po, merge_po_with, and to_po never trap" (se
     }
     let cat = Catalog.new(loc)
     if (try cat.merge_po_with(loc, payload, opts)).is_ok() {
+        assert cat.map_capacity_bytes() <= MAX_CATALOG_MAP_BYTES
         let exported = cat.to_po(loc)
         let eb: [u8] = exported
         assert (try std.bytes.validate_utf8(eb)).is_ok()
+        let reparsed = try Catalog.from_po(loc, loc, exported)
+        assert reparsed.is_ok()
     }
 }

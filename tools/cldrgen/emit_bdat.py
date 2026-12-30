@@ -28,7 +28,6 @@ from cldr_common import (
     fnv1a_64,
     pack_iso3_u32,
     pack_lang_u64,
-    pack_qual_u32,
     pack_region_u32,
     pack_script_u32,
     try_split_locale_key,

@@ -52,7 +52,7 @@ priv struct Mf2Message {
 /// Detects whether `template` uses Unicode MessageFormat 2.0 syntax (`.input`, `.local`,
 /// `.match`, or top-level `{$var}`, `{#tag}`, `{/tag}`, `{|lit|}`, `{:fn}`, `{lit :fn}`,
 /// `{lit @attr}`) rather than ICU1.
-priv fn is_mf2_template(template: str) -> bool {
+pub fn is_mf2_template(template: str) -> bool {
     let raw: [u8] = template
     let n = raw.len()
     let p = mf2_skip_o(raw, 0u64, n)

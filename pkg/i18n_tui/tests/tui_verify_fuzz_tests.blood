@@ -1,0 +1,125 @@
+/// Security regressions, `@budget(max_heap_allocs: 0)` guards, `verify.property` proofs,
+/// and `@tag("fuzz")` VM tape fuzzers for `i18n.tui`.
+namespace i18n.tui
+
+test "i18n.tui suppresses styling on blocked links and mirrors rtl_text_options symmetrically" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+
+    // P0: Blocked javascript: link must emit ZERO blue SGR (\x1b[34m) and ZERO OSC 8 under default colored options.
+    let bad_parts = [
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: "javascript:alert(1)" }],
+        },
+        i18n.MessagePart.Text("Click"),
+        i18n.MessagePart.CloseTag { name: "link" },
+    ]
+    let ansi = parts_to_ansi(bad_parts, AnsiRenderOptions.default())
+    assert ansi == "Click"
+    assert !std.text.contains(ansi, "\u{001B}")
+
+    // P0: Blocked link in tui.View must NOT inherit theme.link underline or blue foreground.
+    let app = tui.TestApp.new<i32>(30u16, 2u16)
+    let _ = app.draw(|mut v| {
+        render_parts(mut v, en, bad_parts)
+    })
+    assert app.contains("Click")
+    assert app.rt.view.decl.span_links.is_empty()
+    assert (app.rt.view.decl.span_attr[0u64] & ui.tokens.ATTR_UNDERLINE) == 0u16
+    assert app.rt.view.decl.spans[0u64].fg == ui.tokens.PackedColor.default().raw()
+
+    // P0: rtl_text_options mirrors both .Start -> .End AND .End -> .Start symmetrically.
+    assert rtl_text_options(ar, tui.TextOptions { align: .Start }).align == .End
+    assert rtl_text_options(ar, tui.TextOptions { align: .End }).align == .Start
+    assert rtl_text_options(ar, tui.TextOptions { align: .Center }).align == .Center
+    assert rtl_text_options(en, tui.TextOptions { align: .End }).align == .End
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_tui_rtl_and_plain_ansi(
+    ar: i18n.Locale,
+    parts: [i18n.MessagePart],
+    mut out: std.bytes.Bytes,
+) -> u64 {
+    let acc = 0u64
+    if rtl_text_options(ar, tui.TextOptions { align: .Start }).align == .End { acc = acc + 1u64 }
+    if rtl_text_options(ar, tui.TextOptions { align: .End }).align == .Start { acc = acc + 1u64 }
+    if rtl_box(ar, tui.Box { align: .Start, justify: .End }).align == .End { acc = acc + 1u64 }
+    out.clear()
+    parts_to_ansi_into(parts, AnsiRenderOptions.plain(), mut out)
+    acc + out.len()
+}
+
+test "i18n.tui rtl_text_options, rtl_box, and plain ASCII parts_to_ansi_into run with zero heap allocs" {
+    let ar = i18n.Locale.parse("ar-SA")?
+    let parts = [i18n.MessagePart.Text("Hello terminal")]
+    let buf = std.bytes.Bytes.with_capacity(64u64)
+    assert budget_tui_rtl_and_plain_ansi(ar, parts, mut buf) == 17u64
+    assert (try buf.to_str()).ok() == .Some("Hello terminal")
+}
+
+test "verify.property proves rtl_text_options and rtl_box are involutions" {
+    let en = i18n.Locale.parse("en-US")?
+    let ar = i18n.Locale.parse("ar-SA")?
+    let text_aligns = [ui.tokens.TextAlign.Start, ui.tokens.TextAlign.End, ui.tokens.TextAlign.Center]
+    let aligns = [tui.Align.Start, tui.Align.End, tui.Align.Center]
+    let justifies = [tui.Justify.Start, tui.Justify.End, tui.Justify.Center, tui.Justify.SpaceBetween]
+
+    verify.property(verify.TrialOptions { seed: 413u64, trials: 100u64, name: "tui_rtl_involution" }) { mut t =>
+        let loc = if t.pick(2u64) == 0u64 { en.clone() } else { ar.clone() }
+        let ta = text_aligns[t.pick(text_aligns.len())]
+        let a = aligns[t.pick(aligns.len())]
+        let j = justifies[t.pick(justifies.len())]
+        let opts = tui.TextOptions { align: ta }
+        let b = tui.Box { align: a, justify: j }
+        rtl_text_options(loc, rtl_text_options(loc, opts)) == opts
+            && rtl_box(loc, rtl_box(loc, b)) == b
+    }
+}
+
+@tag("fuzz")
+test "fuzz i18n.tui sanitize_terminal_text, sanitize_link_url, and parts_to_ansi never leak raw hazards" (_seed: u64, mut t: std.Tape) {
+    let chunks = [
+        "ok", "مرحبا", "\u{001B}[31m", "\u{001B}]8;;https://evil\u{001B}\\",
+        "\u{202E}", "\u{2066}", "\u{0085}", "\u{009B}", "\r\n", "\0", "\u{007F}",
+    ]
+    let sb = std.text.Builder.with_capacity(64u64)
+    let sn = t.uint_span(0u64, 8u64)
+    let si = 0u64
+    while si < sn { sb.push_str(chunks[t.pick(chunks.len())]); si = si + 1u64 }
+    let payload = sb.finish()
+
+    let safe_txt = sanitize_terminal_text(payload)
+    assert !std.text.contains(safe_txt, "\u{001B}")
+    assert !std.text.contains(safe_txt, "\u{202E}")
+    assert !std.text.contains(safe_txt, "\u{009B}")
+
+    let urls = [
+        "https://example.com", "/docs", "javascript:alert(1)",
+        "https://evil/\u{001B}]8;;x", "https://evil/\u{202E}", "data:text/html,x", "",
+    ]
+    let url = urls[t.pick(urls.len())]
+    if sanitize_link_url(url) is .Some(clean_url) {
+        let low = std.text.ascii_lower_str(clean_url)
+        assert !low.starts_with("javascript:")
+        assert !low.starts_with("data:")
+        assert !std.text.contains(clean_url, "\u{001B}")
+        assert !std.text.contains(clean_url, "\u{202E}")
+    }
+
+    let parts = [
+        i18n.MessagePart.OpenTag {
+            name: "link",
+            attrs: [i18n.TagAttr { name: "href", value: url.clone() }],
+        },
+        i18n.MessagePart.Text(payload),
+        i18n.MessagePart.CloseTag { name: "link" },
+    ]
+    let plain_out = parts_to_ansi(parts, AnsiRenderOptions.plain())
+    assert !std.text.contains(plain_out, "\u{001B}")
+    assert !std.text.contains(plain_out, "\u{202E}")
+    let color_out = parts_to_ansi(parts, AnsiRenderOptions.default())
+    assert !std.text.contains(color_out, "javascript:")
+    assert !std.text.contains(color_out, "\u{202E}")
+}

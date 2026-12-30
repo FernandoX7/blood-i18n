@@ -317,3 +317,80 @@ pub fn Translator.region_name(tr: Translator, region_code: str) -> Option<str> {
 pub fn Translator.parse_decimal(tr: Translator, input: str) -> decimal.Decimal fails { Error } {
     parse_decimal(tr.loc, input)?
 }
+
+/// Formats an exact `decimal.Decimal` measurement with localized CLDR unit patterns.
+pub fn Translator.measure(tr: Translator, value: decimal.Decimal, unit: MeasureUnit, options: MeasureOptions) -> str {
+    format_measure(tr.loc, value, unit, options)
+}
+
+/// Zero-allocation buffer writer for CLDR `MeasureUnit` formatting.
+pub fn Translator.measure_into(
+    tr: Translator,
+    value: decimal.Decimal,
+    unit: MeasureUnit,
+    options: MeasureOptions,
+    mut out: std.bytes.Bytes,
+) {
+    format_measure_into(tr.loc, value, unit, options, mut out)
+}
+
+/// Formats structured `DurationFields` according to `style`.
+pub fn Translator.duration(tr: Translator, fields: DurationFields, style: DurationStyle) -> str {
+    format_duration(tr.loc, fields, style)
+}
+
+/// Formats a civil date using a CLDR `DateSkeleton`.
+pub fn Translator.date_skeleton(tr: Translator, d: std.time.Date, skeleton: DateSkeleton) -> str {
+    format_date_skeleton(tr.loc, d, skeleton)
+}
+
+/// Formats a localized numeric range (collapsing identical rounded endpoints).
+pub fn Translator.number_range(tr: Translator, start: decimal.Decimal, end: decimal.Decimal, options: NumberOptions) -> str {
+    format_number_range(tr.loc, start, end, options)
+}
+
+/// Formats a localized currency range (collapsing identical rounded endpoints).
+pub fn Translator.currency_range(
+    tr: Translator,
+    start: decimal.Decimal,
+    end: decimal.Decimal,
+    code: CurrencyCode,
+    options: CurrencyOptions,
+) -> str {
+    format_currency_range(tr.loc, start, end, code, options)
+}
+
+/// Formats a localized civil date interval using a CLDR `DateRangeSkeleton`.
+pub fn Translator.date_range(tr: Translator, start: std.time.Date, end: std.time.Date, skeleton: DateRangeSkeleton) -> str {
+    format_date_range(tr.loc, start, end, skeleton)
+}
+
+/// Constructs a locale-aware UCA `Collator` bound to this translator's locale.
+pub fn Translator.collator(tr: Translator, options: CollatorOptions) -> Collator {
+    Collator.new(tr.loc, options)
+}
+
+/// Converts `input` to locale-aware uppercase (Turkish/Azerbaijani `i`/`İ`, German `ß` -> `"SS"`).
+pub fn Translator.to_upper(tr: Translator, input: str) -> str {
+    to_upper(tr.loc, input)
+}
+
+/// Converts `input` to locale-aware lowercase (Turkish `I` -> `ı`, Greek final sigma `ς`).
+pub fn Translator.to_lower(tr: Translator, input: str) -> str {
+    to_lower(tr.loc, input)
+}
+
+/// Converts `input` to locale-aware titlecase (Dutch `"IJ"`, Turkish/Lithuanian rules).
+pub fn Translator.to_title(tr: Translator, input: str) -> str {
+    to_title(tr.loc, input)
+}
+
+/// Returns the localized ISO 15924 script display name of `script_code` in this translator's locale.
+pub fn Translator.script_name(tr: Translator, script_code: str) -> Option<str> {
+    script_name(tr.loc, script_code)
+}
+
+/// Creates a locale-aware UAX #29 `SentenceSegmenter` for `text` using this translator's locale.
+pub fn Translator.sentence_segmenter(tr: Translator, text: view str) -> SentenceSegmenter {
+    SentenceSegmenter { text, pos: 0u64, sup_lang: .Some(tr.loc.language), sb8_from: 0u64, sb8_to: 0u64, sb8_lower: false }
+}

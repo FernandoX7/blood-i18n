@@ -25,3 +25,7 @@ re:\bstd\.bytes\.Writer\b
 
 # Retired handwritten table module replaced by offline CLDR v48 generator (data/cldr_display.blood)
 display_names_data.blood
+
+# Retired scratch-slot CLI flags and typo CLI flags
+re:--slot\s+m1_
+re:cldrgen\.py[^\n]*\s--bdat\b

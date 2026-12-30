@@ -62,7 +62,8 @@ priv fn date_range_diff(start: std.time.Date, end: std.time.Date, skeleton: Date
             else { .None }
         }
         .MMMd => {
-            if start.month != end.month { .Some(.Month) }
+            if start.year != end.year { .Some(.Year) }
+            else if start.month != end.month { .Some(.Month) }
             else if start.day != end.day { .Some(.Day) }
             else { .None }
         }
@@ -108,12 +109,13 @@ pub fn format_date_range_into(
         format_date_skeleton_into(locale, start, date_range_single_skeleton(skeleton), mut out)
         return
     }
-    let (kind, sub) = interval_kind_and_sub(locale, skeleton, diff)
+    let eff_skeleton = if skeleton == .MMMd && diff == .Year { DateRangeSkeleton.YMMMd } else { skeleton }
+    let (kind, sub) = interval_kind_and_sub(locale, eff_skeleton, diff)
     let (off, len) = cldr_interval_span(locale, kind, sub)
     let ztime = std.time.TimeOfDay { hour: 0u8, minute: 0u8, second: 0u8, nano: 0u32 }
     let s_dt = std.time.DateTime { date: start, time: ztime }
     let e_dt = std.time.DateTime { date: end, time: ztime }
-    render_ldml_pattern_baked_into(locale, s_dt, e_dt, true, CLDR_IV_STRS[off..(off + len)], mut out)
+    render_ldml_pattern_baked_into(locale, s_dt, e_dt, true, CLDR_SKEL_IV_STRS[off..(off + len)], mut out)
 }
 
 /// Formats a localized CLDR date range (`"Dec 26\u{2009}–\u{2009}28, 2026"`, `"Dec 28, 2026\u{2009}–\u{2009}Jan 3, 2027"`),
@@ -141,7 +143,8 @@ pub fn format_date_range_with_provider_into(
         format_date_skeleton_with_provider_into(locale, start, date_range_single_skeleton(skeleton), mut out)
         return
     }
-    let pat = DataProvider.date_interval_pattern(locale, skeleton, diff)
+    let eff_skeleton = if skeleton == .MMMd && diff == .Year { DateRangeSkeleton.YMMMd } else { skeleton }
+    let pat = DataProvider.date_interval_pattern(locale, eff_skeleton, diff)
     let pb: [u8] = pat
     let ztime = std.time.TimeOfDay { hour: 0u8, minute: 0u8, second: 0u8, nano: 0u32 }
     let s_dt = std.time.DateTime { date: start, time: ztime }
@@ -178,7 +181,7 @@ pub fn format_time_range_into(
     let e_dt = std.time.DateTime { date: d0, time: end }
     let (kind, sub) = interval_kind_and_sub(locale, .TimeShort, diff)
     let (off, len) = cldr_interval_span(locale, kind, sub)
-    render_ldml_pattern_baked_into(locale, s_dt, e_dt, true, CLDR_IV_STRS[off..(off + len)], mut out)
+    render_ldml_pattern_baked_into(locale, s_dt, e_dt, true, CLDR_SKEL_IV_STRS[off..(off + len)], mut out)
 }
 
 /// Formats a localized CLDR time interval (`"9:00\u{2009}–\u{2009}11:30\u{202F}AM"`, `"09:00–11:30 Uhr"`),

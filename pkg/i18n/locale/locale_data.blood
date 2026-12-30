@@ -184,11 +184,6 @@ priv fn lookup_baked_num_sym(locale: Locale, ns: NumberingSystem) -> Option<Numb
 /// locale-specific minus signs (e.g. `U+2212` `−` for `fa`/`sv`/`fi`/`nb`), and regional
 /// grouping overrides (`hi-IN`, `en-IN`, `de-CH`, `es-MX`, `ar-MA`). Zero heap allocs.
 pub fn number_symbols(locale: Locale) -> NumberSymbols {
-    if locale.extensions.numbering_system().is_none() {
-        if cldr_fast_num_sym(locale) is .Some(fast) {
-            return fast
-        }
-    }
     let ns = effective_numbering_system(locale)
     if lookup_baked_num_sym(locale, ns) is .Some(syms) {
         return syms

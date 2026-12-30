@@ -27,15 +27,19 @@ pub fn RichTheme.default() -> RichTheme {
     RichTheme {}
 }
 
-/// Adjusts `options.align` to `.End` when `locale.is_rtl()` and `options.align == .Start`.
+/// Mirrors `.Start` and `.End` alignment on `options` when `locale.is_rtl()`, leaving
+/// `.Center` unchanged.
 pub fn rtl_text_options(
     locale: i18n.Locale,
     options: tui.TextOptions = tui.TextOptions {},
 ) -> tui.TextOptions {
-    if locale.is_rtl() && options.align == .Start {
-        tui.TextOptions { align: .End, ..options }
-    } else {
-        options
+    if !locale.is_rtl() {
+        return options
+    }
+    match options.align {
+        .Start => tui.TextOptions { align: .End, ..options }
+        .End => tui.TextOptions { align: .Start, ..options }
+        _ => options
     }
 }
 
@@ -157,6 +161,9 @@ pub fn render_parts<Msg>(
                         extract_link_href(attrs.view_of())
                     } else {
                         .None
+                    }
+                    if kind is .Link && safe_url.is_none() {
+                        kind = .Other
                     }
                     stack.push(ViewTagFrame {
                         orig: name.clone(),

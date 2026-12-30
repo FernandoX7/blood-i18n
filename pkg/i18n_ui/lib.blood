@@ -3,7 +3,7 @@
 namespace i18n.ui
 
 /// Semantic version string of the `i18n.ui` companion package.
-pub const VERSION: str = "1.0.0"
+pub const VERSION: str = "1.1.0"
 
 /// Semantic `ui.tokens.TextStyle` palette used by `parts_to_rich_doc` when lowering
 /// structured `i18n.MessagePart` spans into a `ui.tokens.RichDoc`.
@@ -80,11 +80,13 @@ pub struct StylePalette {
     pub link: ui.Style
     /// Style for `{#mark}` spans.
     pub mark: ui.Style
+    /// Style for `{#underline}` / `{#u}` spans (defaults to plain body style for `v1.0.0` literal compatibility).
+    pub underline: ui.Style = ui.Style { font: ui.Font.body() }
+    /// Style for `{#strike}` / `{#del}` / `{#s}` spans (defaults to plain body style for `v1.0.0` literal compatibility).
+    pub strike: ui.Style = ui.Style { font: ui.Font.body() }
 }
 
-/// Returns the default `StylePalette` built from `ui.Theme.light()`.
-pub fn StylePalette.default() -> StylePalette {
-    let theme = ui.Theme.light()
+priv fn style_palette_from_theme(theme: ui.Theme, mark_bg: ui.Color) -> StylePalette {
     StylePalette {
         normal: ui.Style {
             font: ui.Font.body(),
@@ -111,10 +113,28 @@ pub fn StylePalette.default() -> StylePalette {
         },
         mark: ui.Style {
             font: ui.Font { face: ui.FACE_SEMIBOLD, explicit_face: true },
-            bg: .Some(ui.Color.from_rgb(0xfef08au32, 1.0)),
+            bg: .Some(mark_bg),
             color: .Some(theme.text),
             radius: 2.0,
             pad: ui.Insets.xy(2.0, 0.0),
         },
+        underline: ui.Style {
+            font: ui.Font { face: ui.FACE_MEDIUM, explicit_face: true },
+            color: .Some(theme.text),
+        },
+        strike: ui.Style {
+            font: ui.Font { face: ui.FACE_LIGHT, explicit_face: true },
+            color: .Some(theme.subtle),
+        },
     }
+}
+
+/// Returns the default `StylePalette` built from `ui.Theme.light()`.
+pub fn StylePalette.default() -> StylePalette {
+    style_palette_from_theme(ui.Theme.light(), ui.Color.from_rgb(0xfef08au32, 1.0))
+}
+
+/// Returns a dark-surface `StylePalette` built from `ui.Theme.dark()`.
+pub fn StylePalette.dark() -> StylePalette {
+    style_palette_from_theme(ui.Theme.dark(), ui.Color.from_rgb(0x713f12u32, 1.0))
 }

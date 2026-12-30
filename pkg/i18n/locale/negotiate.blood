@@ -65,14 +65,39 @@ pub fn negotiate_lookup(header: str, supported: [Locale], default_locale: Locale
     negotiate_lookup_ranges(ranges.view_of(), supported, default_locale)
 }
 
+/// RFC 4647 Lookup returning `.Some(locale)` when `header` matches a supported locale
+/// (honoring `;q=0` exclusions, script compatibility, and wildcard `*`) or `.None` if no match.
+pub fn negotiate_lookup_opt(header: str, supported: [Locale]) -> Option<Locale> {
+    let ranges = parse_accept_language(header)
+    negotiate_lookup_ranges_opt(ranges.view_of(), supported)
+}
+
+/// RFC 4647 Lookup operating on pre-parsed `LanguageRange` values, returning `.None`
+/// when no explicit language range matches `supported` (wildcard `*` yields `.None`
+/// so layered negotiators such as HTTP middleware can fall through to `.Default`).
+pub fn negotiate_lookup_ranges_opt(
+    ranges: [LanguageRange],
+    supported: [Locale],
+) -> Option<Locale> {
+    negotiate_lookup_ranges_core(ranges, supported, .None)
+}
+
 /// RFC 4647 Lookup operating on pre-parsed `LanguageRange` values.
 pub fn negotiate_lookup_ranges(
     ranges: [LanguageRange],
     supported: [Locale],
     default_locale: Locale,
 ) -> Locale {
+    negotiate_lookup_ranges_core(ranges, supported, .Some(default_locale.clone())) ?? default_locale.clone()
+}
+
+priv fn negotiate_lookup_ranges_core(
+    ranges: [LanguageRange],
+    supported: [Locale],
+    prefer_default: Option<Locale>,
+) -> Option<Locale> {
     if supported.is_empty() {
-        return default_locale.clone()
+        return .None
     }
 
     let i = 0u64
@@ -84,28 +109,31 @@ pub fn negotiate_lookup_ranges(
         }
         match r.locale {
             .None => {
-                // Wildcard '*': prefer default_locale if supported and not excluded.
-                if is_in_supported(default_locale, supported) && !is_excluded_for_wildcard(default_locale, ranges) {
-                    return default_locale.clone()
-                }
-                let j = 0u64
-                while j < supported.len() {
-                    if !is_excluded_for_wildcard(supported[j], ranges) {
-                        return supported[j].clone()
+                // Wildcard '*': only resolves when a caller default is supplied (`negotiate_lookup_ranges`).
+                // In `_opt` mode, wildcard yields no explicit match so layered callers fall back to `.Default`.
+                if prefer_default is .Some(def_loc) {
+                    if is_in_supported(def_loc, supported) && !is_excluded_for_wildcard(def_loc, ranges) {
+                        return .Some(def_loc.clone())
                     }
-                    j = j + 1u64
+                    let j = 0u64
+                    while j < supported.len() {
+                        if !is_excluded_for_wildcard(supported[j], ranges) {
+                            return .Some(supported[j].clone())
+                        }
+                        j = j + 1u64
+                    }
                 }
             }
             .Some(req) => {
                 if match_single_range(req, supported, ranges) is .Some(found) {
-                    return found
+                    return .Some(found)
                 }
             }
         }
         i = i + 1u64
     }
 
-    default_locale.clone()
+    .None
 }
 
 /// RFC 4647 Filtering: returns the ranked, deduplicated subset of `supported`
@@ -368,7 +396,9 @@ priv fn parse_accept_item(raw: [u8], header: str, start: u64, end: u64) -> Optio
 }
 
 /// Parses RFC 9110 `qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )` into `0..=1000`.
-priv fn parse_qvalue(raw: [u8], s: u64, e: u64) -> Option<u16> {
+priv fn parse_qvalue(raw: [u8], s: u64, e: u64) -> Option<u16>
+    ensures { r => match r { .Some(v) => v <= 1000u16, .None => true } }
+{
     if s >= e { return .None }
     let n = e - s
     if n > 5u64 { return .None }
