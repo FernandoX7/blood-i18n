@@ -12,13 +12,24 @@ from cldr_common import (
     CORE_REGIONAL_LOCALES,
     NS_TO_ID,
     PLURAL_CAT_TO_ID,
-    escape_blood_str,
+    StringPool,
     format_blood_bytes_literal,
+    pack_lang3_u32,
     pack_region_u32,
+    pack_script_u32,
+    pack_u16_le,
+    pack_u32_le,
     split_locale_key,
     try_split_locale_key,
 )
-from emit_blood_core import StringPool, pack_lang3_u32, pack_u16_le, pack_u32_le
+
+_COMPACT_QUAL_KEYS = {
+    "bn-IN": (pack_lang3_u32("bn") | 0x01, pack_lang3_u32("bn"), pack_region_u32("IN")),
+    "es-AR": (pack_lang3_u32("es") | 0x01, pack_lang3_u32("es"), pack_region_u32("AR")),
+    "es-MX": (pack_lang3_u32("es") | 0x02, pack_lang3_u32("es"), pack_region_u32("MX")),
+    "pt-PT": (pack_lang3_u32("pt") | 0x01, pack_lang3_u32("pt"), pack_region_u32("PT")),
+    "zh-Hant": (pack_lang3_u32("zh") | 0x01, pack_lang3_u32("zh"), pack_script_u32("Hant")),
+}
 
 
 def _resolve_num_entry(ir_numbers: dict[str, dict], loc: str) -> dict | None:
@@ -54,6 +65,22 @@ def render_cldr_numbers_blood(ir: dict) -> str:
     # 2. Core number symbols (20 B/entry: u8 offsets inside the <256B symbol prefix of CLDR_NUM_STRS)
     pool = StringPool()
     core_num_locs = sorted(set(CORE_BASE_LOCALES) | set(CORE_REGIONAL_LOCALES))
+    for loc in core_num_locs:
+        entry = _resolve_num_entry(ir_nums, loc)
+        if not entry:
+            continue
+        pool.add(entry["ps"])
+        for ns_name, syms in sorted(entry["sym"].items()):
+            if ns_name not in NS_TO_ID:
+                continue
+            pool.add(syms["dec"])
+            pool.add(syms["grp"])
+            pool.add(syms["min"])
+            pool.add(syms["pct"])
+    pool.pack()
+
+    sym_sets: dict[bytes, int] = {}
+    sym_set_list: list[bytes] = []
     sym_rows: dict[tuple[int, int, int], bytes] = {}
     for loc in core_num_locs:
         entry = _resolve_num_entry(ir_nums, loc)
@@ -64,123 +91,92 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         qr = split_locale_key(loc)[1]
         gp, gs, gm = entry["grp"]
         pp = int(entry["pp"])
-        psep_o, psep_l = pool.intern(entry["ps"])
+        psep_o, psep_l = pool.ref(entry["ps"])
         for ns_name, syms in sorted(entry["sym"].items()):
             if ns_name not in NS_TO_ID:
                 continue
             ns_id = NS_TO_ID[ns_name]
-            do, dl = pool.intern(syms["dec"])
-            go, gl = pool.intern(syms["grp"])
-            mo, ml = pool.intern(syms["min"])
-            po, pl = pool.intern(syms["pct"])
+            do, dl = pool.ref(syms["dec"])
+            go, gl = pool.ref(syms["grp"])
+            mo, ml = pool.ref(syms["min"])
+            po, pl = pool.ref(syms["pct"])
             assert max(do, go, mo, po, psep_o) <= 255, "number symbol pool prefix exceeds u8"
             assert 0 <= pp <= 3 and 0 <= gp <= 7 and 0 <= gs <= 7 and 0 <= gm <= 3
             flags = (pp << 6) | (gp << 3) | gs
+            payload = bytes([flags, gm, do, dl, go, gl, mo, ml, po, pl, psep_o, psep_l])
+            set_id = sym_sets.get(payload)
+            if set_id is None:
+                set_id = len(sym_set_list)
+                assert set_id < 256, "too many unique number symbol sets"
+                sym_sets[payload] = set_id
+                sym_set_list.append(payload)
             rec = (
                 bytes([(l3 >> 16) & 0xFF, (l3 >> 8) & 0xFF, l3 & 0xFF])
                 + pack_u32_le(qr)
-                + bytes([ns_id, flags, gm, do, dl, go, gl, mo, ml, po, pl, psep_o, psep_l])
+                + bytes([ns_id, set_id])
             )
-            assert len(rec) == 20
+            assert len(rec) == 9
             sym_rows[(l3, qr, ns_id)] = rec
 
     dedup_sym_rows = [
         (k, rec) for k, rec in sorted(sym_rows.items())
-        if not (k[1] != 0 and (k[0], 0, k[2]) in sym_rows and sym_rows[(k[0], 0, k[2])][7:] == rec[7:])
+        if not (k[1] != 0 and (k[0], 0, k[2]) in sym_rows and sym_rows[(k[0], 0, k[2])][8] == rec[8])
     ]
     sym_buf = b"".join(r for _, r in dedup_sym_rows)
+    sym_sets_buf = b"".join(sym_set_list)
 
-    # 3. Core pluralized short compact patterns
-    cmp_locs = sorted(set(CORE_BASE_LOCALES) | {"zh-Hant", "pt-PT", "es-MX", "es-AR", "bn-IN"})
-    cmp_loc_keys: list[tuple[int, int, str]] = []
+    # 3. Core pluralized short compact patterns (7 B/loc index using compact 3-byte keys)
+    cmp_locs = sorted(set(CORE_BASE_LOCALES) | set(_COMPACT_QUAL_KEYS))
+    cmp_loc_keys: list[tuple[int, str]] = []
     for loc in cmp_locs:
         entry = _resolve_num_entry(ir_nums, loc)
         if entry and entry["cmp"]:
-            parts = loc.split("-")
-            cmp_loc_keys.append((pack_lang3_u32(parts[0]), split_locale_key(loc)[1], loc))
-    cmp_loc_keys.sort(key=lambda x: (x[0], x[1]))
+            k24 = _COMPACT_QUAL_KEYS[loc][0] if loc in _COMPACT_QUAL_KEYS else pack_lang3_u32(loc)
+            cmp_loc_keys.append((k24, loc))
+            for cmap in entry["cmp"].values():
+                for suf in cmap.values():
+                    pool.add(suf)
+    pool.pack()
+    cmp_loc_keys.sort(key=lambda x: x[0])
 
     cmp_idx_buf = bytearray()
     cmp_pat_buf = bytearray()
     pat_count = 0
-    for l3, qr, loc in cmp_loc_keys:
+    for k24, loc in cmp_loc_keys:
         entry = _resolve_num_entry(ir_nums, loc)
         assert entry is not None
         start_i = pat_count
         for exp_s, cmap in sorted(entry["cmp"].items(), key=lambda kv: int(kv[0])):
             ev = int(exp_s)
             if "*" in cmap:
-                so, sl = pool.intern(cmap["*"])
+                so, sl = pool.ref(cmap["*"])
                 assert 0 <= ev <= 15
                 cmp_pat_buf.extend(bytes([(ev << 4) | 0x0F]) + pack_u16_le(so) + bytes([sl]))
                 pat_count += 1
             else:
                 for cname, suf in sorted(cmap.items()):
-                    so, sl = pool.intern(suf)
+                    so, sl = pool.ref(suf)
                     assert 0 <= ev <= 15
                     cmp_pat_buf.extend(bytes([(ev << 4) | PLURAL_CAT_TO_ID[cname]]) + pack_u16_le(so) + bytes([sl]))
                     pat_count += 1
         cmp_idx_buf.extend(
-            bytes([(l3 >> 16) & 0xFF, (l3 >> 8) & 0xFF, l3 & 0xFF])
-            + pack_u32_le(qr) + pack_u16_le(start_i) + pack_u16_le(pat_count)
+            bytes([(k24 >> 16) & 0xFF, (k24 >> 8) & 0xFF, k24 & 0xFF])
+            + pack_u16_le(start_i) + pack_u16_le(pat_count)
         )
-
-    # 4. Mechanically generated O(1) static-literal fast path for core locales (zero binary searches,
-    #    zero UTF-8 pool decoding). Mathematically identical to CLDR_DEFAULT_NS + CLDR_NUM_SYMS.
-    def _num_sym_lit(loc_key: str) -> str:
-        entry = _resolve_num_entry(ir_nums, loc_key)
-        assert entry is not None
-        ns_name = entry["ns"]
-        syms = entry["sym"][ns_name]
-        pp_map = {0: ".Suffix", 1: ".SuffixSpaced", 2: ".Prefix"}
-        ns_enum = {"latn": ".Latn", "arab": ".Arab", "arabext": ".ArabExt", "deva": ".Deva", "beng": ".Beng"}
-        gp, gs, gm = entry["grp"]
-        return (
-            f"NumberSymbols {{ decimal_sep: {escape_blood_str(syms['dec'])}, "
-            f"group_sep: {escape_blood_str(syms['grp'])}, "
-            f"minus_sign: {escape_blood_str(syms['min'])}, "
-            f"percent_sign: {escape_blood_str(syms['pct'])}, "
-            f"percent_placement: {pp_map[int(entry['pp'])]}, "
-            f"percent_sep: {escape_blood_str(entry['ps'])}, "
-            f"grouping: GroupingSpec {{ primary: {gp}u8, secondary: {gs}u8, min_digits: {gm}u8 }}, "
-            f"numbering_system: {ns_enum[ns_name]} }}"
-        )
-
-    fast_num_lines = [
-        "priv fn cldr_fast_num_sym(locale: Locale) -> Option<NumberSymbols> {",
-        "    if locale.script.is_some() { return .None }",
-        "    let .Some(k) = lang_to_key24(locale.language) else { return .None }",
-        "    let reg = locale.r#region",
-        "    match k {",
-        f"        0x{pack_lang3_u32('en'):06X}u32 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('IN'):08X}u32 }}) {{ {_num_sym_lit('en-IN')} }} else {{ {_num_sym_lit('en')} }})",
-        f"        0x{pack_lang3_u32('de'):06X}u32 => .Some(if reg == .Some(Region {{ raw: 0x{pack_region_u32('CH'):08X}u32 }}) {{ {_num_sym_lit('de-CH')} }} else {{ {_num_sym_lit('de')} }})",
-        f"        0x{pack_lang3_u32('es'):06X}u32 => match reg {{ .None | .Some(Region {{ raw: 0x{pack_region_u32('ES'):08X}u32 }}) => .Some({_num_sym_lit('es')}), .Some(Region {{ raw: 0x{pack_region_u32('MX'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('US'):08X}u32 }}) => .Some({_num_sym_lit('es-MX')}), _ => .None }}",
-        f"        0x{pack_lang3_u32('ar'):06X}u32 => match reg {{ .None => .Some({_num_sym_lit('ar')}), .Some(Region {{ raw: 0x{pack_region_u32('SA'):08X}u32 }}) | .Some(Region {{ raw: 0x{pack_region_u32('EG'):08X}u32 }}) => .Some({_num_sym_lit('ar-SA')}), _ => .None }}",
-        f"        0x{pack_lang3_u32('fr'):06X}u32 => .Some({_num_sym_lit('fr')})",
-        f"        0x{pack_lang3_u32('hi'):06X}u32 => .Some({_num_sym_lit('hi')})",
-        f"        0x{pack_lang3_u32('ja'):06X}u32 | 0x{pack_lang3_u32('zh'):06X}u32 | 0x{pack_lang3_u32('ko'):06X}u32 | 0x{pack_lang3_u32('he'):06X}u32 => .Some({_num_sym_lit('ja')})",
-        f"        0x{pack_lang3_u32('nl'):06X}u32 | 0x{pack_lang3_u32('id'):06X}u32 => .Some({_num_sym_lit('nl')})",
-        f"        0x{pack_lang3_u32('ru'):06X}u32 => .Some({_num_sym_lit('ru')})",
-        f"        0x{pack_lang3_u32('pl'):06X}u32 => .Some({_num_sym_lit('pl')})",
-        "        _ => .None",
-        "    }",
-        "}",
-        "",
-    ]
 
     pool_bytes = pool.raw_bytes()
     lines = [
         f"/// @generated by tools/cldrgen from Unicode CLDR {CLDR_VERSION} (--profile core). DO NOT EDIT.",
-        f"/// CLDR v48 numbering systems ({len(sorted_ns)}), core symbols ({len(dedup_sym_rows)}), pluralized compact ({pat_count}).",
+        f"/// CLDR v48 numbering systems ({len(sorted_ns)}), core symbols ({len(dedup_sym_rows)} -> {len(sym_set_list)} sets), pluralized compact ({pat_count}).",
         "namespace i18n",
         "",
         f"priv const CLDR_DEFAULT_NS: [u8; {len(ns_buf)}] = {format_blood_bytes_literal(ns_buf)}",
         f"priv const CLDR_NUM_SYMS: [u8; {len(sym_buf)}] = {format_blood_bytes_literal(sym_buf)}",
+        f"priv const CLDR_NUM_SYM_SETS: [u8; {len(sym_sets_buf)}] = {format_blood_bytes_literal(sym_sets_buf)}",
         f"priv const CLDR_COMPACT_IDX: [u8; {len(cmp_idx_buf)}] = {format_blood_bytes_literal(bytes(cmp_idx_buf))}",
         f"priv const CLDR_COMPACT_PATS: [u8; {len(cmp_pat_buf)}] = {format_blood_bytes_literal(bytes(cmp_pat_buf))}",
         f"priv const CLDR_NUM_STRS: [u8; {len(pool_bytes)}] = {format_blood_bytes_literal(pool_bytes)}",
         "",
-        *fast_num_lines,
         "priv fn cldr_lookup_default_ns_key(lang: Language, qual_raw: u32) -> Option<u8> {",
         "    let .Some(k1) = lang_to_key24(lang) else { return .None }",
         f"    let lo = 0u64; let hi = {len(sorted_ns)}u64",
@@ -200,27 +196,27 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         f"    let lo = 0u64; let hi = {len(dedup_sym_rows)}u64",
         "    while lo < hi {",
         "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 20u64",
+        "        let off = mid * 9u64",
         "        let cl = read_u24_be(CLDR_NUM_SYMS, off)",
         "        let cq = read_u32_le(CLDR_NUM_SYMS, off + 3u64)",
         "        let cn = CLDR_NUM_SYMS[off + 7u64]",
-        "        if cl == k1 && cq == qual_raw && cn == ns_id { return .Some(off) }",
+        "        if cl == k1 && cq == qual_raw && cn == ns_id { return .Some(CLDR_NUM_SYMS[off + 8u64].to_u64() * 12u64) }",
         "        if cl < k1 || (cl == k1 && (cq < qual_raw || (cq == qual_raw && cn < ns_id))) { lo = mid + 1u64 } else { hi = mid }",
         "    }",
         "    .None",
         "}",
         "",
         "priv fn cldr_decode_num_sym(off: u64, ns: NumberingSystem) -> NumberSymbols {",
-        "    let fl = CLDR_NUM_SYMS[off + 8u64]",
+        "    let fl = CLDR_NUM_SYM_SETS[off]",
         "    let pp: PercentPlacement = match fl >> 6u8 { 1u8 => .SuffixSpaced, 2u8 => .Prefix, _ => .Suffix }",
-        "    let grp = GroupingSpec { primary: (fl >> 3u8) & 7u8, secondary: fl & 7u8, min_digits: CLDR_NUM_SYMS[off + 9u64] }",
+        "    let grp = GroupingSpec { primary: (fl >> 3u8) & 7u8, secondary: fl & 7u8, min_digits: CLDR_NUM_SYM_SETS[off + 1u64] }",
         "    NumberSymbols {",
-        "        decimal_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 10u64].to_u64(), CLDR_NUM_SYMS[off + 11u64].to_u64())",
-        "        group_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 12u64].to_u64(), CLDR_NUM_SYMS[off + 13u64].to_u64())",
-        "        minus_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 14u64].to_u64(), CLDR_NUM_SYMS[off + 15u64].to_u64())",
-        "        percent_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 16u64].to_u64(), CLDR_NUM_SYMS[off + 17u64].to_u64())",
+        "        decimal_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYM_SETS[off + 2u64].to_u64(), CLDR_NUM_SYM_SETS[off + 3u64].to_u64())",
+        "        group_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYM_SETS[off + 4u64].to_u64(), CLDR_NUM_SYM_SETS[off + 5u64].to_u64())",
+        "        minus_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYM_SETS[off + 6u64].to_u64(), CLDR_NUM_SYM_SETS[off + 7u64].to_u64())",
+        "        percent_sign: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYM_SETS[off + 8u64].to_u64(), CLDR_NUM_SYM_SETS[off + 9u64].to_u64())",
         "        percent_placement: pp",
-        "        percent_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYMS[off + 18u64].to_u64(), CLDR_NUM_SYMS[off + 19u64].to_u64())",
+        "        percent_sep: cldr_pool_str(CLDR_NUM_STRS, CLDR_NUM_SYM_SETS[off + 10u64].to_u64(), CLDR_NUM_SYM_SETS[off + 11u64].to_u64())",
         "        grouping: grp",
         "        numbering_system: ns",
         "    }",
@@ -228,18 +224,13 @@ def render_cldr_numbers_blood(ir: dict) -> str:
         "",
         "priv fn cldr_compact_range_for(lang: Language, qual_raw: u32) -> (u64, u64) {",
         "    let .Some(k1) = lang_to_key24(lang) else { return (0u64, 0u64) }",
-        f"    let lo = 0u64; let hi = {len(cmp_loc_keys)}u64",
-        "    while lo < hi {",
-        "        let mid = lo + (hi - lo) / 2u64",
-        "        let off = mid * 11u64",
-        "        let cl = read_u24_be(CLDR_COMPACT_IDX, off)",
-        "        let cq = read_u32_le(CLDR_COMPACT_IDX, off + 3u64)",
-        "        if cl == k1 && cq == qual_raw {",
-        "            return (read_u16_le(CLDR_COMPACT_IDX, off + 7u64).to_u64(), read_u16_le(CLDR_COMPACT_IDX, off + 9u64).to_u64())",
-        "        }",
-        "        if cl < k1 || (cl == k1 && cq < qual_raw) { lo = mid + 1u64 } else { hi = mid }",
-        "    }",
-        "    (0u64, 0u64)",
+        "    let key: u32 = if qual_raw == 0u32 { k1 }",
+        *[
+            f"        else if k1 == 0x{bl:06X}u32 && qual_raw == 0x{qr:08X}u32 {{ 0x{k24:06X}u32 }}"
+            for _, (k24, bl, qr) in sorted(_COMPACT_QUAL_KEYS.items())
+        ],
+        "        else { return (0u64, 0u64) }",
+        f"    cldr_idx7_range(CLDR_COMPACT_IDX, {len(cmp_loc_keys)}u64, key)",
         "}",
         "",
         "priv fn cldr_compact_suffix_at(start: u64, end: u64, exp: u8, cat: PluralCategory) -> str {",

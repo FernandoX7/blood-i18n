@@ -27,27 +27,46 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
     let options = audit.options
     let issues: Vec<AuditIssue> = []
     let base_tag = catalog.base_locale.to_bcp47()
-    let base_bundle = match catalog.bundles.get_view(catalog.base_locale) {
-        .Some(b) => b
-        .None => return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
+    let .Some(base_bid) = catalog_bundle_id(catalog, catalog.base_locale) else {
+        return AuditReport { checked_locales: 0u64, base_keys: 0u64, issues }
     }
-
-    let base_keys_raw = base_bundle.keys_view()
-    let base_keys: Vec<str> = []
-    let rki = 0u64
-    while rki < base_keys_raw.len() {
-        base_keys.push(base_keys_raw[rki].clone())
-        rki = rki + 1u64
-    }
-    base_keys.sort()
+    let base_keys = catalog.locale_keys(catalog.base_locale)
     let base_placeholders: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
     let base_markup: Map<str, Vec<str>> = Map.new<str, Vec<str>>()
+    audit_base_bundle(catalog, base_bid, base_tag, base_keys.view_of(), options, mut base_placeholders, mut base_markup, mut issues)
 
+    let li = 0u64
+    while li < catalog.bundles.len() {
+        let loc = catalog.bundles[li].locale
+        let tag = loc.to_bcp47()
+        if tag != base_tag {
+            audit_target_locale(catalog, base_bid, li, loc, tag, base_tag, base_keys.view_of(), options, base_placeholders, base_markup, mut issues)
+        }
+        li = li + 1u64
+    }
+
+    AuditReport {
+        checked_locales: catalog.bundles.len()
+        base_keys: base_keys.len()
+        issues: move issues
+    }
+}
+
+priv fn audit_base_bundle(
+    catalog: Catalog,
+    base_bid: u64,
+    base_tag: str,
+    base_keys: [str],
+    options: AuditOptions,
+    mut base_placeholders: Map<str, Vec<str>>,
+    mut base_markup: Map<str, Vec<str>>,
+    mut issues: Vec<AuditIssue>,
+) {
     let ki = 0u64
     while ki < base_keys.len() {
         let k = base_keys[ki]
-        if base_bundle.get_view_str(k) is .Some(v) {
-            let v_owned = v.to_owned()
+        if catalog.bundles[base_bid].entries.get_view_str(k) is .Some(tid) {
+            let v_owned = catalog.templates[tid.to_u64()]
             if v_owned.trim().is_empty() {
                 push_issue(mut issues, base_tag, k, .EmptyValue, "base translation is empty")
             }
@@ -79,107 +98,110 @@ pub fn CatalogAudit.verify(audit: CatalogAudit, catalog: Catalog) -> AuditReport
         }
         ki = ki + 1u64
     }
+}
 
-    let li = 0u64
-    while li < catalog.locale_order.len() {
-        let loc = catalog.locale_order[li]
-        let tag = loc.to_bcp47()
-        if tag == base_tag {
-            li = li + 1u64
-            continue
-        }
-        if catalog.bundles.get_view(loc) is .Some(target) {
-            let bi = 0u64
-            while bi < base_keys.len() {
-                let k = base_keys[bi]
-                match target.get_view_str(k) {
-                    .None => push_issue(mut issues, tag, k, .MissingKey, "key present in base locale '$base_tag' is missing")
-                    .Some(tv) => {
-                        let tv_owned = tv.to_owned()
-                        if tv_owned.trim().is_empty() {
-                            push_issue(mut issues, tag, k, .EmptyValue, "translation value is empty or whitespace")
-                        }
-                        if options.check_term_hazards {
-                            audit_terminal_hazards(tag, k, tv_owned, mut issues)
-                        }
-                        if options.max_expansion_permille is .Some(limit_permille) {
-                            if base_bundle.get_view_str(k) is .Some(bv) {
-                                audit_excessive_expansion(tag, k, limit_permille, bv.to_owned(), tv_owned, mut issues)
-                            }
-                        }
-                        if options.check_untranslated && !options.allow_identical_keys.contains(k) {
-                            if base_bundle.get_view_str(k) is .Some(bv) {
-                                let bv_owned = bv.to_owned()
-                                if tv_owned == bv_owned && has_translatable_text(bv_owned) {
-                                    push_issue(mut issues, tag, k, .UntranslatedValue, "value is identical to base locale '$base_tag'")
-                                }
-                            }
-                        }
-                        match (try extract_placeholders(tv_owned)) {
-                            .Err(e) => push_issue(mut issues, tag, k, .InvalidTemplate, "$e")
-                            .Ok(t_ph) => {
-                                if base_placeholders.get_view(k) is .Some(b_ph) {
-                                    if t_ph.view_of() != b_ph.view_of() {
-                                        let want = std.text.join(b_ph.clone(), ", ")
-                                        let got = std.text.join(t_ph.clone(), ", ")
-                                        push_issue(mut issues, tag, k, .PlaceholderMismatch, "expected placeholders [$want], found [$got]")
-                                    }
-                                }
-                                if options.check_placeholder_types {
-                                    audit_placeholder_types(tag, k, tv_owned, t_ph.view_of(), catalog.metadata(k), catalog.metadata_for(loc, k), mut issues)
-                                }
-                                if options.check_plural_branches {
-                                    audit_plural_branches(loc, tag, k, tv_owned, mut issues)
-                                }
-                                if options.check_markup || options.check_disallowed_html_tags {
-                                    if (try extract_mf2_markup_audit(tv_owned)) is .Ok((t_tags, t_disallowed)) {
-                                        if options.check_disallowed_html_tags {
-                                            push_disallowed_tag_issues(tag, k, t_disallowed.view_of(), mut issues)
-                                        }
-                                        if options.check_markup {
-                                            if base_markup.get_view(k) is .Some(b_tags) {
-                                                if t_tags.view_of() != b_tags.view_of() {
-                                                    let want_m = std.text.join(b_tags.clone(), ", ")
-                                                    let got_m = std.text.join(t_tags, ", ")
-                                                    push_issue(mut issues, tag, k, .MarkupMismatch, "expected markup tags [$want_m], found [$got_m]")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+priv fn audit_target_locale(
+    catalog: Catalog,
+    base_bid: u64,
+    target_bid: u64,
+    loc: Locale,
+    tag: str,
+    base_tag: str,
+    base_keys: [str],
+    options: AuditOptions,
+    base_placeholders: Map<str, Vec<str>>,
+    base_markup: Map<str, Vec<str>>,
+    mut issues: Vec<AuditIssue>,
+) {
+    let base_entries = catalog.bundles[base_bid].entries
+    let target_entries = catalog.bundles[target_bid].entries
+    let bi = 0u64
+    while bi < base_keys.len() {
+        let k = base_keys[bi]
+        match target_entries.get_view_str(k) {
+            .None => push_issue(mut issues, tag, k, .MissingKey, "key present in base locale '$base_tag' is missing")
+            .Some(ttid) => {
+                let tv_owned = catalog.templates[ttid.to_u64()]
+                if tv_owned.trim().is_empty() {
+                    push_issue(mut issues, tag, k, .EmptyValue, "translation value is empty or whitespace")
+                }
+                if options.check_term_hazards {
+                    audit_terminal_hazards(tag, k, tv_owned, mut issues)
+                }
+                if base_entries.get_view_str(k) is .Some(btid) {
+                    let bv_owned = catalog.templates[btid.to_u64()]
+                    if options.max_expansion_permille is .Some(limit_permille) {
+                        audit_excessive_expansion(tag, k, limit_permille, bv_owned, tv_owned, mut issues)
+                    }
+                    if options.check_untranslated && !options.allow_identical_keys.contains(k) {
+                        if tv_owned == bv_owned && has_translatable_text(bv_owned) {
+                            push_issue(mut issues, tag, k, .UntranslatedValue, "value is identical to base locale '$base_tag'")
                         }
                     }
                 }
-                bi = bi + 1u64
-            }
-
-            if options.check_extra_keys {
-                let t_keys_raw = target.keys_view()
-                let t_keys: Vec<str> = []
-                let rti = 0u64
-                while rti < t_keys_raw.len() {
-                    t_keys.push(t_keys_raw[rti].clone())
-                    rti = rti + 1u64
-                }
-                t_keys.sort()
-                let ti = 0u64
-                while ti < t_keys.len() {
-                    let tk = t_keys[ti]
-                    if !base_bundle.contains_str(tk) {
-                        push_issue(mut issues, tag, tk, .ExtraKey, "key absent from base locale '$base_tag'")
-                    }
-                    ti = ti + 1u64
-                }
+                audit_target_entry_template(catalog, loc, tag, k, tv_owned, options, base_placeholders, base_markup, mut issues)
             }
         }
-        li = li + 1u64
+        bi = bi + 1u64
     }
 
-    AuditReport {
-        checked_locales: catalog.locale_order.len()
-        base_keys: base_keys.len()
-        issues: move issues
+    if options.check_extra_keys {
+        let t_keys = catalog.locale_keys(loc)
+        let ti = 0u64
+        while ti < t_keys.len() {
+            let tk = t_keys[ti]
+            if !base_entries.contains_str(tk) {
+                push_issue(mut issues, tag, tk, .ExtraKey, "key absent from base locale '$base_tag'")
+            }
+            ti = ti + 1u64
+        }
+    }
+}
+
+priv fn audit_target_entry_template(
+    catalog: Catalog,
+    loc: Locale,
+    tag: str,
+    k: str,
+    tv_owned: str,
+    options: AuditOptions,
+    base_placeholders: Map<str, Vec<str>>,
+    base_markup: Map<str, Vec<str>>,
+    mut issues: Vec<AuditIssue>,
+) {
+    match (try extract_placeholders(tv_owned)) {
+        .Err(e) => push_issue(mut issues, tag, k, .InvalidTemplate, "$e")
+        .Ok(t_ph) => {
+            if base_placeholders.get_view(k) is .Some(b_ph) {
+                if t_ph.view_of() != b_ph.view_of() {
+                    let want = std.text.join(b_ph.clone(), ", ")
+                    let got = std.text.join(t_ph.clone(), ", ")
+                    push_issue(mut issues, tag, k, .PlaceholderMismatch, "expected placeholders [$want], found [$got]")
+                }
+            }
+            if options.check_placeholder_types {
+                audit_placeholder_types(tag, k, tv_owned, t_ph.view_of(), catalog.metadata(k), catalog.metadata_for(loc, k), mut issues)
+            }
+            if options.check_plural_branches {
+                audit_plural_branches(loc, tag, k, tv_owned, mut issues)
+            }
+            if options.check_markup || options.check_disallowed_html_tags {
+                if (try extract_mf2_markup_audit(tv_owned)) is .Ok((t_tags, t_disallowed)) {
+                    if options.check_disallowed_html_tags {
+                        push_disallowed_tag_issues(tag, k, t_disallowed.view_of(), mut issues)
+                    }
+                    if options.check_markup {
+                        if base_markup.get_view(k) is .Some(b_tags) {
+                            if t_tags.view_of() != b_tags.view_of() {
+                                let want_m = std.text.join(b_tags.clone(), ", ")
+                                let got_m = std.text.join(t_tags, ", ")
+                                push_issue(mut issues, tag, k, .MarkupMismatch, "expected markup tags [$want_m], found [$got_m]")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

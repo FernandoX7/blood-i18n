@@ -13,6 +13,7 @@ owns:
   - pkg/i18n/tests/mf2_phase5_tests.blood
   - pkg/i18n/tests/tms_formats_tests.blood
   - pkg/i18n/tests/i18n_gen_tests.blood
+  - pkg/i18n/tests/message_hardening_tests.blood
 reads:
   - workspace.blood
   - pkg/i18n/package.blood

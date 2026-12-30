@@ -157,6 +157,9 @@ pub fn parts_to_ansi_into(
                     } else {
                         .None
                     }
+                    if kind is .Link && safe_url.is_none() {
+                        kind = .Other
+                    }
                     let sgr_param = if options.enable_color {
                         tag_sgr_param(kind, options)
                     } else {

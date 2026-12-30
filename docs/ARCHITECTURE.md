@@ -1,4 +1,4 @@
-# `blood-i18n` Architecture Reference (`v1.0.0`)
+# `blood-i18n` Architecture Reference (`v1.1.0`)
 
 This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.26`.
 
@@ -36,7 +36,7 @@ Library source files inside `pkg/i18n/` are mechanically checked to forbid:
 During the `v1.0.0` API freeze, we evaluated splitting HTML rendering into a separate `pkg/i18n_html/` package versus keeping `Dep { name: "html", source: .Blood }` in core `pkg/i18n/`. Core `pkg/i18n` retains `html` for three evidence-backed reasons:
 
 1. **Zero Capability or FFI Expansion:** Official `pkg/html` itself declares `caps: []` with zero C/FFI and zero `std.Unsafe`.
-2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 52 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`85,988` bytes (`0` host imports)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
+2. **Mechanical Core Isolation & Zero-Byte LTO Tree-Shaking:** `scripts/check-arch.py` (`FORBIDDEN_CORE_RE`) forbids all 56 `CORE_MODULES` from referencing `html` or `std.json`. Under `--release --opt z --lto full`, a minimal core-only `wasm32-unknown-unknown` binary (`Locale`, plurals, `decimal`, currency, civil dates) compiles to **`80,706` bytes (`0` host imports)** -- LLVM LTO completely eliminates `html` when callers do not invoke HTML formatters.
 3. **Unified `service i18n.Localizer` & `i18n.gen` Contract:** Keeping `html` in core preserves `Localizer.html`, `Localizer.html_into`, `Translator.html`, `CompiledMessage.format_html`, `FormatResult.to_html`, `parts_to_html`, and `i18n.gen`'s `*_html` codegen under a single zero-capability `i18n` package.
 
 ---
@@ -48,7 +48,8 @@ Following Blood's `pkg/` convention, 3+ related modules are grouped into interna
 ```text
 +-----------------------------------------------------------------------------+
 |  Codegen Layer (namespace i18n.gen)                                         |
-|    gen/{model, naming, analyze, lower, lower_mf2, emit, api}.blood          |
+|    gen/{model, naming, analyze, lower, lower_icu, lower_mf2, emit,          |
+|         api}.blood                                                          |
 +-----------------------------------------------------------------------------+
                                       |
                                       v
@@ -57,7 +58,7 @@ Following Blood's `pkg/` convention, 3+ related modules are grouped into interna
 |    message.blood, message_parts.blood                                       |
 |    mf2/{mf2*, compiled*}.blood            (LDML Part 9, IR, Mf2Functions)   |
 |    catalog/{catalog*, audit_report, compiled_catalog, translator,           |
-|             localizer, pseudo}.blood      (JSON/ARB/XLIFF/PO, Localizer)    |
+|             localizer*, pseudo}.blood     (JSON/ARB/XLIFF/PO, Localizer)    |
 +-----------------------------------------------------------------------------+
                                       |  (strict one-way boundary; enforced
                                       v   by scripts/check-arch.py)

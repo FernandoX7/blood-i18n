@@ -3,10 +3,8 @@
 /// (`data/cldr_display.blood` and `data/cldr_currencies.blood`).
 namespace i18n
 
-/// Returns the native endonym of `loc` (e.g. `ja -> "日本語"`, `ar -> "العربية"`,
-/// `pt-BR -> "Português (Brasil)"`, `zh-Hans -> "简体中文"`, `zh-Hant -> "繁體中文"`).
-/// Falls back to `loc.to_bcp47()` when the language is outside the built-in table.
-pub fn endonym(loc: Locale) -> str {
+/// Zero-allocation-friendly buffer writer for the native endonym of `loc`.
+pub fn endonym_into(loc: Locale, mut out: std.bytes.Bytes) {
     let scr_raw: u32 = match loc.script {
         .Some(s) => s.raw
         .None => 0u32
@@ -19,13 +17,24 @@ pub fn endonym(loc: Locale) -> str {
     } else {
         cldr_disp_endonym(loc.language, 0u32)
     }
-    let .Some(base) = base_opt else { return loc.to_bcp47() }
+    let .Some(base) = base_opt else { loc.to_bcp47_into(mut out); return }
+    out.push_str(base)
     if loc.r#region is .Some(reg) {
         if region_name(loc, reg.to_str()) is .Some(reg_label) {
-            return format_qualified_name(move base, reg_label)
+            out.push_str(" (")
+            out.push_str(reg_label)
+            out.push_byte(41u8)
         }
     }
-    base
+}
+
+/// Returns the native endonym of `loc` (e.g. `ja -> "日本語"`, `ar -> "العربية"`,
+/// `pt-BR -> "Português (Brasil)"`, `zh-Hans -> "简体中文"`, `zh-Hant -> "繁體中文"`).
+/// Falls back to `loc.to_bcp47()` when the language is outside the built-in table.
+pub fn endonym(loc: Locale) -> str {
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    endonym_into(loc, mut out)
+    (try out.into_str()).ok() ?? ""
 }
 
 /// Returns the localized display name of `target` expressed in `display_locale`

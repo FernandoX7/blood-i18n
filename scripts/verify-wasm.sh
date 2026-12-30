@@ -2,14 +2,17 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-# Compiles a standalone `wasm32-unknown-unknown` cdylib probe against `blood-i18n`
-# (`caps: []`, zero FFI in the library itself), mechanically verifies 0 host imports
-# and enforces the WASM byte-size budget via both a pure-Python WASM binary section
-# parser and Node.js WebAssembly instantiation, then runs an end-to-end smoke suite.
+# Compiles BOTH full interactive AND minimal core-only `wasm32-unknown-unknown` cdylib
+# probes against `blood-i18n` (`caps: []`, zero FFI in the library itself), mechanically
+# verifies 0 host imports, enforces both WASM byte-size budgets via a pure-Python WASM
+# binary section parser + Node.js WebAssembly instantiation (fail-closed when CI=true),
+# and writes a `$GITHUB_STEP_SUMMARY` table when running in GitHub Actions.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WASM_MAX_BYTES="${WASM_MAX_BYTES:-360000}"
-WASM_BASELINE_BYTES=346917
+WASM_BASELINE_BYTES=330901
+WASM_MINIMAL_MAX_BYTES="${WASM_MINIMAL_MAX_BYTES:-90000}"
+WASM_MINIMAL_BASELINE_BYTES=80706
 
 locate_wasm_ld() {
   if [[ -n "${BLOOD_WASM_LD:-}" && -x "${BLOOD_WASM_LD}" ]]; then
@@ -48,7 +51,7 @@ fi
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/blood-i18n-wasm.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/probe"
+mkdir -p "$TMP_DIR/i18n" "$TMP_DIR/probe" "$TMP_DIR/core_probe"
 python3 -B - "$ROOT/pkg/i18n" "$TMP_DIR/i18n" <<'PY'
 import pathlib, shutil, sys
 
@@ -69,14 +72,14 @@ cp "$ROOT/package.lock" "$TMP_DIR/package.lock"
 cat > "$TMP_DIR/workspace.blood" <<'EOF'
 Workspace {
     toolchain: "0.0.26"
-    members: ["i18n", "probe"]
+    members: ["i18n", "probe", "core_probe"]
 }
 EOF
 
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "1.0.0"
+    version: "1.1.0"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -85,6 +88,21 @@ Package {
     ]
     ffi: Ffi {
         symbols: ["i18n_wasm_smoke"]
+    }
+}
+EOF
+
+cat > "$TMP_DIR/core_probe/package.blood" <<'EOF'
+Package {
+    name: "i18n_core_wasm_probe"
+    version: "1.1.0"
+    caps: []
+    deps: [
+        Dep { name: "i18n", source: .Path { path: "../i18n" } }
+        Dep { name: "decimal", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["i18n_core_smoke"]
     }
 }
 EOF
@@ -169,89 +187,118 @@ pub fn i18n_wasm_smoke() -> u32 {
 }
 EOF
 
+cat > "$TMP_DIR/core_probe/probe.blood" <<'EOF'
+namespace i18n_core_wasm_probe
+
+@export("i18n_core_smoke")
+pub fn i18n_core_smoke() -> u32 {
+    let .Some(ar) = (try i18n.Locale.parse("ar-SA")).ok() else { return 1u32 }
+    if !ar.is_rtl() { return 2u32 }
+    if i18n.plural_cardinal_i64(ar, 5i64) != .Few { return 3u32 }
+    let .Some(de) = (try i18n.Locale.parse("de-DE")).ok() else { return 4u32 }
+    let .Some(parsed) = (try i18n.parse_decimal(de, "1.234,56")).ok() else { return 5u32 }
+    if i18n.format_decimal(de, parsed, i18n.NumberOptions.fixed(2u8)) != "1.234,56" { return 6u32 }
+    let .Some(en) = (try i18n.Locale.parse("en-US")).ok() else { return 7u32 }
+    if i18n.format_currency_minor(en, 1999i64, .USD, i18n.CurrencyOptions.default()) != "$19.99" { return 8u32 }
+    let .Some(d) = (try std.time.date(2026i32, 12u8, 28u8)).ok() else { return 9u32 }
+    if i18n.format_date(en, d, .Medium) != "Dec 28, 2026" { return 10u32 }
+    0x18100100u32
+}
+EOF
+
 OUT_WASM="$TMP_DIR/i18n_probe.wasm"
+OUT_CORE_WASM="$TMP_DIR/i18n_core_probe.wasm"
 (
   cd "$TMP_DIR"
   BLOOD_WASM_LD="$WASM_LD" blood build i18n_wasm_probe \
-    --target wasm32-unknown-unknown \
-    --emit cdylib \
-    --release \
-    --opt z \
-    --lto full \
-    --frozen \
-    -o "$OUT_WASM"
+    --target wasm32-unknown-unknown --emit cdylib --release --opt z --lto full --frozen -o "$OUT_WASM"
+  BLOOD_WASM_LD="$WASM_LD" blood build i18n_core_wasm_probe \
+    --target wasm32-unknown-unknown --emit cdylib --release --opt z --lto full --frozen -o "$OUT_CORE_WASM"
 )
 
-python3 -B - "$OUT_WASM" "$WASM_MAX_BYTES" "$WASM_BASELINE_BYTES" <<'PY'
-import pathlib, sys
+python3 -B - "$OUT_WASM" "$WASM_MAX_BYTES" "$WASM_BASELINE_BYTES" "$OUT_CORE_WASM" "$WASM_MINIMAL_MAX_BYTES" "$WASM_MINIMAL_BASELINE_BYTES" <<'PY'
+import os, pathlib, sys
 
-data = pathlib.Path(sys.argv[1]).read_bytes()
-max_bytes = int(sys.argv[2])
-baseline = int(sys.argv[3])
-if max_bytes <= 0:
-    sys.exit(f"error: WASM_MAX_BYTES must be positive, got {max_bytes}")
-if len(data) < 8 or data[:4] != b"\x00asm":
-    sys.exit("error: output is not a valid WebAssembly binary")
-
-def read_uleb(buf, pos):
-    val = 0
-    shift = 0
-    while pos < len(buf):
-        b = buf[pos]
-        pos += 1
-        val |= (b & 0x7F) << shift
-        if (b & 0x80) == 0:
-            return val, pos
-        shift += 7
-    sys.exit("error: truncated LEB128 in WebAssembly binary")
-
-pos = 8
-imports_count = 0
-while pos < len(data):
-    sec_id = data[pos]
-    pos += 1
-    sec_len, pos = read_uleb(data, pos)
-    sec_end = pos + sec_len
-    if sec_end > len(data):
-        sys.exit("error: truncated WebAssembly section")
-    if sec_id == 2:  # Import Section
-        imports_count, _ = read_uleb(data, pos)
-    pos = sec_end
-
-if imports_count != 0:
-    sys.exit(f"error: expected 0 WebAssembly host imports, found {imports_count}")
-delta = len(data) - baseline
-sign = "+" if delta >= 0 else ""
-if len(data) > max_bytes:
-    sys.exit(
-        f"error: wasm32 binary {len(data):,} bytes exceeds WASM_MAX_BYTES budget {max_bytes:,} "
-        f"(delta vs baseline: {sign}{delta:,} B)"
+def verify_wasm(path_str: str, label: str, max_bytes: int, baseline: int) -> tuple[int, int, int]:
+    data = pathlib.Path(path_str).read_bytes()
+    if max_bytes <= 0:
+        sys.exit(f"error: {label} budget must be positive, got {max_bytes}")
+    if len(data) < 8 or data[:4] != b"\x00asm":
+        sys.exit(f"error: {label} output is not a valid WebAssembly binary")
+    def read_uleb(buf, pos):
+        val = shift = 0
+        while pos < len(buf):
+            b = buf[pos]; pos += 1
+            val |= (b & 0x7F) << shift
+            if (b & 0x80) == 0:
+                return val, pos
+            shift += 7
+        sys.exit(f"error: truncated LEB128 in {label}")
+    pos, imports_count = 8, 0
+    while pos < len(data):
+        sec_id = data[pos]; pos += 1
+        sec_len, pos = read_uleb(data, pos)
+        sec_end = pos + sec_len
+        if sec_end > len(data):
+            sys.exit(f"error: truncated WebAssembly section in {label}")
+        if sec_id == 2:
+            imports_count, _ = read_uleb(data, pos)
+        pos = sec_end
+    if imports_count != 0:
+        sys.exit(f"error: expected 0 WebAssembly host imports in {label}, found {imports_count}")
+    delta = len(data) - baseline
+    sign = "+" if delta >= 0 else ""
+    if len(data) > max_bytes:
+        sys.exit(
+            f"error: {label} {len(data):,} bytes exceeds budget {max_bytes:,} "
+            f"(delta vs baseline: {sign}{delta:,} B)"
+        )
+    print(
+        f"ok: {label} verified ({len(data):,} bytes / {max_bytes:,} B budget, "
+        f"delta vs baseline: {sign}{delta:,} B, 0 host imports)"
     )
-print(
-    f"ok: wasm32 binary verified ({len(data):,} bytes / {max_bytes:,} B budget, "
-    f"delta vs baseline: {sign}{delta:,} B, 0 host imports)"
-)
+    return len(data), max_bytes, delta
+
+full_sz, full_max, full_d = verify_wasm(sys.argv[1], "full wasm32 binary", int(sys.argv[2]), int(sys.argv[3]))
+core_sz, core_max, core_d = verify_wasm(sys.argv[4], "minimal core wasm32 binary", int(sys.argv[5]), int(sys.argv[6]))
+
+summary = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+if summary:
+    with open(summary, "a", encoding="utf-8") as fh:
+        fh.write("\n### WebAssembly (`wasm32-unknown-unknown`) Size Budget\n\n")
+        fh.write("| Probe | Size (bytes) | Budget (bytes) | Headroom | Host Imports |\n")
+        fh.write("|---|---:|---:|---:|---:|\n")
+        fh.write(f"| Full Interactive (`i18n_probe.wasm`) | `{full_sz:,}` | `{full_max:,}` | `{full_max - full_sz:,}` B | `0` |\n")
+        fh.write(f"| Minimal Core (`i18n_core_probe.wasm`) | `{core_sz:,}` | `{core_max:,}` | `{core_max - core_sz:,}` B | `0` |\n")
 PY
 
 if command -v node >/dev/null 2>&1; then
-  node - "$OUT_WASM" <<'NODE'
+  node - "$OUT_WASM" "$OUT_CORE_WASM" <<'NODE'
 const fs = require("fs");
-const raw = fs.readFileSync(process.argv[2]);
-const mod = new WebAssembly.Module(raw);
-const imports = WebAssembly.Module.imports(mod);
-if (imports.length !== 0) {
-  console.error("error: expected 0 WASM host imports, found:", imports);
-  process.exit(1);
+for (const [path, fnName, want] of [
+  [process.argv[2], "i18n_wasm_smoke", 0x18100200],
+  [process.argv[3], "i18n_core_smoke", 0x18100100],
+]) {
+  const raw = fs.readFileSync(path);
+  const mod = new WebAssembly.Module(raw);
+  const imports = WebAssembly.Module.imports(mod);
+  if (imports.length !== 0) {
+    console.error(`error: expected 0 WASM host imports in ${fnName}, found:`, imports);
+    process.exit(1);
+  }
+  const inst = new WebAssembly.Instance(mod, {});
+  if (typeof inst.exports.__wasm_call_ctors === "function") {
+    inst.exports.__wasm_call_ctors();
+  }
+  const res = inst.exports[fnName]() >>> 0;
+  if (res !== want) {
+    console.error(`error: ${fnName}() returned 0x${res.toString(16)} (expected 0x${want.toString(16)})`);
+    process.exit(1);
+  }
+  console.log(`ok: Node.js WebAssembly.Instance executed ${fnName}() cleanly (0 imports, pass=0x${want.toString(16)})`);
 }
-const inst = new WebAssembly.Instance(mod, {});
-if (typeof inst.exports.__wasm_call_ctors === "function") {
-  inst.exports.__wasm_call_ctors();
-}
-const res = inst.exports.i18n_wasm_smoke() >>> 0;
-if (res !== 0x18100200) {
-  console.error(`error: i18n_wasm_smoke() returned 0x${res.toString(16)} (expected 0x18100200)`);
-  process.exit(1);
-}
-console.log("ok: Node.js WebAssembly.Instance executed i18n_wasm_smoke() cleanly (0 imports, pass=0x18100200)");
 NODE
+elif [[ -n "${CI:-}" ]]; then
+  echo "error: node is required in CI to execute WebAssembly smoke verification" >&2
+  exit 1
 fi

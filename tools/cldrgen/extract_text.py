@@ -369,10 +369,11 @@ def _extract_collation(cldr: Path) -> dict:
         else:
             contractions.append((cps, packed))
 
-    # Build sorted unified 64-bit records for single code points + multi-CE pool.
+    # Build sorted unified 64-bit records for non-ASCII single code points + multi-CE pool
+    # (ASCII 0..127 is served directly by O(1) UCA_ASCII_CE).
     recs: list[int] = []
     multi_ces: list[int] = []
-    cps_sorted = sorted(singles)
+    cps_sorted = [cp for cp in sorted(singles) if cp >= 128]
     i = 0
     while i < len(cps_sorted):
         cp = cps_sorted[i]

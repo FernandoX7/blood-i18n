@@ -169,3 +169,69 @@ test "fuzz: GMT offset formatting and civil resolution never trap across extreme
     }
     let _ = try ZonedDateTime.from_civil(ny, "America/New_York", dt, dis)
 }
+
+test "MF2 :time:zoned hourCycle preserves existing Unicode -u- extensions via Locale.with_hour_cycle" {
+    let ar_ext = i18n.Locale.parse("ar-EG-u-ca-gregory-co-phonebk-nu-arab")?
+    let updated = ar_ext.with_hour_cycle(.H24)
+    assert updated.calendar() == .Some("gregory")
+    assert updated.numbering_system() == .Some("arab")
+    assert updated.to_bcp47().contains("co-phonebk")
+    assert updated.hour_cycle() == .Some(.H24)
+
+    let ny = make_ny_tz()
+    let midnight_dt = std.time.DateTime {
+        date: std.time.date(2026i32, 1u8, 15u8)?
+        time: std.time.TimeOfDay { hour: 0u8, minute: 15u8, second: 0u8, nano: 0u32 }
+    }
+    let out = format_mf2_zoned(
+        ar_ext,
+        ny,
+        "America/New_York",
+        r#"{$when :time:zoned hourCycle=h24 timeZoneName=shortOffset}"#,
+        [i18n.arg_datetime("when", midnight_dt)],
+    )?
+    assert out.contains("24:15")
+}
+
+test "verify.property proves unix_secs_to_timestamp and format_gmt_offset invariants" {
+    let en = i18n.Locale.parse("en-US")?
+    let fr = i18n.Locale.parse("fr-FR")?
+    verify.property(verify.TrialOptions { seed: 414u64, trials: 100u64, name: "time_zoned_invariants" }) { mut t =>
+        let secs = t.int_span(-2_000_000_000i64, 4_000_000_000i64)
+        let ok_ts = match (try unix_secs_to_timestamp(secs)) {
+            .Ok(ts) => ts.ns / 1_000_000_000i64 == secs
+            .Err(_) => false
+        }
+        let off = t.int_span(-50400i64, 50400i64).to_i32()
+        let loc = if t.pick(2u64) == 0u64 { en.clone() } else { fr.clone() }
+        let gmt = format_gmt_offset(loc, off, t.pick(2u64) == 0u64)
+        ok_ts && !gmt.is_empty()
+    }
+}
+
+@tag("fuzz")
+test "fuzz: MF2 :time:zoned and format_zone_name handle arbitrary option combinations safely" (_seed: u64, mut t: std.Tape) {
+    let locs = ["en-US", "fr-FR", "de-DE", "ar-EG-u-nu-arab", "ja-JP"]
+    let loc = (try i18n.Locale.parse(locs[t.pick(locs.len())])).ok() ?? i18n.Locale.parse("en")?
+    let ny = make_ny_tz()
+    let dstyles = ["short", "medium", "long", "full", "bad"]
+    let tstyles = ["short", "medium", "bad"]
+    let zstyles = ["short", "long", "shortGeneric", "longGeneric", "shortOffset", "longOffset", "exemplarCity", "bad"]
+    let hcs = ["h11", "h12", "h23", "h24", "bad"]
+    let ds = dstyles[t.pick(dstyles.len())]
+    let ts_opt = tstyles[t.pick(tstyles.len())]
+    let zs = zstyles[t.pick(zstyles.len())]
+    let hc = hcs[t.pick(hcs.len())]
+    let tpl = "{$$when :time:zoned dateStyle=$ds timeStyle=$ts_opt timeZoneName=$zs hourCycle=$hc}"
+    let secs = t.int_span(-1_000_000_000i64, 2_500_000_000i64)
+    provide { ZonedFunctions(ny, "America/New_York") } {
+        let _ = i18n.format_mf2_result_with_service(loc, tpl, [i18n.arg_i64("when", secs)], i18n.Mf2Options.default())
+    }
+    let styles = [
+        ZoneNameStyle.Short, .Long, .ShortGeneric, .LongGeneric,
+        .ShortOffset, .LongOffset, .ExemplarCity,
+    ]
+    let zinfo = time.ZoneInfo { offset_secs: t.int_span(-43200i64, 50400i64).to_i32(), is_dst: t.pick(2u64) == 0u64, abbrev: "EST" }
+    let zname = format_zone_name(loc, "America/New_York", zinfo, styles[t.pick(styles.len())])
+    assert !zname.is_empty()
+}

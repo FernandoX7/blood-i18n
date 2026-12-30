@@ -185,6 +185,15 @@ pub fn Locale.without_extensions(l: Locale) -> Locale {
     Locale { language: l.language, script: l.script, r#region: l.r#region, variants: l.variants.clone(), extensions: UnicodeExtensions.empty() }
 }
 
+/// Returns a copy of `l` with its BCP 47 `-u-hc-*` hour-cycle extension set to `hour_cycle`,
+/// preserving all other subtags, variants, and `-u-` Unicode extensions (`nu`, `ca`, `co`, `ms`, etc.).
+pub fn Locale.with_hour_cycle(l: Locale, hour_cycle: HourCycle) -> Locale
+    ensures { r => match r.extensions.hour_cycle { .Some(hc) => hc == hour_cycle, .None => false } }
+{
+    let ext = UnicodeExtensions { hour_cycle: .Some(hour_cycle), ..l.extensions }
+    Locale { language: l.language, script: l.script, r#region: l.r#region, variants: l.variants.clone(), extensions: ext }
+}
+
 priv fn effective_script_subtag(l: Locale) -> Option<Script> {
     if l.script is .Some(s) { return .Some(s) }
     likely_subtags_lookup(l.language, .None, l.r#region).0
@@ -215,18 +224,21 @@ pub fn Locale.add_likely_subtags(l: Locale) -> Locale {
 /// Removes script and region subtags that `add_likely_subtags()` recovers cleanly
 /// (CLDR UTS #35 §4.3 `removeLikelySubtags`), preserving variants and `-u-` extensions.
 pub fn Locale.minimize(l: Locale) -> Locale {
-    let target = l.add_likely_subtags()
-    let lang_only = Locale { language: target.language, script: .None, r#region: .None, variants: target.variants.clone(), extensions: target.extensions }
-    if lang_only.add_likely_subtags() == target { return lang_only }
-    if target.r#region is .Some(r) {
-        let with_reg = Locale { language: target.language, script: .None, r#region: .Some(r), variants: target.variants.clone(), extensions: target.extensions }
-        if with_reg.add_likely_subtags() == target { return with_reg }
+    let target = likely_subtags_lookup(l.language, l.script, l.r#region)
+    if likely_subtags_lookup(l.language, .None, .None) == target {
+        return Locale { language: l.language, script: .None, r#region: .None, variants: l.variants.clone(), extensions: l.extensions }
     }
-    if target.script is .Some(s) {
-        let with_scr = Locale { language: target.language, script: .Some(s), r#region: .None, variants: target.variants.clone(), extensions: target.extensions }
-        if with_scr.add_likely_subtags() == target { return with_scr }
+    if target.1 is .Some(r) {
+        if likely_subtags_lookup(l.language, .None, .Some(r)) == target {
+            return Locale { language: l.language, script: .None, r#region: .Some(r), variants: l.variants.clone(), extensions: l.extensions }
+        }
     }
-    target
+    if target.0 is .Some(s) {
+        if likely_subtags_lookup(l.language, .Some(s), .None) == target {
+            return Locale { language: l.language, script: .Some(s), r#region: .None, variants: l.variants.clone(), extensions: l.extensions }
+        }
+    }
+    Locale { language: l.language, script: target.0, r#region: target.1, variants: l.variants.clone(), extensions: l.extensions }
 }
 
 /// Zero-allocation buffer writer for the canonical BCP 47 tag (`"en"`, `"pt-BR"`,
@@ -267,7 +279,9 @@ pub fn Locale.to_url_slug(l: Locale) -> str { std.text.ascii_lower_str(l.to_bcp4
 /// Generates the ordered, deduplicated, guaranteed non-empty fallback chain from
 /// most-specific to least-specific (stripping `-u-` extensions, then variants
 /// right-to-left, then region, then script).
-pub fn Locale.fallback_chain(l: Locale) -> std.NonEmptyVec<Locale> {
+pub fn Locale.fallback_chain(l: Locale) -> std.NonEmptyVec<Locale>
+    ensures { r => r.len() >= 1u64 }
+{
     let cur = l.clone()
     let chain = std.NonEmptyVec.one<Locale>(cur.clone())
     if !cur.extensions.is_empty() {
@@ -323,15 +337,81 @@ priv fn split_locale_spans(raw: [u8], input: str, mut starts: [u8; 32], mut lens
     count
 }
 
+priv fn parse_locale_variants(
+    raw: [u8],
+    input: str,
+    starts: [u8],
+    lens: [u8],
+    start_idx: u64,
+    count: u64,
+) -> (Vec<str>, u64, u64) fails { Error } {
+    let variants: Vec<str> = []
+    let variants_bcp47_len = 0u64
+    let idx = start_idx
+    while idx < count {
+        let vs = starts[idx].to_u64()
+        let vl = lens[idx].to_u64()
+        if !is_variant_span(raw, vs, vs + vl) { break }
+        if variants.len() >= MAX_VARIANT_COUNT { fail Error.InvalidLocale { input: input.clone() } }
+        let v_lower = std.text.ascii_lower_str(input[vs..(vs + vl)].clone())
+        if variants.contains(v_lower) { fail Error.InvalidLocale { input: input.clone() } }
+        variants_bcp47_len = variants_bcp47_len + 1u64 + vl
+        variants.push(move v_lower)
+        let k = variants.len() - 1u64
+        while k > 0u64 && variants[k].cmp(variants[k - 1u64]) == .Less {
+            variants.swap(k, k - 1u64)
+            k = k - 1u64
+        }
+        idx = idx + 1u64
+    }
+    (move variants, variants_bcp47_len, idx)
+}
+
+priv fn parse_locale_extensions(
+    raw: [u8],
+    input: str,
+    starts: [u8],
+    lens: [u8],
+    start_idx: u64,
+    count: u64,
+) -> UnicodeExtensions fails { Error } {
+    let seen_mask = 0u64
+    let extensions = UnicodeExtensions.empty()
+    let idx = start_idx
+    while idx < count {
+        if lens[idx] != 1u8 { fail Error.InvalidLocale { input: input.clone() } }
+        let sb = std.text.ascii_lower(raw[starts[idx].to_u64()])
+        if sb == 120u8 {
+            idx = idx + 1u64
+            if idx >= count { fail Error.InvalidLocale { input: input.clone() } }
+            while idx < count {
+                let pl = lens[idx]
+                if pl < 1u8 || pl > 8u8 { fail Error.InvalidLocale { input: input.clone() } }
+                idx = idx + 1u64
+            }
+        } else {
+            let bit_idx: u64 = if sb >= 48u8 && sb <= 57u8 { (sb - 48u8).to_u64() } else { (10u8 + (sb - 97u8)).to_u64() }
+            let mask = 1u64 << bit_idx
+            if (seen_mask & mask) != 0u64 { fail Error.InvalidLocale { input: input.clone() } }
+            seen_mask = seen_mask | mask
+            idx = idx + 1u64
+            let ext_start = idx
+            while idx < count && lens[idx] >= 2u8 { idx = idx + 1u64 }
+            if idx == ext_start { fail Error.InvalidLocale { input: input.clone() } }
+            if sb == 117u8 { extensions = parse_unicode_extensions(raw, starts, lens, ext_start, idx) }
+        }
+    }
+    extensions
+}
+
 priv fn parse_subtag_spans(raw: [u8], input: str, starts: [u8; 32], lens: [u8; 32], count: u64) -> Locale fails { Error } {
-    let idx = 0u64
     let p0_s = starts[0u64].to_u64()
     let p0_len = lens[0u64].to_u64()
     if !span_all_alpha(raw, p0_s, p0_s + p0_len) || !((p0_len >= 2u64 && p0_len <= 3u64) || (p0_len >= 5u64 && p0_len <= 8u64)) {
         fail Error.InvalidLocale { input: input.clone() }
     }
     let lang = Language { raw: pack_lower_u64_span(raw, p0_s, p0_s + p0_len) }
-    idx = 1u64
+    let idx = 1u64
 
     if p0_len <= 3u64 && idx < count {
         let cs = starts[idx].to_u64()
@@ -370,45 +450,8 @@ priv fn parse_subtag_spans(raw: [u8], input: str, starts: [u8; 32], lens: [u8; 3
     }
     if script.is_none() { script = canonical_implied_script(lang, reg) }
 
-    let variants: Vec<str> = []
-    let variants_bcp47_len = 0u64
-    while idx < count {
-        let vs = starts[idx].to_u64()
-        let vl = lens[idx].to_u64()
-        if !is_variant_span(raw, vs, vs + vl) { break }
-        if variants.len() >= MAX_VARIANT_COUNT { fail Error.InvalidLocale { input: input.clone() } }
-        let v_lower = std.text.ascii_lower_str(input[vs..(vs + vl)].clone())
-        if variants.contains(v_lower) { fail Error.InvalidLocale { input: input.clone() } }
-        variants_bcp47_len = variants_bcp47_len + 1u64 + vl
-        variants.push(move v_lower)
-        idx = idx + 1u64
-    }
-
-    let seen_mask = 0u64
-    let extensions = UnicodeExtensions.empty()
-    while idx < count {
-        if lens[idx] != 1u8 { fail Error.InvalidLocale { input: input.clone() } }
-        let sb = std.text.ascii_lower(raw[starts[idx].to_u64()])
-        if sb == 120u8 {
-            idx = idx + 1u64
-            if idx >= count { fail Error.InvalidLocale { input: input.clone() } }
-            while idx < count {
-                let pl = lens[idx]
-                if pl < 1u8 || pl > 8u8 { fail Error.InvalidLocale { input: input.clone() } }
-                idx = idx + 1u64
-            }
-        } else {
-            let bit_idx: u64 = if sb >= 48u8 && sb <= 57u8 { (sb - 48u8).to_u64() } else { (10u8 + (sb - 97u8)).to_u64() }
-            let mask = 1u64 << bit_idx
-            if (seen_mask & mask) != 0u64 { fail Error.InvalidLocale { input: input.clone() } }
-            seen_mask = seen_mask | mask
-            idx = idx + 1u64
-            let ext_start = idx
-            while idx < count && lens[idx] >= 2u8 { idx = idx + 1u64 }
-            if idx == ext_start { fail Error.InvalidLocale { input: input.clone() } }
-            if sb == 117u8 { extensions = parse_unicode_extensions(raw, starts, lens, ext_start, idx) }
-        }
-    }
+    let (variants, variants_bcp47_len, next_idx) = parse_locale_variants(raw, input, starts, lens, idx, count)?
+    let extensions = parse_locale_extensions(raw, input, starts, lens, next_idx, count)?
 
     let canon_len = lang.len()
         + (if script.is_some() { 5u64 } else { 0u64 })

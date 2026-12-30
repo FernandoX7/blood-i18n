@@ -20,6 +20,9 @@ if printf '%s\n' "$STAGED" | grep -Eq '(^tools/|^pkg/i18n/data/|^pkg/i18n/tests/
   python3 -B tools/cldrgen/cldrgen.py --check
   python3 -B tools/conformancegen/conformancegen.py --check
 fi
+if printf '%s\n' "$STAGED" | grep -Eq '(^examples/)'; then
+  ./scripts/verify-examples.sh
+fi
 if printf '%s\n' "$STAGED" | grep -Eq '(^workspace\.blood$|^pkg/[^/]+/package\.blood$|^package\.(blood|lock)$|^blood-lint\.json$|\.blood$)'; then
   blood check
   blood lint --dead \

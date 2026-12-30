@@ -35,11 +35,9 @@ priv fn plural_operands_for_number(value: decimal.Decimal, options: NumberOption
     (try parse_operands_bytes_with_exp(buf[0u64..out_len], 0u32)).ok() ?? PluralOperands.from_u64(0u64)
 }
 
-priv fn format_unit_prefix_str(pfx: u8, pool: [u8], off: u64, len: u64) -> str {
-    if off > pool.len() || len > pool.len() - off { return "" }
-    let body = pool[off..(off + len)]
+priv fn format_unit_prefix_bytes_str(pfx: u8, body: [u8]) -> str {
     if pfx == 0u8 { return (try std.bytes.to_str(body)).ok() ?? "" }
-    let out = std.bytes.Bytes.with_capacity(len + 6u64)
+    let out = std.bytes.Bytes.with_capacity(body.len() + 6u64)
     out.push_str("{0}")
     if pfx == 1u8 { out.push_byte(32u8) }
     else if pfx == 3u8 { out.push_str(NBSP) }
@@ -49,21 +47,10 @@ priv fn format_unit_prefix_str(pfx: u8, pool: [u8], off: u64, len: u64) -> str {
 }
 
 priv fn cldr_baked_unit_pattern_str(locale: Locale, unit: SimpleUnit, width: UnitWidth, cat: PluralCategory) -> str {
-    let uid = simple_unit_id(unit)
-    match width {
-        .Short => {
-            let (pfx, off, len) = cldr_unit_short_span(locale, uid, cat)
-            format_unit_prefix_str(pfx, CLDR_UNIT_S_STRS, off, len)
-        }
-        .Narrow => {
-            let (pfx, off, len) = cldr_unit_narrow_span(locale, uid, cat)
-            format_unit_prefix_str(pfx, CLDR_UNIT_N_STRS, off, len)
-        }
-        .Long => {
-            let (pfx, off, len) = cldr_unit_long_span(locale, uid, cat)
-            format_unit_prefix_str(pfx, CLDR_UNIT_L_STRS, off, len)
-        }
-    }
+    let (pfx, off, len, suf) = cldr_unit_span(locale, width, simple_unit_id(unit), cat)
+    let buf = [0u8; 128]
+    let n = cldr_unit_decode_buf(off, len, suf, mut buf)
+    format_unit_prefix_bytes_str(pfx, buf[0u64..n])
 }
 
 priv fn find_placeholder_bytes(pat: [u8], digit: u8) -> u64 {
@@ -199,34 +186,23 @@ pub fn format_measure_into(
     let n_uid = simple_unit_id(num_u)
     let has_den = den_opt.is_some()
     let d_uid = match den_opt { .Some(du) => simple_unit_id(du), .None => 0u8 }
-    let (po, pl) = if has_den { cldr_unit_per_span(locale, unit_width_id(options.width)) } else { (0u64, 0u64) }
-    let per_b = CLDR_UNIT_PER_STRS[po..(po + pl)]
-    match options.width {
-        .Short => {
-            let (np, no, nl) = cldr_unit_short_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_short_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_with_data_into(
-                value, options.number, syms, np, CLDR_UNIT_S_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_S_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-        .Narrow => {
-            let (np, no, nl) = cldr_unit_narrow_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_narrow_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_with_data_into(
-                value, options.number, syms, np, CLDR_UNIT_N_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_N_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-        .Long => {
-            let (np, no, nl) = cldr_unit_long_span(locale, n_uid, cat)
-            let (dp, doff, dlen) = if has_den { cldr_unit_long_span(locale, d_uid, .One) } else { (0u8, 0u64, 0u64) }
-            format_measure_with_data_into(
-                value, options.number, syms, np, CLDR_UNIT_L_STRS[no..(no + nl)],
-                has_den, dp, CLDR_UNIT_L_STRS[doff..(doff + dlen)], per_b, mut out,
-            )
-        }
-    }
+    let per_buf = [0u8; 64]
+    let per_len = if has_den {
+        let (po, pl) = cldr_unit_per_span(locale, unit_width_id(options.width))
+        cldr_unit_decode_buf(po, pl, 0u8, mut per_buf)
+    } else { 0u64 }
+    let (np, no, nl, nsuf) = cldr_unit_span(locale, options.width, n_uid, cat)
+    let num_buf = [0u8; 128]
+    let num_len = cldr_unit_decode_buf(no, nl, nsuf, mut num_buf)
+    let den_buf = [0u8; 128]
+    let (dp, den_len) = if has_den {
+        let (dp0, doff, dlen, dsuf) = cldr_unit_span(locale, options.width, d_uid, .One)
+        (dp0, cldr_unit_decode_buf(doff, dlen, dsuf, mut den_buf))
+    } else { (0u8, 0u64) }
+    format_measure_with_data_into(
+        value, options.number, syms, np, num_buf[0u64..num_len],
+        has_den, dp, den_buf[0u64..den_len], per_buf[0u64..per_len], mut out,
+    )
 }
 
 /// Formats an exact `decimal.Decimal` measurement with localized CLDR unit patterns and pluralization.

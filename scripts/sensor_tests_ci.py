@@ -23,29 +23,36 @@ GOOD_SHA = "11bd71901bbe5b1630ceea73d27597364c9af683"
 SHORT_SHA = "11bd71901bbe5b1630ceea73d27597364c9af68"
 
 
-def _audit_both_paths(wf_text: str, rel: str = ".github/workflows/ci.yml") -> tuple[list[str], list[str]]:
-    """Audits `wf_text` via BOTH pure-Python fallback and Ruby AST (if available)."""
-    py_errs: list[str] = []
-    audit_workflow_ast(rel, parse_yaml_workflow_fallback(wf_text), py_errs)
-
-    ast_errs: list[str] = []
+def _ruby_parse_batch(texts: list[str]) -> list[object] | None:
+    """Parses a batch of YAML documents in a single Ruby subprocess (10x faster than per-case spawns)."""
     ruby = shutil.which("ruby")
-    if ruby:
-        out = subprocess.check_output(
-            [
-                ruby,
-                "-ryaml",
-                "-rjson",
-                "-e",
-                "puts JSON.generate(YAML.safe_load(STDIN.read, aliases: true))",
-            ],
-            input=wf_text,
-            text=True,
-        )
-        audit_workflow_ast(rel, json.loads(out), ast_errs)
-    else:
-        ast_errs = list(py_errs)
-    return py_errs, ast_errs
+    if not ruby:
+        return None
+    script = (
+        'require "yaml"; require "json"; '
+        'docs = JSON.parse(STDIN.read).map { |t| YAML.safe_load(t, aliases: true) }; '
+        'puts JSON.generate(docs)'
+    )
+    out = subprocess.check_output([ruby, "-e", script], input=json.dumps(texts), text=True)
+    return json.loads(out)
+
+
+def _audit_batch_both_paths(
+    cases: list[tuple[str, str]], rel: str = ".github/workflows/ci.yml"
+) -> list[tuple[str, list[str], list[str]]]:
+    """Audits every `(label, yaml_text)` via BOTH pure-Python fallback and batched Ruby AST."""
+    ruby_docs = _ruby_parse_batch([wf for _, wf in cases])
+    results: list[tuple[str, list[str], list[str]]] = []
+    for idx, (label, wf) in enumerate(cases):
+        py_errs: list[str] = []
+        audit_workflow_ast(rel, parse_yaml_workflow_fallback(wf), py_errs)
+        ast_errs: list[str] = []
+        if ruby_docs is not None:
+            audit_workflow_ast(rel, ruby_docs[idx], ast_errs)
+        else:
+            ast_errs = list(py_errs)
+        results.append((label, py_errs, ast_errs))
+    return results
 
 
 class CiWorkflowParityTests(unittest.TestCase):
@@ -83,8 +90,7 @@ class CiWorkflowParityTests(unittest.TestCase):
                 "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps: []\n",
             ),
         ]
-        for label, wf in valid_cases:
-            py_errs, ast_errs = _audit_both_paths(wf)
+        for label, py_errs, ast_errs in _audit_batch_both_paths(valid_cases):
             self.assertEqual(py_errs, [], f"{label} (pure-Python): {py_errs}")
             self.assertEqual(ast_errs, [], f"{label} (Ruby AST): {ast_errs}")
 
@@ -111,8 +117,25 @@ class CiWorkflowParityTests(unittest.TestCase):
             ("block_map_unhashable_key", f"x: &m {{ a: 1 }}\npermissions:\n  contents: read\n  *m: write\n{base_job}"),
             ("flow_map_unhashable_key", f"x: &m {{ a: 1 }}\npermissions: {{ contents: read, *m: write }}\n{base_job}"),
         ]
-        for label, wf in cases:
-            py_errs, ast_errs = _audit_both_paths(wf)
+        for label, py_errs, ast_errs in _audit_batch_both_paths(cases):
+            self.assertTrue(any("must not grant write permissions" in e for e in py_errs), f"{label} py: {py_errs}")
+            self.assertTrue(any("must not grant write permissions" in e for e in ast_errs), f"{label} ast: {ast_errs}")
+
+        # Scoped tag-only release workflow may grant `contents: write`, but never on PR or extra scopes.
+        rel_ok = (
+            "on:\n  push:\n    tags: ['v*']\n"
+            "permissions:\n  contents: write\n"
+            "jobs:\n  pub:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps: []\n"
+        )
+        rel_pr_bad = (
+            "on:\n  pull_request:\n"
+            "permissions:\n  contents: write\n"
+            "jobs:\n  pub:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps: []\n"
+        )
+        for label, py_errs, ast_errs in _audit_batch_both_paths([("rel_ok", rel_ok)], ".github/workflows/release.yml"):
+            self.assertEqual(py_errs, [], f"{label} py: {py_errs}")
+            self.assertEqual(ast_errs, [], f"{label} ast: {ast_errs}")
+        for label, py_errs, ast_errs in _audit_batch_both_paths([("rel_pr_bad", rel_pr_bad)], ".github/workflows/release.yml"):
             self.assertTrue(any("must not grant write permissions" in e for e in py_errs), f"{label} py: {py_errs}")
             self.assertTrue(any("must not grant write permissions" in e for e in ast_errs), f"{label} ast: {ast_errs}")
 
@@ -142,8 +165,7 @@ class CiWorkflowParityTests(unittest.TestCase):
                 "jobs: {\n  v: {\n    runs-on: ubuntu-latest,\n    steps: []\n  }\n}\n",
             ),
         ]
-        for label, wf in cases:
-            py_errs, ast_errs = _audit_both_paths(wf)
+        for label, py_errs, ast_errs in _audit_batch_both_paths(cases):
             self.assertTrue(any("timeout-minutes" in e for e in py_errs), f"{label} py: {py_errs}")
             self.assertTrue(any("timeout-minutes" in e for e in ast_errs), f"{label} ast: {ast_errs}")
 
@@ -202,23 +224,27 @@ class CiWorkflowParityTests(unittest.TestCase):
                 '      { run: "hi }\n        } bye", uses: actions/checkout@v4 }\n    ]\n  }\n}\n',
             ),
         ]
-        for label, wf in bad_checkouts:
-            py_errs, ast_errs = _audit_both_paths(wf)
+        for label, py_errs, ast_errs in _audit_batch_both_paths(bad_checkouts):
             self.assertTrue(any("persist-credentials: false" in e for e in py_errs), f"{label} py: {py_errs}")
             self.assertTrue(any("persist-credentials: false" in e for e in ast_errs), f"{label} ast: {ast_errs}")
 
-        for label, bad_ref in (("floating_tag", "actions/checkout@v4"), ("short_sha", f"actions/checkout@{SHORT_SHA}")):
-            wf = (
+        sha_cases = [
+            (
+                label,
                 "permissions: { contents: read }\n"
-                f"jobs: {{ v: {{ timeout-minutes: 10, steps: [{{ uses: {bad_ref}, with: {{ persist-credentials: false }} }}] }} }}\n"
+                f"jobs: {{ v: {{ timeout-minutes: 10, steps: [{{ uses: {bad_ref}, with: {{ persist-credentials: false }} }}] }} }}\n",
             )
-            py_errs, ast_errs = _audit_both_paths(wf)
+            for label, bad_ref in (("floating_tag", "actions/checkout@v4"), ("short_sha", f"actions/checkout@{SHORT_SHA}"))
+        ]
+        for label, py_errs, ast_errs in _audit_batch_both_paths(sha_cases):
             self.assertTrue(any("40-char commit SHA" in e for e in py_errs), f"{label} py: {py_errs}")
             self.assertTrue(any("40-char commit SHA" in e for e in ast_errs), f"{label} ast: {ast_errs}")
 
-        for label, perms in (("missing_perms", ""), ("read_all_scalar", "permissions: read-all\n"), ("issues_only", "permissions:\n  issues: read\n")):
-            wf = f"{perms}jobs:\n  v:\n    timeout-minutes: 10\n    steps: []\n"
-            py_errs, ast_errs = _audit_both_paths(wf)
+        perm_cases = [
+            (label, f"{perms}jobs:\n  v:\n    timeout-minutes: 10\n    steps: []\n")
+            for label, perms in (("missing_perms", ""), ("read_all_scalar", "permissions: read-all\n"), ("issues_only", "permissions:\n  issues: read\n"))
+        ]
+        for label, py_errs, ast_errs in _audit_batch_both_paths(perm_cases):
             self.assertTrue(any("contents: read" in e for e in py_errs), f"{label} py: {py_errs}")
             self.assertTrue(any("contents: read" in e for e in ast_errs), f"{label} ast: {ast_errs}")
 

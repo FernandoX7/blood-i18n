@@ -53,27 +53,6 @@ priv fn parse_hour_cycle_opt(val: str) -> Option<i18n.HourCycle> {
     }
 }
 
-priv fn apply_hour_cycle(locale: i18n.Locale, hc: i18n.HourCycle) -> i18n.Locale {
-    let base = locale.without_extensions().to_bcp47()
-    let tag = std.text.Builder.with_capacity(base.len() + 24u64)
-    tag.push_str(base)
-    tag.push_str("-u-")
-    let has_u = false
-    if locale.calendar() is .Some(ca) {
-        tag.push_str("ca-")
-        tag.push_str(ca)
-        has_u = true
-    }
-    if has_u { tag.push_byte(45u8) }
-    tag.push_str("hc-")
-    tag.push_str(hc.as_str())
-    if locale.numbering_system() is .Some(nu) {
-        tag.push_str("-nu-")
-        tag.push_str(nu)
-    }
-    (try i18n.Locale.parse(tag.finish())).ok() ?? locale
-}
-
 /// Pure `i18n.Mf2Functions` effect layer registering `:time:zoned` for `(tz, zone_id)`.
 /// Supports `.Text(rfc3339)`, `.Int(unix_secs)`, `.DateTime(civil)`, and `.Date(civil)`
 /// operands with `dateStyle`, `timeStyle`, `hourCycle`, `timeZoneName`, and `disambiguation`.
@@ -110,7 +89,7 @@ pub layer ZonedFunctions(tz: time.TimeZone, zone_id: str): i18n.Mf2Functions {
                     .H23 => cycle = .Hour24
                     .H11 | .H24 => {
                         cycle = .Auto
-                        eff_locale = apply_hour_cycle(eff_locale, hc)
+                        eff_locale = eff_locale.with_hour_cycle(hc)
                     }
                 }
             } else if opt.name == "disambiguation" {

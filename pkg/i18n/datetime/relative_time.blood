@@ -65,18 +65,16 @@ pub fn format_relative_time_with_into(
     mut out: std.bytes.Bytes,
 ) {
     if style == .Auto && value >= -1i64 && value <= 1i64 {
-        if auto_relative_phrase(locale, value, unit) is .Some(phrase) {
-            out.push_str(phrase)
+        if push_auto_relative_phrase(locale, value, unit, mut out) {
             return
         }
     }
     let past = value < 0i64
     let mag = value.unsigned_abs()
     let cat = plural_cardinal(locale, PluralOperands.from_u64(mag))
-    let lang = locale.language.to_str()
-    let is_hant = locale.language == LANG_ZH && effective_script_subtag(locale) == .Some(SCR_HANT)
-    let u = relative_unit_word(lang, is_hant, cat, unit, past)
-    let frame = relative_frame(lang, is_hant, past)
+    let lid = rel_lang_id(locale.language.raw)
+    let is_hant = lid == 2u8 && effective_script_subtag(locale) == .Some(SCR_HANT)
+    let frame = relative_frame(lid, is_hant, past)
     if !frame.prefix.is_empty() {
         out.push_str(frame.prefix)
     }
@@ -84,7 +82,7 @@ pub fn format_relative_time_with_into(
     if !frame.mid.is_empty() {
         out.push_str(frame.mid)
     }
-    out.push_str(u)
+    push_relative_unit_word(lid, is_hant, cat, unit, past, mut out)
     if !frame.suffix.is_empty() {
         out.push_str(frame.suffix)
     }
@@ -135,54 +133,50 @@ pub fn format_relative_seconds(locale: Locale, delta_seconds: i64) -> str {
     (try out.into_str()).ok() ?? ""
 }
 
-priv fn auto_relative_phrase(locale: Locale, value: i64, unit: RelativeUnit) -> Option<str> {
-    let lang = locale.language.to_str()
-    let is_hant = locale.language == LANG_ZH && effective_script_subtag(locale) == .Some(SCR_HANT)
+priv fn push_auto_relative_phrase(locale: Locale, value: i64, unit: RelativeUnit, mut out: std.bytes.Bytes) -> bool {
+    let lid = rel_lang_id(locale.language.raw)
+    let is_hant = lid == 2u8 && effective_script_subtag(locale) == .Some(SCR_HANT)
     if unit == .Second && value == 0i64 {
-        return .Some(match lang {
-            "es" => "ahora"
-            "zh" => if is_hant { "現在" } else { "现在" }
-            "hi" => "अभी"
-            "fr" => "maintenant"
-            "de" => "jetzt"
-            "ja" => "今"
-            "pt" => "agora"
-            "nl" => "nu"
-            "ko" => "지금"
-            "pl" => "teraz"
-            "it" => "ora"
-            "ru" => "сейчас"
-            "uk" => "зараз"
-            "tr" => "şimdi"
-            "id" => "sekarang"
-            "vi" => "bây giờ"
-            "sv" => "nu"
-            "da" => "nu"
-            "fi" => "nyt"
-            "cs" => "nyní"
-            "ro" => "acum"
-            "th" => "ขณะนี้"
-            "ar" => "الآن"
-            "he" => "עכשיו"
+        out.push_str(match lid {
+            1u8 => "ahora"
+            2u8 => if is_hant { "現在" } else { "现在" }
+            3u8 => "अभी"
+            4u8 => "maintenant"
+            5u8 => "jetzt"
+            6u8 => "今"
+            7u8 => "agora"
+            8u8 | 17u8 | 18u8 => "nu"
+            9u8 => "지금"
+            10u8 => "teraz"
+            11u8 => "ora"
+            12u8 => "сейчас"
+            13u8 => "зараз"
+            14u8 => "şimdi"
+            15u8 => "sekarang"
+            16u8 => "bây giờ"
+            19u8 => "nyt"
+            20u8 => "nyní"
+            21u8 => "acum"
+            22u8 => "ขณะนี้"
+            23u8 => "الآن"
+            24u8 => "עכשיו"
             _ => "now"
         })
+        return true
     }
-    if unit == .Day {
-        return auto_day_phrase(lang, value)
+    let idx: u64 = if value < 0i64 { 0u64 } else if value == 0i64 { 1u64 } else { 2u64 }
+    let row = match unit {
+        .Day => auto_day_row(lid)
+        .Week => auto_week_row(lid, is_hant)
+        .Month => auto_month_row(lid, is_hant)
+        .Year => auto_year_row(lid)
+        _ => return false
     }
-    if unit == .Week {
-        return auto_week_phrase(lang, is_hant, value)
-    }
-    if unit == .Month {
-        return auto_month_phrase(lang, is_hant, value)
-    }
-    if unit == .Year {
-        return auto_year_phrase(lang, value)
-    }
-    .None
+    push_pipe_slot(row, idx, mut out)
+    true
 }
 
-priv fn relative_frame(lang: str, is_hant: bool, past: bool) -> RelativeFrame {
+priv fn relative_frame(lid: u8, is_hant: bool, past: bool) -> RelativeFrame {
     if is_hant {
         return if past {
             RelativeFrame { prefix: "", mid: " ", suffix: "前" }
@@ -190,275 +184,114 @@ priv fn relative_frame(lang: str, is_hant: bool, past: bool) -> RelativeFrame {
             RelativeFrame { prefix: "", mid: " ", suffix: "後" }
         }
     }
-    match lang {
-        "es" => if past { RelativeFrame { prefix: "hace ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dentro de ", mid: " ", suffix: "" } }
-        "zh" => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "后" } }
-        "hi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " पहले" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " में" } }
-        "fr" => if past { RelativeFrame { prefix: "il y a ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dans ", mid: " ", suffix: "" } }
-        "de" => if past { RelativeFrame { prefix: "vor ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "in ", mid: " ", suffix: "" } }
-        "ja" => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "後" } }
-        "pt" => if past { RelativeFrame { prefix: "há ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "em ", mid: " ", suffix: "" } }
-        "nl" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " geleden" } } else { RelativeFrame { prefix: "over ", mid: " ", suffix: "" } }
-        "ko" => if past { RelativeFrame { prefix: "", mid: "", suffix: " 전" } } else { RelativeFrame { prefix: "", mid: "", suffix: " 후" } }
-        "pl" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " temu" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
-        "it" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " fa" } } else { RelativeFrame { prefix: "tra ", mid: " ", suffix: "" } }
-        "ru" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " назад" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
-        "uk" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " тому" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
-        "tr" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " önce" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " sonra" } }
-        "id" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " yang lalu" } } else { RelativeFrame { prefix: "dalam ", mid: " ", suffix: "" } }
-        "vi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " trước" } } else { RelativeFrame { prefix: "sau ", mid: " ", suffix: "" } }
-        "sv" => if past { RelativeFrame { prefix: "för ", mid: " ", suffix: " sedan" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
-        "da" => if past { RelativeFrame { prefix: "for ", mid: " ", suffix: " siden" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
-        "fi" => if past { RelativeFrame { prefix: "", mid: " ", suffix: " sitten" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " päästä" } }
-        "cs" => if past { RelativeFrame { prefix: "před ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
-        "ro" => if past { RelativeFrame { prefix: "acum ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "peste ", mid: " ", suffix: "" } }
-        "th" => if past { RelativeFrame { prefix: "", mid: " ", suffix: "ที่ผ่านมา" } } else { RelativeFrame { prefix: "ในอีก ", mid: " ", suffix: "" } }
-        "ar" => if past { RelativeFrame { prefix: "قبل ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "خلال ", mid: " ", suffix: "" } }
-        "he" => if past { RelativeFrame { prefix: "לפני ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "בעוד ", mid: " ", suffix: "" } }
+    match lid {
+        1u8 => if past { RelativeFrame { prefix: "hace ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dentro de ", mid: " ", suffix: "" } }
+        2u8 => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "后" } }
+        3u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " पहले" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " में" } }
+        4u8 => if past { RelativeFrame { prefix: "il y a ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "dans ", mid: " ", suffix: "" } }
+        5u8 => if past { RelativeFrame { prefix: "vor ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "in ", mid: " ", suffix: "" } }
+        6u8 => if past { RelativeFrame { prefix: "", mid: "", suffix: "前" } } else { RelativeFrame { prefix: "", mid: "", suffix: "後" } }
+        7u8 => if past { RelativeFrame { prefix: "há ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "em ", mid: " ", suffix: "" } }
+        8u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " geleden" } } else { RelativeFrame { prefix: "over ", mid: " ", suffix: "" } }
+        9u8 => if past { RelativeFrame { prefix: "", mid: "", suffix: " 전" } } else { RelativeFrame { prefix: "", mid: "", suffix: " 후" } }
+        10u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " temu" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
+        11u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " fa" } } else { RelativeFrame { prefix: "tra ", mid: " ", suffix: "" } }
+        12u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " назад" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
+        13u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " тому" } } else { RelativeFrame { prefix: "через ", mid: " ", suffix: "" } }
+        14u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " önce" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " sonra" } }
+        15u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " yang lalu" } } else { RelativeFrame { prefix: "dalam ", mid: " ", suffix: "" } }
+        16u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " trước" } } else { RelativeFrame { prefix: "sau ", mid: " ", suffix: "" } }
+        17u8 => if past { RelativeFrame { prefix: "för ", mid: " ", suffix: " sedan" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
+        18u8 => if past { RelativeFrame { prefix: "for ", mid: " ", suffix: " siden" } } else { RelativeFrame { prefix: "om ", mid: " ", suffix: "" } }
+        19u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: " sitten" } } else { RelativeFrame { prefix: "", mid: " ", suffix: " päästä" } }
+        20u8 => if past { RelativeFrame { prefix: "před ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "za ", mid: " ", suffix: "" } }
+        21u8 => if past { RelativeFrame { prefix: "acum ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "peste ", mid: " ", suffix: "" } }
+        22u8 => if past { RelativeFrame { prefix: "", mid: " ", suffix: "ที่ผ่านมา" } } else { RelativeFrame { prefix: "ในอีก ", mid: " ", suffix: "" } }
+        23u8 => if past { RelativeFrame { prefix: "قبل ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "خلال ", mid: " ", suffix: "" } }
+        24u8 => if past { RelativeFrame { prefix: "לפני ", mid: " ", suffix: "" } } else { RelativeFrame { prefix: "בעוד ", mid: " ", suffix: "" } }
         _ => if past { RelativeFrame { prefix: "", mid: " ", suffix: " ago" } } else { RelativeFrame { prefix: "in ", mid: " ", suffix: "" } }
     }
 }
 
-priv fn relative_unit_word(lang: str, is_hant: bool, cat: PluralCategory, unit: RelativeUnit, past: bool) -> str {
-    let one = cat == .One
-    if is_hant {
-        return match unit {
-            .Second => "秒"
-            .Minute => "分鐘"
-            .Hour => "小時"
-            .Day => "天"
-            .Week => "週"
-            .Month => "個月"
-            .Year => "年"
+priv fn relative_unit_index(unit: RelativeUnit) -> u64 {
+    match unit { .Second => 0u64, .Minute => 1u64, .Hour => 2u64, .Day => 3u64, .Week => 4u64, .Month => 5u64, .Year => 6u64 }
+}
+
+priv fn push_pipe_slot(row: str, idx: u64, mut out: std.bytes.Bytes) {
+    let b: [u8] = row
+    let n = b.len()
+    let cur = 0u64
+    let start = 0u64
+    let i = 0u64
+    while i < n {
+        if b[i] == 124u8 {
+            if cur == idx {
+                out.push_bytes(b[start..i])
+                return
+            }
+            cur = cur + 1u64
+            start = i + 1u64
         }
+        i = i + 1u64
     }
-    match (lang, unit) {
-        ("es", .Second) => if one { "segundo" } else { "segundos" }
-        ("es", .Minute) => if one { "minuto" } else { "minutos" }
-        ("es", .Hour) => if one { "hora" } else { "horas" }
-        ("es", .Day) => if one { "día" } else { "días" }
-        ("es", .Week) => if one { "semana" } else { "semanas" }
-        ("es", .Month) => if one { "mes" } else { "meses" }
-        ("es", .Year) => if one { "año" } else { "años" }
+    if cur == idx {
+        out.push_bytes(b[start..n])
+    }
+}
 
-        ("zh", .Second) => "秒"
-        ("zh", .Minute) => "分钟"
-        ("zh", .Hour) => "小时"
-        ("zh", .Day) => "天"
-        ("zh", .Week) => "周"
-        ("zh", .Month) => "个月"
-        ("zh", .Year) => "年"
+priv fn push_pair_slot(one: bool, idx: u64, sing: str, plur: str, mut out: std.bytes.Bytes) {
+    if one { push_pipe_slot(sing, idx, mut out) } else { push_pipe_slot(plur, idx, mut out) }
+}
 
-        ("hi", .Second) => "सेकंड"
-        ("hi", .Minute) => "मिनट"
-        ("hi", .Hour) => "घंटे"
-        ("hi", .Day) => "दिन"
-        ("hi", .Week) => "सप्ताह"
-        ("hi", .Month) => "महीने"
-        ("hi", .Year) => "वर्ष"
+priv fn push_slavic_slot(cat: PluralCategory, idx: u64, one: str, few: str, other: str, mut out: std.bytes.Bytes) {
+    match cat {
+        .One => push_pipe_slot(one, idx, mut out)
+        .Few => push_pipe_slot(few, idx, mut out)
+        _ => push_pipe_slot(other, idx, mut out)
+    }
+}
 
-        ("fr", .Second) => if one { "seconde" } else { "secondes" }
-        ("fr", .Minute) => if one { "minute" } else { "minutes" }
-        ("fr", .Hour) => if one { "heure" } else { "heures" }
-        ("fr", .Day) => if one { "jour" } else { "jours" }
-        ("fr", .Week) => if one { "semaine" } else { "semaines" }
-        ("fr", .Month) => "mois"
-        ("fr", .Year) => if one { "an" } else { "ans" }
-
-        ("de", .Second) => if one { "Sekunde" } else { "Sekunden" }
-        ("de", .Minute) => if one { "Minute" } else { "Minuten" }
-        ("de", .Hour) => if one { "Stunde" } else { "Stunden" }
-        ("de", .Day) => if one { "Tag" } else { "Tagen" }
-        ("de", .Week) => if one { "Woche" } else { "Wochen" }
-        ("de", .Month) => if one { "Monat" } else { "Monaten" }
-        ("de", .Year) => if one { "Jahr" } else { "Jahren" }
-
-        ("ja", .Second) => "秒"
-        ("ja", .Minute) => "分"
-        ("ja", .Hour) => "時間"
-        ("ja", .Day) => "日"
-        ("ja", .Week) => "週間"
-        ("ja", .Month) => "か月"
-        ("ja", .Year) => "年"
-
-        ("pt", .Second) => if one { "segundo" } else { "segundos" }
-        ("pt", .Minute) => if one { "minuto" } else { "minutos" }
-        ("pt", .Hour) => if one { "hora" } else { "horas" }
-        ("pt", .Day) => if one { "dia" } else { "dias" }
-        ("pt", .Week) => if one { "semana" } else { "semanas" }
-        ("pt", .Month) => if one { "mês" } else { "meses" }
-        ("pt", .Year) => if one { "ano" } else { "anos" }
-
-        ("nl", .Second) => if one { "seconde" } else { "seconden" }
-        ("nl", .Minute) => if one { "minuut" } else { "minuten" }
-        ("nl", .Hour) => "uur"
-        ("nl", .Day) => if one { "dag" } else { "dagen" }
-        ("nl", .Week) => if one { "week" } else { "weken" }
-        ("nl", .Month) => if one { "maand" } else { "maanden" }
-        ("nl", .Year) => "jaar"
-
-        ("ko", .Second) => "초"
-        ("ko", .Minute) => "분"
-        ("ko", .Hour) => "시간"
-        ("ko", .Day) => "일"
-        ("ko", .Week) => "주"
-        ("ko", .Month) => "개월"
-        ("ko", .Year) => "년"
-
-        ("pl", .Second) => match cat { .One => "sekundę", .Few => "sekundy", _ => "sekund" }
-        ("pl", .Minute) => match cat { .One => "minutę", .Few => "minuty", _ => "minut" }
-        ("pl", .Hour) => match cat { .One => "godzinę", .Few => "godziny", _ => "godzin" }
-        ("pl", .Day) => match cat { .One => "dzień", _ => "dni" }
-        ("pl", .Week) => match cat { .One => "tydzień", .Few => "tygodnie", _ => "tygodni" }
-        ("pl", .Month) => match cat { .One => "miesiąc", .Few => "miesiące", _ => "miesięcy" }
-        ("pl", .Year) => match cat { .One => "rok", .Few => "lata", _ => "lat" }
-
-        ("it", .Second) => if one { "secondo" } else { "secondi" }
-        ("it", .Minute) => if one { "minuto" } else { "minuti" }
-        ("it", .Hour) => if one { "ora" } else { "ore" }
-        ("it", .Day) => if one { "giorno" } else { "giorni" }
-        ("it", .Week) => if one { "settimana" } else { "settimane" }
-        ("it", .Month) => if one { "mese" } else { "mesi" }
-        ("it", .Year) => if one { "anno" } else { "anni" }
-
-        ("ru", .Second) => match cat { .One => "секунду", .Few => "секунды", _ => "секунд" }
-        ("ru", .Minute) => match cat { .One => "минуту", .Few => "минуты", _ => "минут" }
-        ("ru", .Hour) => match cat { .One => "час", .Few => "часа", _ => "часов" }
-        ("ru", .Day) => match cat { .One => "день", .Few => "дня", _ => "дней" }
-        ("ru", .Week) => match cat { .One => "неделю", .Few => "недели", _ => "недель" }
-        ("ru", .Month) => match cat { .One => "месяц", .Few => "месяца", _ => "месяцев" }
-        ("ru", .Year) => match cat { .One => "год", .Few => "года", _ => "лет" }
-
-        ("uk", .Second) => match cat { .One => "секунду", .Few => "секунди", _ => "секунд" }
-        ("uk", .Minute) => match cat { .One => "хвилину", .Few => "хвилини", _ => "хвилин" }
-        ("uk", .Hour) => match cat { .One => "годину", .Few => "години", _ => "годин" }
-        ("uk", .Day) => match cat { .One => "день", .Few => "дні", _ => "днів" }
-        ("uk", .Week) => match cat { .One => "тиждень", .Few => "тижні", _ => "тижнів" }
-        ("uk", .Month) => match cat { .One => "місяць", .Few => "місяці", _ => "місяців" }
-        ("uk", .Year) => match cat { .One => "рік", .Few => "роки", _ => "років" }
-
-        ("tr", .Second) => "saniye"
-        ("tr", .Minute) => "dakika"
-        ("tr", .Hour) => "saat"
-        ("tr", .Day) => "gün"
-        ("tr", .Week) => "hafta"
-        ("tr", .Month) => "ay"
-        ("tr", .Year) => "yıl"
-
-        ("id", .Second) => "detik"
-        ("id", .Minute) => "menit"
-        ("id", .Hour) => "jam"
-        ("id", .Day) => "hari"
-        ("id", .Week) => "minggu"
-        ("id", .Month) => "bulan"
-        ("id", .Year) => "tahun"
-
-        ("vi", .Second) => "giây"
-        ("vi", .Minute) => "phút"
-        ("vi", .Hour) => "giờ"
-        ("vi", .Day) => "ngày"
-        ("vi", .Week) => "tuần"
-        ("vi", .Month) => "tháng"
-        ("vi", .Year) => "năm"
-
-        ("sv", .Second) => if one { "sekund" } else { "sekunder" }
-        ("sv", .Minute) => if one { "minut" } else { "minuter" }
-        ("sv", .Hour) => if one { "timme" } else { "timmar" }
-        ("sv", .Day) => if one { "dag" } else { "dagar" }
-        ("sv", .Week) => if one { "vecka" } else { "veckor" }
-        ("sv", .Month) => if one { "månad" } else { "månader" }
-        ("sv", .Year) => "år"
-
-        ("da", .Second) => if one { "sekund" } else { "sekunder" }
-        ("da", .Minute) => if one { "minut" } else { "minutter" }
-        ("da", .Hour) => if one { "time" } else { "timer" }
-        ("da", .Day) => if one { "dag" } else { "dage" }
-        ("da", .Week) => if one { "uge" } else { "uger" }
-        ("da", .Month) => if one { "måned" } else { "måneder" }
-        ("da", .Year) => "år"
-
-        ("fi", .Second) => if !past { "sekunnin" } else if one { "sekunti" } else { "sekuntia" }
-        ("fi", .Minute) => if !past { "minuutin" } else if one { "minuutti" } else { "minuuttia" }
-        ("fi", .Hour) => if !past { "tunnin" } else if one { "tunti" } else { "tuntia" }
-        ("fi", .Day) => if !past { "päivän" } else if one { "päivä" } else { "päivää" }
-        ("fi", .Week) => if !past { "viikon" } else if one { "viikko" } else { "viikkoa" }
-        ("fi", .Month) => if !past { "kuukauden" } else if one { "kuukausi" } else { "kuukautta" }
-        ("fi", .Year) => if !past { "vuoden" } else if one { "vuosi" } else { "vuotta" }
-
-        ("cs", .Second) => if past {
-            match cat { .One => "sekundou", _ => "sekundami" }
-        } else {
-            match cat { .One => "sekundu", .Few => "sekundy", _ => "sekund" }
+priv fn push_relative_unit_word(
+    lid: u8,
+    is_hant: bool,
+    cat: PluralCategory,
+    unit: RelativeUnit,
+    past: bool,
+    mut out: std.bytes.Bytes,
+) {
+    let idx = relative_unit_index(unit)
+    let one = cat == .One
+    if is_hant { push_pipe_slot("秒|分鐘|小時|天|週|個月|年", idx, mut out); return }
+    match lid {
+        1u8 => push_pair_slot(one, idx, "segundo|minuto|hora|día|semana|mes|año", "segundos|minutos|horas|días|semanas|meses|años", mut out)
+        2u8 => push_pipe_slot("秒|分钟|小时|天|周|个月|年", idx, mut out)
+        3u8 => push_pipe_slot("सेकंड|मिनट|घंटे|दिन|सप्ताह|महीने|वर्ष", idx, mut out)
+        4u8 => push_pair_slot(one, idx, "seconde|minute|heure|jour|semaine|mois|an", "secondes|minutes|heures|jours|semaines|mois|ans", mut out)
+        5u8 => push_pair_slot(one, idx, "Sekunde|Minute|Stunde|Tag|Woche|Monat|Jahr", "Sekunden|Minuten|Stunden|Tagen|Wochen|Monaten|Jahren", mut out)
+        6u8 => push_pipe_slot("秒|分|時間|日|週間|か月|年", idx, mut out)
+        7u8 => push_pair_slot(one, idx, "segundo|minuto|hora|dia|semana|mês|ano", "segundos|minutos|horas|dias|semanas|meses|anos", mut out)
+        8u8 => push_pair_slot(one, idx, "seconde|minuut|uur|dag|week|maand|jaar", "seconden|minuten|uur|dagen|weken|maanden|jaar", mut out)
+        9u8 => push_pipe_slot("초|분|시간|일|주|개월|년", idx, mut out)
+        10u8 => push_slavic_slot(cat, idx, "sekundę|minutę|godzinę|dzień|tydzień|miesiąc|rok", "sekundy|minuty|godziny|dni|tygodnie|miesiące|lata", "sekund|minut|godzin|dni|tygodni|miesięcy|lat", mut out)
+        11u8 => push_pair_slot(one, idx, "secondo|minuto|ora|giorno|settimana|mese|anno", "secondi|minuti|ore|giorni|settimane|mesi|anni", mut out)
+        12u8 => push_slavic_slot(cat, idx, "секунду|минуту|час|день|неделю|месяц|год", "секунды|минуты|часа|дня|недели|месяца|года", "секунд|минут|часов|дней|недель|месяцев|лет", mut out)
+        13u8 => push_slavic_slot(cat, idx, "секунду|хвилину|годину|день|тиждень|місяць|рік", "секунди|хвилини|години|дні|тижні|місяці|роки", "секунд|хвилин|годин|днів|тижнів|місяців|років", mut out)
+        14u8 => push_pipe_slot("saniye|dakika|saat|gün|hafta|ay|yıl", idx, mut out)
+        15u8 => push_pipe_slot("detik|menit|jam|hari|minggu|bulan|tahun", idx, mut out)
+        16u8 => push_pipe_slot("giây|phút|giờ|ngày|tuần|tháng|năm", idx, mut out)
+        17u8 => push_pair_slot(one, idx, "sekund|minut|timme|dag|vecka|månad|år", "sekunder|minuter|timmar|dagar|veckor|månader|år", mut out)
+        18u8 => push_pair_slot(one, idx, "sekund|minut|time|dag|uge|måned|år", "sekunder|minutter|timer|dage|uger|måneder|år", mut out)
+        19u8 => if !past { push_pipe_slot("sekunnin|minuutin|tunnin|päivän|viikon|kuukauden|vuoden", idx, mut out) } else { push_pair_slot(one, idx, "sekunti|minuutti|tunti|päivä|viikko|kuukausi|vuosi", "sekuntia|minuuttia|tuntia|päivää|viikkoa|kuukautta|vuotta", mut out) }
+        20u8 => if past { push_pair_slot(one, idx, "sekundou|minutou|hodinou|dnem|týdnem|měsícem|rokem", "sekundami|minutami|hodinami|dny|týdny|měsíci|lety", mut out) } else { push_slavic_slot(cat, idx, "sekundu|minutu|hodinu|den|týden|měsíc|rok", "sekundy|minuty|hodiny|dny|týdny|měsíce|roky", "sekund|minut|hodin|dní|týdnů|měsíců|let", mut out) }
+        21u8 => push_slavic_slot(cat, idx, "secundă|minut|oră|zi|săptămână|lună|an", "secunde|minute|ore|zile|săptămâni|luni|ani", "de secunde|de minute|de ore|de zile|de săptămâni|de luni|de ani", mut out)
+        22u8 => push_pipe_slot("วินาที|นาที|ชั่วโมง|วัน|สัปดาห์|เดือน|ปี", idx, mut out)
+        23u8 => match cat {
+            .Two => push_pipe_slot("ثانيتين|دقيقتين|ساعتين|يومين|أسبوعين|شهرين|سنتين", idx, mut out)
+            .Few => push_pipe_slot("ثوانٍ|دقائق|ساعات|أيام|أسابيع|أشهر|سنوات", idx, mut out)
+            .Many => push_pipe_slot("ثانية|دقيقة|ساعة|يومًا|أسبوعًا|شهرًا|سنة", idx, mut out)
+            _ => push_pipe_slot("ثانية|دقيقة|ساعة|يوم|أسبوع|شهر|سنة", idx, mut out)
         }
-        ("cs", .Minute) => if past {
-            match cat { .One => "minutou", _ => "minutami" }
-        } else {
-            match cat { .One => "minutu", .Few => "minuty", _ => "minut" }
-        }
-        ("cs", .Hour) => if past {
-            match cat { .One => "hodinou", _ => "hodinami" }
-        } else {
-            match cat { .One => "hodinu", .Few => "hodiny", _ => "hodin" }
-        }
-        ("cs", .Day) => if past {
-            match cat { .One => "dnem", _ => "dny" }
-        } else {
-            match cat { .One => "den", .Few => "dny", _ => "dní" }
-        }
-        ("cs", .Week) => if past {
-            match cat { .One => "týdnem", _ => "týdny" }
-        } else {
-            match cat { .One => "týden", .Few => "týdny", _ => "týdnů" }
-        }
-        ("cs", .Month) => if past {
-            match cat { .One => "měsícem", _ => "měsíci" }
-        } else {
-            match cat { .One => "měsíc", .Few => "měsíce", _ => "měsíců" }
-        }
-        ("cs", .Year) => if past {
-            match cat { .One => "rokem", _ => "lety" }
-        } else {
-            match cat { .One => "rok", .Few => "roky", _ => "let" }
-        }
-
-        ("ro", .Second) => match cat { .One => "secundă", .Few => "secunde", _ => "de secunde" }
-        ("ro", .Minute) => match cat { .One => "minut", .Few => "minute", _ => "de minute" }
-        ("ro", .Hour) => match cat { .One => "oră", .Few => "ore", _ => "de ore" }
-        ("ro", .Day) => match cat { .One => "zi", .Few => "zile", _ => "de zile" }
-        ("ro", .Week) => match cat { .One => "săptămână", .Few => "săptămâni", _ => "de săptămâni" }
-        ("ro", .Month) => match cat { .One => "lună", .Few => "luni", _ => "de luni" }
-        ("ro", .Year) => match cat { .One => "an", .Few => "ani", _ => "de ani" }
-
-        ("th", .Second) => "วินาที"
-        ("th", .Minute) => "นาที"
-        ("th", .Hour) => "ชั่วโมง"
-        ("th", .Day) => "วัน"
-        ("th", .Week) => "สัปดาห์"
-        ("th", .Month) => "เดือน"
-        ("th", .Year) => "ปี"
-
-        ("ar", .Second) => match cat { .Two => "ثانيتين", .Few => "ثوانٍ", _ => "ثانية" }
-        ("ar", .Minute) => match cat { .Two => "دقيقتين", .Few => "دقائق", _ => "دقيقة" }
-        ("ar", .Hour) => match cat { .Two => "ساعتين", .Few => "ساعات", _ => "ساعة" }
-        ("ar", .Day) => match cat { .Two => "يومين", .Few => "أيام", .Many => "يومًا", _ => "يوم" }
-        ("ar", .Week) => match cat { .Two => "أسبوعين", .Few => "أسابيع", .Many => "أسبوعًا", _ => "أسبوع" }
-        ("ar", .Month) => match cat { .Two => "شهرين", .Few => "أشهر", .Many => "شهرًا", _ => "شهر" }
-        ("ar", .Year) => match cat { .Two => "سنتين", .Few => "سنوات", _ => "سنة" }
-
-        ("he", .Second) => if one { "שנייה" } else { "שניות" }
-        ("he", .Minute) => if one { "דקה" } else { "דקות" }
-        ("he", .Hour) => if one { "שעה" } else { "שעות" }
-        ("he", .Day) => if one { "יום" } else { "ימים" }
-        ("he", .Week) => if one { "שבוע" } else { "שבועות" }
-        ("he", .Month) => if one { "חודש" } else { "חודשים" }
-        ("he", .Year) => if one { "שנה" } else { "שנים" }
-
-        (_, .Second) => if one { "second" } else { "seconds" }
-        (_, .Minute) => if one { "minute" } else { "minutes" }
-        (_, .Hour) => if one { "hour" } else { "hours" }
-        (_, .Day) => if one { "day" } else { "days" }
-        (_, .Week) => if one { "week" } else { "weeks" }
-        (_, .Month) => if one { "month" } else { "months" }
-        (_, .Year) => if one { "year" } else { "years" }
+        24u8 => push_pair_slot(one, idx, "שנייה|דקה|שעה|יום|שבוע|חודש|שנה", "שניות|דקות|שעות|ימים|שבועות|חודשים|שנים", mut out)
+        _ => push_pair_slot(one, idx, "second|minute|hour|day|week|month|year", "seconds|minutes|hours|days|weeks|months|years", mut out)
     }
 }

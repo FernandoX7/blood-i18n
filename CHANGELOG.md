@@ -3,6 +3,61 @@
 All notable changes to `blood-i18n` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-29
+
+Strictly **100% SemVer backward-compatible with `v1.0.0`**: zero breaking changes to any `v1.0.0` public API or `service` required operation across all 5 workspace members (`i18n`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`).
+
+### Security
+- **`i18n.gen` HTML XSS & Swiss Numeric Escaping (`pkg/i18n/gen/lower*.blood`, `analyze.blood`):**
+  - Fixed `.List` HTML lowering emitting unescaped list items and Swiss (`de-CH`/`it-CH`) `'` apostrophe group separators emitting unescaped in generated `*_html` functions; all interpolated values now pass through `html.escape_text_into`.
+  - Fixed derived helper name collisions and Blood keyword/reserved symbol collisions in `gen/analyze.blood` & `gen/naming.blood`.
+- **`CompiledMessage.format_html_into` BiDi-Before-HTML-Escape (`pkg/i18n/mf2/compiled_eval.blood`):**
+  - Fixed BiDi direction detection running after HTML entity escaping (which turned `&#x27;`/`&lt;` into false LTR ASCII strong characters); direction is now detected on raw text before escaping via shared `escape_html_bdi_into` / `escape_html_tail_into`.
+- **TMS DoS Budget Hardening (`pkg/i18n/catalog/{catalog,catalog_xliff,catalog_po_lex}.blood`):**
+  - Enforced combined entry+metadata memory budget in `Catalog.from_xliff`/`merge_xliff` (with overflow-safe `total > limit` / `x > limit || total > limit - x` guards), enforced `metadata_store` budgeting in `Catalog`, and capped Gettext `.po` `#` comment key lengths in `catalog_po_lex.blood`.
+- **Companion Security Controls (`pkg/i18n_http/`, `pkg/i18n_tui/`, `pkg/i18n_ui/`):**
+  - `i18n.http`: Blocked backslash open-redirect paths (`/de/\evil.com`, `/\de/docs`, `/de\evil.com`) in `detect_locale_from_parts`, and restricted `hreflang` URLs strictly to `http://`, `https://`, or safe path-relative `/` URLs (rejecting `mailto:`, `tel:`, `//`, `/\`, `javascript:`, `data:`).
+  - `i18n.tui`: Downgraded blocked `{#link}` spans to `.Other` so rejected URLs emit zero hyperlink SGR styling and zero `theme.link` underlines, and delegated URL validation to `i18n.sanitize_href` after `std.text.term_hazard_at` checks.
+  - `i18n.ui`: Delegated `safe_link_href` directly to core `i18n.sanitize_href`.
+
+### Fixed
+- **Compiled-vs-Interpreted MF2 Parity (`pkg/i18n/mf2/compiled*.blood`):** Closed parity gaps between `CompiledMessage` and interpreted MF2 across `:unit` width options, `:currency` `fractionDigits`, chained `.local` options & `:offset` (`add`/`subtract`), `{|literal|}` fallbacks, and dynamic `u:dir`.
+- **Gettext `.po` & ARB Fidelity (`pkg/i18n/catalog/{catalog_po,catalog_types}.blood`):** Fixed non-plural `.match` templates corrupting PO export (`msgid_plural`), emitted full CLDR v48 `Plural-Forms` headers (including 4-form Slavic `ru`/`uk`/`cs`/`sk`/`sl`/`lt` and 3-form Romance `fr`/`es`/`it`/`pt`), and inferred placeholder types when ARB `@key` entries omit `"type"`.
+- **Core Correctness Fixes (`pkg/i18n/`):**
+  - Replaced fixed 384-CE stack buffer in `uca_cmp_level2_backwards` (`collation/uca_keys.blood`) with O(1)-stack chunked backwards comparison so `fr-CA` / `-u-kb` never truncates >384-CE strings.
+  - Eliminated 16-locale `format_time` vs `format_time_with_provider` divergence and wired CLDR `time_separator` (`fi` `15.05`).
+  - Sorted `Locale.variants` alphabetically per BCP 47 canonicalization (`locale/locale.blood`).
+  - Upgraded `DateRangeSkeleton.MMMd` cross-year intervals to `.YMMMd` so year boundaries never collapse (`datetime/date_range.blood`).
+  - Rejected mixed-script digit sequences in `parse_decimal` (`number/number_parse.blood`).
+  - Aligned `BlobProvider` compact plural/rounding behavior with `BakedProvider` (`data/blob_lookup.blood`).
+  - Fixed RTL `currency_layout` placement for `ar`/`he`/`fa`/`ur` (`number/currency.blood`), mixed-sign `.Digital` duration signs (`datetime/duration.blood`), and O(N^2) segmenter worst cases.
+  - Fixed `i18n.tui` `rtl_text_options` alignment symmetry (`.End -> .Start` alongside `.Start -> .End`).
+- **Documentation & Localized README Parity:** Fixed all 5 broken Blood/CLI snippets in `docs/GUIDE.md` and fixed the badge-row link injection bug (`GUIDE.md`/`ARCHITECTURE.md` misplaced inside the shields badge `<p>`) across all 14 `docs/i18n/README.<lang>.md` translations.
+
+### Performance & WASM Headroom Recovery
+- **Recovered +16 KB Full WASM & +5 KB Minimal Core WASM Headroom (`tools/cldrgen/`, `pkg/i18n/`):**
+  - Implemented longest-first substring/overlap `StringPool`, per-string BPE+phrase `CompressedStringPool`, bytecode plural VM (`cldr_plural_eval_vm`), and stripped zero-padded keys, English-identical rows, and dead ASCII DUCET entries in `tools/cldrgen/`.
+  - Deduplicated compiled HTML tag emission (`emit_compiled_open_tag_html`) and reduced `SecureMap` monomorphization bloat in `CompiledCatalog`.
+  - Reduced macOS 0-import `wasm32-unknown-unknown` binary sizes to **`330,901` B** full (`-16,016` B vs `v1.0.0` `346,917` B / `360,000` B budget) and **`80,706` B** minimal core-only (`-5,282` B vs `v1.0.0` `85,988` B / `90,000` B budget), keeping Ubuntu `x86_64` CI comfortably below `345,000` B.
+  - Eliminated 2x-3x redundant `Decimal` formatting in `number_range.blood` and 4x `Vec` cloning in `Locale.minimize`.
+
+### Added
+- **Additive `v1.1.0` Core Ergonomics & Deduplication (`pkg/i18n/`):**
+  - Added core `negotiate_lookup_opt` / `negotiate_lookup_ranges_opt` (deleting ~114 lines of duplicated negotiation logic from `i18n.http`), `Locale.with_hour_cycle` (fixing `-u-` extension loss in `i18n.time`), and unified HTML helpers (`allowlisted_html_tag`, `sanitize_href`, `escape_html_bdi_into`, `escape_html_tail_into`).
+  - Added 13 `Translator.*` convenience methods and 13 matching `needs { Localizer }` helpers (`localizer_*`) exposing `v0.5`/`v0.6` formatters (measures, durations, ranges, skeletons, parts, collation, casing, segmentation).
+  - Added missing zero-alloc `*_into` writers (`format_fixed_into`, `format_percent_i64_into`, `format_compact_into`, `format_currency_minor_into`, `endonym_into`, `format_datetime_to_parts_with_provider`).
+  - Added `i18n.gen` `DispatchMode.Localizer` codegen mode and broader direct lowering (`:compact`, `:bytes`, `:currency`, `:unit`, `:percent`, `:date`, `:time`, `:datetime`, `:list`).
+  - Added `i18n.ui.StylePalette.dark()` plus backward-compatible defaulted `underline` / `strike` fields on `StylePalette`.
+  - Expanded `requires`/`ensures` mathematical contracts across `catalog`, `gen`, `i18n.http`, `i18n.time`, and `i18n.ui`.
+- **Expanded Fuzzing, Differential Verification, Sensors & CI (`scripts/`, `.github/`):**
+  - Expanded `@tag("fuzz")` coverage to **33** targets across core + all 4 companion packages + `i18n.gen` + 16-section BDAT + >400-CE `Collator` (**712,400** cases in 10s VM fuzzing, `0` traps), **28** `@budget(max_heap_allocs: 0)` guards, **188/188** `--release --guard` / `--asan` / `--ubsan` passes, and **221/221** dev tests.
+  - Added 37-locale `Baked`-vs-`Provider` & `Baked`-vs-`Blob(cldr48-core.bdat)` differential verification and `docs/GUIDE.md` CLI/cookbook compile-and-run checks in `scripts/verify-examples.sh`, plus hardened `scripts/verify-codegen.sh` (`emit_into: true`, `.List` XSS, Swiss HTML, `DispatchMode.Localizer`, collisions).
+  - Added `scripts/arch_docs.py` mechanical 100% `///` docstring gate (`747/747` `pub` items + `708/708` `pub` fields/variants/ops) in Stage 3 of `scripts/gate.sh`, dual full+minimal WASM verification with strict CI Node.js execution and `$GITHUB_STEP_SUMMARY` reporting in `scripts/verify-wasm.sh`, 15-README structural/badge-row/`--ubsan` parity checks in `scripts/markdown_links.py`, 16x-faster batched Ruby YAML in `scripts/test-sensors.py` (`32/32` PASS in ~2s), and a parallel native `--asan` + `--ubsan` job in `.github/workflows/ci.yml`.
+
+### Changed
+- **Senior-Engineer Componentization:** Split all 11 library `.blood` files hugging 475-500 lines (`skeleton`, `number_range`, `number`, `datetime`, `blob`, `mf2_datetime_unit`, `localizer`, `catalog_po`, `lower`, `compiled_select`, `compiled_eval`) into focused modules `<= 420` lines, table-drove `relative_unit_word`, and drove `i18n.ui.parts_to_rich_doc` directly from `flatten_parts` (-88 lines).
+- **Release `v1.1.0` Parity:** Bumped all 5 workspace packages, manifests, `VERSION` constants, `docs/ROADMAP.md`, `docs/CONFORMANCE.md`, `docs/ARCHITECTURE.md`, `SECURITY.md`, `README.md`, and all 14 `docs/i18n/README.<lang>.md` files to `v1.1.0` with fresh live `blood bench --samples 10` measurements.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

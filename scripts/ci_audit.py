@@ -13,12 +13,32 @@ from yaml_frontmatter import strip_yaml_comment_line
 from yaml_subset import parse_yaml_workflow_docs
 
 ACTION_SHA_RE = re.compile(r"@[0-9a-f]{40}\Z")
+# Optional scoped write allowlist: tag-only release workflow may request `contents: write`
+# strictly when triggered exclusively by `on.push.tags` (never `pull_request`).
+SCOPED_WRITE_WORKFLOWS: dict[str, set[str]] = {
+    ".github/workflows/release.yml": {"contents"},
+}
 
 
-def _has_write_value(val: object) -> bool:
+def _collect_write_scopes(val: object, out: set[str]) -> None:
     if isinstance(val, str):
-        return val.strip().lower() in ("write", "write-all")
-    return isinstance(val, dict) and any(_has_write_value(v) for v in val.values())
+        if val.strip().lower() in ("write", "write-all"):
+            out.add("*")
+    elif isinstance(val, dict):
+        for k, v in val.items():
+            if isinstance(v, str) and v.strip().lower() in ("write", "write-all"):
+                out.add(str(k).strip().lower())
+            elif isinstance(v, dict):
+                _collect_write_scopes(v, out)
+
+
+def _is_tag_only_trigger(on_val: object) -> bool:
+    if not isinstance(on_val, dict):
+        return False
+    if set(on_val.keys()) != {"push"}:
+        return False
+    push = on_val.get("push")
+    return isinstance(push, dict) and set(push.keys()) == {"tags"} and bool(push.get("tags"))
 
 
 def audit_workflow_ast(rel: str, doc: object, errors: list[str]) -> None:
@@ -33,11 +53,17 @@ def audit_workflow_ast(rel: str, doc: object, errors: list[str]) -> None:
 
     jobs = doc.get("jobs")
     top_perms = doc.get("permissions")
-    if _has_write_value(top_perms) or (
-        isinstance(jobs, dict)
-        and any(isinstance(j, dict) and _has_write_value(j.get("permissions")) for j in jobs.values())
-    ):
-        add(f"{rel}: workflow must not grant write permissions")
+    write_scopes: set[str] = set()
+    _collect_write_scopes(top_perms, write_scopes)
+    if isinstance(jobs, dict):
+        for j in jobs.values():
+            if isinstance(j, dict):
+                _collect_write_scopes(j.get("permissions"), write_scopes)
+    allowed_writes = SCOPED_WRITE_WORKFLOWS.get(rel, set())
+    if write_scopes:
+        on_val = doc.get("on", doc.get(True, doc.get("true")))
+        if not (allowed_writes and write_scopes <= allowed_writes and _is_tag_only_trigger(on_val)):
+            add(f"{rel}: workflow must not grant write permissions")
 
     if rel == ".github/workflows/ci.yml" and not (
         isinstance(top_perms, dict) and top_perms.get("contents") == "read"

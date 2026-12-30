@@ -285,12 +285,8 @@ priv fn case_more_above(input: str, from: u64) -> bool {
 
 /// Unicode Table 3-17 `After_Soft_Dotted`: preceded by `Soft_Dotted` with only intervening `ccc != 0 && ccc != 230`.
 priv fn case_after_soft_dotted(input: str, at: u64) -> bool {
-    case_after_soft_dotted_in(input, 0u64, at)
-}
-
-priv fn case_after_soft_dotted_in(input: str, floor: u64, at: u64) -> bool {
     let scan = at
-    while scan > floor {
+    while scan > 0u64 {
         let p = std.text.char_start_before(input, scan)
         let d = std.text.decode_char(input, p)
         if unicode_is_soft_dotted(d.c) { return true }

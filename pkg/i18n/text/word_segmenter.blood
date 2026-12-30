@@ -49,7 +49,7 @@ pub fn WordSegmenter.next(mut segmenter: WordSegmenter) -> Option<(u64, u64)>
     let first = std.text.decode_char(segmenter.text, start)
     let cur = start + first.len
     while cur < n {
-        if wb_is_boundary(segmenter.text, cur) {
+        if wb_is_boundary(segmenter.text, start, cur) {
             break
         }
         let d = std.text.decode_char(segmenter.text, cur)
@@ -151,8 +151,8 @@ priv fn wb_next_non_ign(text: str, pos: u64) -> Option<u8> {
     .None
 }
 
-/// Evaluates UAX #29 WB3..WB999 at UTF-8 char boundary `pos` (`0 < pos < text.len()`).
-priv fn wb_is_boundary(text: str, pos: u64) -> bool {
+/// Evaluates UAX #29 WB3..WB999 at UTF-8 char boundary `pos` (`word_start < pos < text.len()`).
+priv fn wb_is_boundary(text: str, word_start: u64, pos: u64) -> bool {
     let prev_pos = std.text.char_start_before(text, pos)
     let l = wb_class_at(text, prev_pos)
     let r_dec = std.text.decode_char(text, pos)
@@ -228,11 +228,12 @@ priv fn wb_is_boundary(text: str, pos: u64) -> bool {
     if (wb_is_ahl(lc) || lc == WB_NUM || lc == WB_KATA || lc == WB_ENL) && r == WB_ENL { return false }
     // WB13b: ExtendNumLet x (AHLetter | Numeric | Katakana)
     if lc == WB_ENL && (wb_is_ahl(r) || r == WB_NUM || r == WB_KATA) { return false }
-    // WB15 / WB16: Regional_Indicator pairs
+    // WB15 / WB16: Regional_Indicator pairs (bounded to current word_start: O(1) per RI)
     if lc == WB_RI && r == WB_RI {
         let count = 1u64
         let scan = li
-        while wb_prev_non_ign(text, scan) is .Some((p_off, pc)) {
+        while scan > word_start {
+            let .Some((p_off, pc)) = wb_prev_non_ign(text, scan) else { break }
             if pc != WB_RI { break }
             count = count + 1u64
             scan = p_off

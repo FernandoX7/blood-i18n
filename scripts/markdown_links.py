@@ -114,10 +114,19 @@ def check_markdown_links(
     return resolved_links
 
 
+REQUIRED_DOC_PATHS = (
+    "docs/GUIDE.md",
+    "docs/ARCHITECTURE.md",
+    "docs/CONFORMANCE.md",
+    "docs/ROADMAP.md",
+)
+P_BLOCK_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.IGNORECASE | re.DOTALL)
+
+
 def check_readme_parity(
     resolved_links: dict[Path, set[Path]], errors: list[str], root: Path
 ) -> None:
-    """Enforces 15-language README cross-links, emblem, production link, and manifest pins."""
+    """Enforces 15-language README cross-links, emblem, doc links, nav placement, and manifest pins."""
     readmes = [root / "README.md"] + [root / "docs" / "i18n" / f"README.{lang}.md" for lang in README_LANGS]
     missing = [p for p in readmes if not p.is_file()]
     if missing:
@@ -125,6 +134,7 @@ def check_readme_parity(
         return
     all_resolved = {p.resolve() for p in readmes}
     mark_path = (root / "assets" / "blood-i18n-mark.svg").resolve()
+    required_docs = [(rel_d, (root / rel_d).resolve()) for rel_d in REQUIRED_DOC_PATHS if (root / rel_d).is_file()]
     ws_path = root / "workspace.blood"
     core_pkg = root / "pkg" / "i18n" / "package.blood"
     legacy_pkg = root / "package.blood"
@@ -135,6 +145,8 @@ def check_readme_parity(
     expected_tc = f'toolchain: "{m_tc.group(1)}"' if m_tc else None
     expected_tag = f'tag: "v{m_ver.group(1)}"' if m_ver else None
     expected_path = 'path: "pkg/i18n"' if core_pkg.is_file() else None
+    root_readme_text = (root / "README.md").read_text(encoding="utf-8", errors="ignore")
+    require_ubsan = "--ubsan" in root_readme_text
 
     for p in readmes:
         rel = p.relative_to(root)
@@ -147,9 +159,19 @@ def check_readme_parity(
             errors.append(f"{rel}: must link to https://tinyblood.com/ in Used in Production")
         if mark_path not in links and "assets/blood-i18n-mark.svg" not in text:
             errors.append(f"{rel}: must include assets/blood-i18n-mark.svg")
+        for doc_rel, doc_res in required_docs:
+            if doc_res not in links:
+                errors.append(f"{rel}: missing required link to `{doc_rel}`")
+        for pm in P_BLOCK_RE.finditer(text):
+            block = pm.group(1)
+            if "img.shields.io" in block and re.search(r"""href=["'][^"']*(?:GUIDE|ARCHITECTURE)\.md["']""", block):
+                errors.append(f"{rel}: GUIDE.md/ARCHITECTURE.md links must live in the nav bar, not the badge row")
+                break
         if expected_tc and expected_tc not in text:
             errors.append(f"{rel}: must pin `{expected_tc}` in quick start manifest snippet")
         if expected_tag and expected_tag not in text:
             errors.append(f"{rel}: must cite `{expected_tag}` in quick start dependency snippet")
         if expected_path and expected_path not in text:
             errors.append(f"{rel}: must cite `{expected_path}` in quick start dependency snippet")
+        if require_ubsan and "--ubsan" not in text:
+            errors.append(f"{rel}: must include `--ubsan` verification command matching README.md")

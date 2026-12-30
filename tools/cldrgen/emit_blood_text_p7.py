@@ -7,9 +7,16 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from cldr_common import CLDR_VERSION, format_blood_bytes_literal
-from emit_blood_core import StringPool, pack_lang3_u32, pack_u16_le, pack_u32_le
-from cldr_common import pack_lang_u64, pack_qual_u32
+from cldr_common import (
+    CLDR_VERSION,
+    StringPool,
+    format_blood_bytes_literal,
+    pack_lang3_u32,
+    pack_lang_u64,
+    pack_qual_u32,
+    pack_u16_le,
+    pack_u32_le,
+)
 
 TAILOR_ORDER = (
     "de_phonebk", "sv", "es", "es_trad", "pl", "cs",
@@ -86,11 +93,21 @@ def render_unicode_casing_blood(text_ir: dict) -> str:
     nfd = text_ir["nfd"]
 
     pool = StringPool()
-    spec_buf = bytearray()
+    spec_strs: list[tuple[int, str, str, str]] = []
     for cp, low, tit, up in casing["special_uncond"]:
-        lo, ll = pool.intern("".join(chr(c) for c in low))
-        to, tl = pool.intern("".join(chr(c) for c in tit))
-        uo, ul = pool.intern("".join(chr(c) for c in up))
+        ls = "".join(chr(c) for c in low)
+        ts = "".join(chr(c) for c in tit)
+        us = "".join(chr(c) for c in up)
+        pool.add(ls)
+        pool.add(ts)
+        pool.add(us)
+        spec_strs.append((cp, ls, ts, us))
+    pool.pack()
+    spec_buf = bytearray()
+    for cp, ls, ts, us in spec_strs:
+        lo, ll = pool.ref(ls)
+        to, tl = pool.ref(ts)
+        uo, ul = pool.ref(us)
         assert ll <= 255 and tl <= 255 and ul <= 255
         spec_buf.extend(
             pack_u32_le(cp)
@@ -211,15 +228,19 @@ def render_unicode_break_blood(text_ir: dict) -> str:
     sb_leaf = bytes(sb_leaf_buf)
 
     sup_pool = StringPool()
+    sup_locs = sorted(br["suppressions"].keys())
+    for loc in sup_locs:
+        for tok in br["suppressions"][loc]:
+            sup_pool.add(tok)
+    sup_pool.pack()
     sup_idx = bytearray()
     sup_recs = bytearray()
     sup_count = 0
-    sup_locs = sorted(br["suppressions"].keys())
     for loc in sup_locs:
         l3 = pack_lang3_u32(loc)
         s0 = sup_count
         for tok in br["suppressions"][loc]:
-            so, sl = sup_pool.intern(tok)
+            so, sl = sup_pool.ref(tok)
             assert sl <= 255
             sup_recs.extend(pack_u16_le(so) + bytes([sl]))
             sup_count += 1
@@ -277,19 +298,6 @@ def render_unicode_break_blood(text_ir: dict) -> str:
         "    (0u64, 0u64)",
         "}",
         "",
-        "priv fn bytes_cmp_pool(a: [u8], a_start: u64, a_len: u64, pool: [u8], p_off: u64, p_len: u64) -> i32 {",
-        "    let min_n = if a_len < p_len { a_len } else { p_len }",
-        "    let i = 0u64",
-        "    while i < min_n {",
-        "        let ca = a[a_start + i]",
-        "        let cb = pool[p_off + i]",
-        "        if ca < cb { return -1i32 }",
-        "        if ca > cb { return 1i32 }",
-        "        i = i + 1u64",
-        "    }",
-        "    if a_len < p_len { -1i32 } else if a_len > p_len { 1i32 } else { 0i32 }",
-        "}",
-        "",
         "priv fn cldr_is_sentence_suppression(lang: Language, raw: [u8], start: u64, len: u64) -> bool {",
         "    let (s0, e0) = cldr_sb_sup_range(lang)",
         "    if s0 >= e0 || len == 0u64 || len > 32u64 { return false }",
@@ -316,7 +324,28 @@ def render_cldr_collation_blood(text_ir: dict) -> str:
     nfd = text_ir["nfd"]
 
     ascii_items = ", ".join(f"0x{v:08X}u32" for v in col["ascii_ces"])
-    ducet_recs = b"".join(struct.pack("<Q", v) for v in col["ducet_recs"])
+    # Drop unreachable ASCII entries (< 128, handled by UCA_ASCII_CE), trimming any run crossing 128.
+    filtered_ducet: list[int] = []
+    for rec in col["ducet_recs"]:
+        cp = rec & 0x1FFFFF
+        is_multi = (rec >> 21) & 1
+        if is_multi:
+            if cp >= 128:
+                filtered_ducet.append(rec)
+        else:
+            cnt_m1 = (rec >> 23) & 0x1FF
+            end_cp = cp + cnt_m1
+            if end_cp < 128:
+                continue
+            if cp < 128:
+                step = (rec >> 22) & 1
+                base_ce = (rec >> 32) & 0xFFFFFFFF
+                shift = 128 - cp
+                new_ce = base_ce + shift * step
+                new_cnt_m1 = end_cp - 128
+                rec = 128 | (step << 22) | (new_cnt_m1 << 23) | (new_ce << 32)
+            filtered_ducet.append(rec)
+    ducet_recs = b"".join(struct.pack("<Q", v) for v in filtered_ducet)
     multi_ces = b"".join(struct.pack("<I", v) for v in col["multi_ces"])
     contr_recs = b"".join(
         _pack_u24_le(r[0]) + _pack_u24_le(r[1]) + _pack_u24_le(r[2]) + pack_u16_le(r[3]) + bytes([r[4]])
@@ -350,7 +379,7 @@ def render_cldr_collation_blood(text_ir: dict) -> str:
             t_rec_cnt += 1
         t_idx.extend(pack_u16_le(s0) + pack_u16_le(t_rec_cnt))
 
-    n_ducet = len(col["ducet_recs"])
+    n_ducet = len(filtered_ducet)
     n_contr = len(col["contr_rows"])
     n_nfd = len(nfd["decomp"])
 

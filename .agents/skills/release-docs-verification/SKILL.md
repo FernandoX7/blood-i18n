@@ -9,25 +9,26 @@ description: "Run and maintain the 8-stage release gate, blood-lint.json lexicon
 
 Every PR and release change must pass `./scripts/gate.sh`:
 
-1. `python3 -B scripts/check-harness.py` + `python3 -B scripts/check-arch.py` + `python3 -B scripts/test-sensors.py` + `bash -n scripts/*.sh .githooks/*`
+1. `python3 -B scripts/check-harness.py` + `python3 -B scripts/check-arch.py` + `python3 -B scripts/test-sensors.py` + `tools/cldrgen/cldrgen.py --check` + `tools/conformancegen/conformancegen.py --check` + `bash -n scripts/*.sh .githooks/*`
 2. `blood check`
-3. `blood lint --dead` (with every `pkg/i18n/tests/bench_tests.blood` `fn bench_*` registered via `--entry i18n.<fn>`) + `blood lint --json` asserting `count == 0` under `blood-lint.json` `{"lexicon": true}`
+3. `blood lint --dead` (all `bench_*` via `--entry i18n.<fn>`) + `blood lint --json` (`count == 0`, `lexicon: true`) + `python3 -B scripts/arch_docs.py` (`100% ///` docstrings on all `pub` items/fields/variants/ops)
 4. `blood test` (dev + VM fuzz seeds across `workspace.blood` members `pkg/i18n` and `pkg/i18n_{time,http,ui,tui}`)
 5. `blood test --release --guard --skip-tag fuzz`
 6. `workspace.blood` & `pkg/i18n/package.blood` `caps: []` / zero-FFI check
-7. `./scripts/verify-examples.sh` (isolated workspace staging all 5 `pkg/*` members + `examples/`, compiling & asserting stdout for all `examples/01..12_*.blood`)
-8. `./scripts/verify-wasm.sh` (`wasm32-unknown-unknown` `--release --opt z --frozen` cdylib checked in Python + Node.js for `0` host imports, `<= WASM_MAX_BYTES` size budget `360,000` B with baseline delta, and smoke pass `0x18100200`)
+7. `./scripts/verify-examples.sh` (all 12 examples + `docs/GUIDE.md` snippet/CLI check + 37-locale Baked-vs-Blob `cldr48-core.bdat` parity) & `./scripts/verify-codegen.sh`
+8. `./scripts/verify-wasm.sh` (dual full `<= 360,000` B + minimal core-only `<= 90,000` B `wasm32-unknown-unknown` `--release --opt z --lto full --frozen` cdylibs, `0` host imports, strict Node.js execution in CI)
 
 ## 2. Deep Verification (Before Tagging or After Parser/Perf Changes)
 
 ```sh
 blood test --fuzz 10s --tag fuzz
 blood test --asan --skip-tag fuzz
-blood bench --samples 5
+blood test --ubsan --skip-tag fuzz
+blood bench --samples 10
 blood bench --compare REF   # exits 1 on 0 hits in Blood 0.0.26
 ```
 
-Never fabricate benchmark numbers. Every performance figure in `README.md` or `docs/i18n/` must come from a live `blood bench --samples 5` run on the pinned Blood `0.0.26` toolchain.
+Never fabricate benchmark numbers. Every performance figure in `README.md` or `docs/i18n/` must come from a live `blood bench --samples 10` run on the pinned Blood `0.0.26` toolchain.
 
 ## 3. 15-Language Documentation Parity & Stale Claims
 

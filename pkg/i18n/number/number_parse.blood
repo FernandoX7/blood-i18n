@@ -23,6 +23,16 @@ pub fn parse_decimal_with_provider(locale: Locale, input: str) -> decimal.Decima
     parse_decimal_with_symbols(input, syms)?
 }
 
+priv fn parse_leading_sign(raw: [u8], pos: u64, end: u64, minus_sign: str) -> (bool, u64) {
+    if raw[pos] == 45u8 { return (true, pos + 1u64) }
+    if raw[pos] == 43u8 { return (false, pos + 1u64) }
+    if is_unicode_minus_at(raw, pos, end) { return (true, pos + 3u64) }
+    if !minus_sign.is_empty() && slice_matches_at(raw, pos, end, minus_sign) {
+        return (true, pos + minus_sign.len())
+    }
+    (false, pos)
+}
+
 priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.Decimal fails { Error } {
     let raw_len = input.len()
     if raw_len > MAX_NUMBER_PARSE_LEN {
@@ -30,39 +40,16 @@ priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.D
     }
     let raw: [u8] = input
     let (start, end) = trim_number_ws(raw, 0u64, raw_len)
-    if start >= end {
-        fail Error.InvalidNumber { input: input.clone() }
-    }
+    if start >= end { fail Error.InvalidNumber { input: input.clone() } }
 
-    let neg = false
-    let pos = start
-
-    // Optional leading sign: '-', '+', Unicode minus U+2212 (0xE2 0x88 0x92), or locale minus.
-    if raw[pos] == 45u8 {
-        neg = true
-        pos = pos + 1u64
-    } else if raw[pos] == 43u8 {
-        pos = pos + 1u64
-    } else if is_unicode_minus_at(raw, pos, end) {
-        neg = true
-        pos = pos + 3u64
-    } else if !syms.minus_sign.is_empty() && slice_matches_at(raw, pos, end, syms.minus_sign) {
-        neg = true
-        pos = pos + syms.minus_sign.len()
-    }
-    if pos >= end {
-        fail Error.InvalidNumber { input: input.clone() }
-    }
+    let (neg, pos) = parse_leading_sign(raw, start, end, syms.minus_sign)
+    if pos >= end { fail Error.InvalidNumber { input: input.clone() } }
 
     let ws_group = syms.group_sep == NBSP || syms.group_sep == NNBSP
     let apos_group = syms.group_sep == "'"
-
     let canon = [0u8; 160]
     let ci = 0u64
-    if neg {
-        canon[ci] = 45u8
-        ci = ci + 1u64
-    }
+    if neg { canon[ci] = 45u8; ci = ci + 1u64 }
 
     let group_lens = [0u8; 64]
     let group_count = 0u64
@@ -71,29 +58,23 @@ priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.D
     let saw_decimal = false
     let int_digits = 0u64
     let frac_digits = 0u64
-    let non_latn_script = 0u8 // 0=none, 1=arab, 2=arabext, 3=deva, 4=beng
+    let digit_script = 0u8 // 0=none, 1=latn, 2=arab, 3=arabext, 4=deva, 5=beng
 
     while pos < end {
         let (d_val, d_step, d_ns) = match_digit_at(raw, pos, end)
         if d_step > 0u64 {
-            if d_ns != 0u8 {
-                if non_latn_script != 0u8 && non_latn_script != d_ns {
-                    fail Error.InvalidNumber { input: input.clone() }
-                }
-                non_latn_script = d_ns
-            }
-            if ci >= 158u64 {
+            if digit_script != 0u8 && digit_script != d_ns {
                 fail Error.InvalidNumber { input: input.clone() }
             }
+            digit_script = d_ns
+            if ci >= 158u64 { fail Error.InvalidNumber { input: input.clone() } }
             canon[ci] = 48u8 + d_val
             ci = ci + 1u64
             if saw_decimal {
                 frac_digits = frac_digits + 1u64
             } else {
                 int_digits = int_digits + 1u64
-                if cur_group_len < 255u8 {
-                    cur_group_len = cur_group_len + 1u8
-                }
+                if cur_group_len < 255u8 { cur_group_len = cur_group_len + 1u8 }
             }
             pos = pos + d_step
             continue
@@ -104,20 +85,16 @@ priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.D
                 fail Error.InvalidNumber { input: input.clone() }
             }
             if saw_group {
-                if group_count >= 64u64 {
-                    fail Error.InvalidNumber { input: input.clone() }
-                }
+                if group_count >= 64u64 { fail Error.InvalidNumber { input: input.clone() } }
                 group_lens[group_count] = cur_group_len
                 group_count = group_count + 1u64
             }
             if int_digits == 0u64 {
                 if ci >= 158u64 { fail Error.InvalidNumber { input: input.clone() } }
-                canon[ci] = 48u8
-                ci = ci + 1u64
+                canon[ci] = 48u8; ci = ci + 1u64
             }
             if ci >= 158u64 { fail Error.InvalidNumber { input: input.clone() } }
-            canon[ci] = 46u8
-            ci = ci + 1u64
+            canon[ci] = 46u8; ci = ci + 1u64
             saw_decimal = true
             pos = pos + syms.decimal_sep.len()
             continue
@@ -135,19 +112,15 @@ priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.D
             pos = pos + g_step
             continue
         }
-
         fail Error.InvalidNumber { input: input.clone() }
     }
 
     if (saw_decimal && frac_digits == 0u64) || (int_digits == 0u64 && frac_digits == 0u64) {
         fail Error.InvalidNumber { input: input.clone() }
     }
-
     if saw_group {
         if !saw_decimal {
-            if cur_group_len == 0u8 || group_count >= 64u64 {
-                fail Error.InvalidNumber { input: input.clone() }
-            }
+            if cur_group_len == 0u8 || group_count >= 64u64 { fail Error.InvalidNumber { input: input.clone() } }
             group_lens[group_count] = cur_group_len
             group_count = group_count + 1u64
         }
@@ -157,33 +130,31 @@ priv fn parse_decimal_with_symbols(input: str, syms: NumberSymbols) -> decimal.D
     }
 
     let parsed: Option<decimal.Decimal> = try decimal.Decimal.parse_bytes(canon[0u64..ci])
-    match parsed {
-        .Some(d) => d
-        .None => fail Error.InvalidNumber { input: input.clone() }
-    }
+    match parsed { .Some(d) => d, .None => fail Error.InvalidNumber { input: input.clone() } }
 }
 
 /// Decodes an ASCII, Arab (`٠..٩`), ArabExt (`۰..۹`), Deva (`०..९`), or Beng (`০..৯`)
 /// decimal digit at `raw[pos..end]`, returning `(digit 0..9, byte_len, ns_tag)` with
-/// `byte_len == 0` when `raw[pos]` is not a supported decimal digit.
+/// `byte_len == 0` when `raw[pos]` is not a supported decimal digit (`ns_tag`: `1=latn`,
+/// `2=arab`, `3=arabext`, `4=deva`, `5=beng`).
 priv fn match_digit_at(raw: [u8], pos: u64, end: u64) -> (u8, u64, u8) {
     let b0 = raw[pos]
     if b0 >= 48u8 && b0 <= 57u8 {
-        return (b0 - 48u8, 1u64, 0u8)
+        return (b0 - 48u8, 1u64, 1u8)
     }
     if b0 == 0xD9u8 && pos + 1u64 < end {
         let b1 = raw[pos + 1u64]
-        if b1 >= 0xA0u8 && b1 <= 0xA9u8 { return (b1 - 0xA0u8, 2u64, 1u8) }
+        if b1 >= 0xA0u8 && b1 <= 0xA9u8 { return (b1 - 0xA0u8, 2u64, 2u8) }
     }
     if b0 == 0xDBu8 && pos + 1u64 < end {
         let b1 = raw[pos + 1u64]
-        if b1 >= 0xB0u8 && b1 <= 0xB9u8 { return (b1 - 0xB0u8, 2u64, 2u8) }
+        if b1 >= 0xB0u8 && b1 <= 0xB9u8 { return (b1 - 0xB0u8, 2u64, 3u8) }
     }
     if b0 == 0xE0u8 && pos + 2u64 < end {
         let b1 = raw[pos + 1u64]
         let b2 = raw[pos + 2u64]
-        if b1 == 0xA5u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 3u8) }
-        if b1 == 0xA7u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 4u8) }
+        if b1 == 0xA5u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 4u8) }
+        if b1 == 0xA7u8 && b2 >= 0xA6u8 && b2 <= 0xAFu8 { return (b2 - 0xA6u8, 3u64, 5u8) }
     }
     (0u8, 0u64, 0u8)
 }

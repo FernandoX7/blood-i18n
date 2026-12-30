@@ -1,4 +1,4 @@
-# Standards Conformance Scorecard (`blood-i18n` `v1.0.0`)
+# Standards Conformance Scorecard (`blood-i18n` `v1.1.0`)
 
 Every figure on this page is mechanically verified offline inside `blood test` and `./scripts/gate.sh` with `caps: []` in core `pkg/i18n` (zero host filesystem, network, or FFI access). Upstream test suites are SHA-256-pinned in [tools/conformancegen/conformance-lock.json](../tools/conformancegen/conformance-lock.json) and [tools/cldrgen/cldr-lock.json](../tools/cldrgen/cldr-lock.json), and byte-for-byte regeneration is enforced by `python3 -B tools/conformancegen/conformancegen.py --check`. See [GUIDE.md](GUIDE.md) for usage examples and [ARCHITECTURE.md](ARCHITECTURE.md) for data-pipeline and capability architecture details.
 

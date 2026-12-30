@@ -1,6 +1,6 @@
 /// Fast evaluator for pre-compiled `CompiledMessage` IR supporting zero-allocation
 /// `format_into` (plain text), `format_html_into` (XSS-safe HTML with `<bdi>` isolation),
-/// `format_parts`, and custom `:ns:func` dispatch via `service Mf2Functions`.
+/// and `format_parts`.
 namespace i18n
 
 /// Evaluates `msg` for `locale` and `args`, writing plain text directly into `out`.
@@ -27,42 +27,6 @@ pub fn CompiledMessage.format(
     (try out.into_str()).ok() ?? ""
 }
 
-/// Evaluates `msg` for `locale` and `args` with custom `:ns:func` dispatch via `service Mf2Functions`,
-/// writing plain text directly into `out`.
-pub fn CompiledMessage.format_into_with_service(
-    msg: CompiledMessage,
-    locale: Locale,
-    args: [ArgEntry],
-    mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
-    provide { DataProvider.Baked } {
-        eval_compiled_root_into(msg, locale, args, false, mut out)
-    }
-}
-
-/// Evaluates `msg` for `locale` and `args` with custom `:ns:func` dispatch via `service Mf2Functions`.
-pub fn CompiledMessage.format_with_service(
-    msg: CompiledMessage,
-    locale: Locale,
-    args: [ArgEntry],
-) -> str needs { Mf2Functions } {
-    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 32u64)
-    msg.format_into_with_service(locale, args, mut out)
-    (try out.into_str()).ok() ?? ""
-}
-
-/// Evaluates `msg` for `locale` and `args` using custom functions from `registry`.
-pub fn CompiledMessage.format_with_registry(
-    msg: CompiledMessage,
-    locale: Locale,
-    args: [ArgEntry],
-    registry: FunctionRegistry,
-) -> str {
-    provide { Mf2Functions.Registry(registry) } {
-        msg.format_with_service(locale, args)
-    }
-}
-
 /// Evaluates `msg` for `locale` and `args`, writing XSS-safe HTML directly into `out`
 /// without building an intermediate `Vec<MessagePart>`.
 pub fn CompiledMessage.format_html_into(
@@ -84,30 +48,6 @@ pub fn CompiledMessage.format_html(
 ) -> html.Html {
     let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
     msg.format_html_into(locale, args, mut out)
-    let text = (try out.into_str()).ok() ?? ""
-    html.Html.raw_trusted(move text)
-}
-
-/// Evaluates `msg` into XSS-safe HTML in `out` dispatching custom `:ns:func` via `service Mf2Functions`.
-pub fn CompiledMessage.format_html_into_with_service(
-    msg: CompiledMessage,
-    locale: Locale,
-    args: [ArgEntry],
-    mut out: std.bytes.Bytes,
-) needs { Mf2Functions } {
-    provide { DataProvider.Baked } {
-        eval_compiled_root_into(msg, locale, args, true, mut out)
-    }
-}
-
-/// Evaluates `msg` into sealed XSS-safe `html.Html` dispatching custom `:ns:func` via `service Mf2Functions`.
-pub fn CompiledMessage.format_html_with_service(
-    msg: CompiledMessage,
-    locale: Locale,
-    args: [ArgEntry],
-) -> html.Html needs { Mf2Functions } {
-    let out = std.bytes.Bytes.with_capacity(msg.text_pool.len() + 48u64)
-    msg.format_html_into_with_service(locale, args, mut out)
     let text = (try out.into_str()).ok() ?? ""
     html.Html.raw_trusted(move text)
 }
@@ -159,7 +99,11 @@ priv fn eval_ops_into(
         match msg.ops[i] {
             .Literal { start, len, needs_html_escape } => {
                 let s = pool_slice(msg, start, len)
-                if escape_html && needs_html_escape { html.escape_text_into(s, mut out) } else { out.push_str(s) }
+                if escape_html && needs_html_escape {
+                    emit_html_text_with_bdi(s, mut out)
+                } else {
+                    out.push_str(s)
+                }
             }
             .Pound => {
                 if pound_arg is .Some(pa) {
@@ -174,14 +118,14 @@ priv fn eval_ops_into(
             }
             .CloseTag { tag_idx } => {
                 if escape_html {
-                    let close_s = html_close_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
-                    if !close_s.is_empty() { out.push_str(close_s) }
+                    let close_s = html_tag_name(msg.tags[tag_idx.to_u64()].html_tag)
+                    if !close_s.is_empty() { out.push_str("</"); out.push_str(close_s); out.push_byte(62u8) }
                 }
             }
             .StandaloneTag { tag_idx } => {
                 if escape_html {
-                    let st_s = html_standalone_tag_literal(msg.tags[tag_idx.to_u64()].html_tag)
-                    if !st_s.is_empty() { out.push_str(st_s) }
+                    let st_s = html_tag_name(msg.tags[tag_idx.to_u64()].html_tag)
+                    if !st_s.is_empty() { out.push_byte(60u8); out.push_str(st_s); out.push_byte(62u8) }
                 }
             }
             .IcuBranch { node_idx } => {
@@ -250,63 +194,6 @@ priv fn find_arg_idx(msg: CompiledMessage, arg_idx: u16, args: [ArgEntry]) -> Op
     .None
 }
 
-priv fn locale_has_apos_group(locale: Locale) -> bool {
-    locale.r#region == .Some(REG_CH) && (locale.language == LANG_DE || locale.language == LANG_IT)
-}
-
-/// Zero-allocation in-place HTML escaping of ASCII apostrophes (`'` -> `&#39;`).
-priv fn escape_apos_in_place_into(mut out: std.bytes.Bytes, start: u64) {
-    let end = out.len()
-    if start >= end { return }
-    let apos_count = 0u64
-    let i = start
-    while i < end {
-        if out.byte(i) == 39u8 { apos_count = apos_count + 1u64 }
-        i = i + 1u64
-    }
-    if apos_count == 0u64 { return }
-    let new_end = end + apos_count * 4u64
-    out.resize(new_end, 0u8)
-    let read_i = end
-    let write_i = new_end
-    while read_i > start {
-        read_i = read_i - 1u64
-        let b = out.byte(read_i)
-        if b == 39u8 {
-            write_i = write_i - 5u64
-            out.set(write_i, 38u8)
-            out.set(write_i + 1u64, 35u8)
-            out.set(write_i + 2u64, 51u8)
-            out.set(write_i + 3u64, 57u8)
-            out.set(write_i + 4u64, 59u8)
-        } else {
-            write_i = write_i - 1u64
-            out.set(write_i, b)
-        }
-    }
-}
-
-/// Wraps `out[start..]` in-place with `prefix` and `suffix` (zero heap allocs when capacity suffices).
-priv fn wrap_span_in_place_into(mut out: std.bytes.Bytes, start: u64, prefix: str, suffix: str) {
-    let end = out.len()
-    let plen = prefix.len()
-    let slen = suffix.len()
-    let new_end = end + plen + slen
-    out.resize(new_end, 0u8)
-    let span_len = end - start
-    let k = span_len
-    while k > 0u64 {
-        k = k - 1u64
-        out.set(start + plen + k, out.byte(start + k))
-    }
-    let pb: [u8] = prefix
-    let pi = 0u64
-    while pi < plen { out.set(start + pi, pb[pi]); pi = pi + 1u64 }
-    let sb: [u8] = suffix
-    let si = 0u64
-    while si < slen { out.set(start + plen + span_len + si, sb[si]); si = si + 1u64 }
-}
-
 /// Evaluates `expr` and applies automatic BiDi isolation (`FSI`/`LRI`/`RLI`..`PDI` for
 /// plain text, `<bdi>`/`<bdi dir="ltr">`/`<bdi dir="rtl">` for HTML) in-place with zero allocs.
 priv fn eval_compiled_expr_wrapped_into(
@@ -321,39 +208,41 @@ priv fn eval_compiled_expr_wrapped_into(
     let eff_dir = spec.bidi_dir
     if eff_dir == 255u8 {
         if expr.operand is .Decl(di) {
-            let dspec = msg.decls[di.to_u64()].eff_spec
-            if dspec.bidi_dir != 255u8 {
-                eff_dir = dspec.bidi_dir
-            }
+            let dspec = resolve_dynamic_spec(msg, locale, msg.decls[di.to_u64()].eff_spec, args)
+            if dspec.bidi_dir != 255u8 { eff_dir = dspec.bidi_dir }
         }
     }
     let start = out.len()
     eval_compiled_expr_into(msg, locale, expr, spec, args, escape_html, mut out)
-    if !msg.is_mf2 || eff_dir == 3u8 { return } // ICU1 or explicit u:dir=inherit
+    if !msg.is_mf2 || eff_dir == 3u8 { return }
     let need_wrap = false
-    let wrap_mode = 0u8 // 0=auto/FSI, 1=ltr/LRI, 2=rtl/RLI
+    let wrap_mode = 0u8
     if eff_dir != 255u8 {
         need_wrap = true
         wrap_mode = eff_dir
     } else if out.len() > start {
-        if detect_direction_bytes(out.view_range(start, out.len())) is .Some(det) {
-            if det != locale.direction() {
-                need_wrap = true
-                wrap_mode = 0u8
-            }
+        let span = out.view_range(start, out.len())
+        let det_opt = if escape_html { detect_direction_html_escaped(span) } else { detect_direction_bytes(span) }
+        if det_opt is .Some(det) {
+            if det != locale.direction() { need_wrap = true; wrap_mode = 0u8 }
         }
     }
     if need_wrap {
-        if escape_html {
-            if wrap_mode == 1u8 { wrap_span_in_place_into(mut out, start, "<bdi dir=\"ltr\">", "</bdi>") }
-            else if wrap_mode == 2u8 { wrap_span_in_place_into(mut out, start, "<bdi dir=\"rtl\">", "</bdi>") }
-            else { wrap_span_in_place_into(mut out, start, "<bdi>", "</bdi>") }
+        let (pfx, sfx) = if escape_html {
+            if wrap_mode == 1u8 { ("<bdi dir=\"ltr\">", "</bdi>") }
+            else if wrap_mode == 2u8 { ("<bdi dir=\"rtl\">", "</bdi>") }
+            else { ("<bdi>", "</bdi>") }
         } else {
-            if wrap_mode == 1u8 { wrap_span_in_place_into(mut out, start, BIDI_LRI, BIDI_PDI) }
-            else if wrap_mode == 2u8 { wrap_span_in_place_into(mut out, start, BIDI_RLI, BIDI_PDI) }
-            else { wrap_span_in_place_into(mut out, start, BIDI_FSI, BIDI_PDI) }
+            if wrap_mode == 1u8 { (BIDI_LRI, BIDI_PDI) }
+            else if wrap_mode == 2u8 { (BIDI_RLI, BIDI_PDI) }
+            else { (BIDI_FSI, BIDI_PDI) }
         }
+        wrap_span_in_place_into(mut out, start, pfx, sfx)
     }
+}
+
+priv fn emit_compiled_text_into(s: str, escape_html: bool, mut out: std.bytes.Bytes) {
+    if escape_html { emit_html_text_with_bdi(s, mut out) } else { out.push_str(s) }
 }
 
 priv fn emit_arg_default_into(
@@ -366,12 +255,12 @@ priv fn emit_arg_default_into(
     mut out: std.bytes.Bytes,
 ) needs { DataProvider } {
     let .Some(ai) = find_arg_idx(msg, arg_idx, args) else {
-        emit_text(fallback, escape_html, mut out)
+        emit_compiled_text_into(fallback, escape_html, mut out)
         return
     }
     let start = out.len()
     match args[ai].value {
-        .Text(s) => { emit_text(s, escape_html, mut out); return }
+        .Text(s) => { emit_compiled_text_into(s, escape_html, mut out); return }
         .Int(v) => format_i64_with_provider_into(locale, v, mut out)
         .UInt(v) => format_u64_with_provider_into(locale, v, mut out)
         .Decimal(d) => format_decimal_with_provider_into(locale, d, NumberOptions.default(), mut out)
@@ -380,21 +269,21 @@ priv fn emit_arg_default_into(
         .DateTime(dt) => format_datetime_with_provider_into(locale, dt, .Medium, .Short, mut out)
         .List(items) => {
             if escape_html {
-                let s = format_list(locale, items.view_of(), .Conjunction)
-                emit_text(s, true, mut out)
+                emit_compiled_text_into(format_list(locale, items.view_of(), .Conjunction), true, mut out)
                 return
             }
             format_list_into(locale, items.view_of(), .Conjunction, mut out)
             return
         }
         .Unit { value, unit } => {
-            emit_compiled_unit_into(locale, .Some(.Unit { value, unit: unit.clone() }), .None, .None, .None, true, fallback, escape_html, mut out)
-            return
+            if format_mf2_unit_into(locale, .Some(.Unit { value, unit: unit.clone() }), .None, .None, .None, .None, true, mut out).is_err() {
+                out.truncate(start)
+                emit_compiled_text_into(fallback, escape_html, mut out)
+                return
+            }
         }
     }
-    if escape_html && locale_has_apos_group(locale) {
-        escape_apos_in_place_into(mut out, start)
-    }
+    if escape_html { escape_html_span_in_place_into(mut out, start) }
 }
 
 priv fn resolve_dynamic_spec(
@@ -429,7 +318,7 @@ priv fn eval_compiled_expr_into(
     if spec.kind == .None {
         match expr.operand {
             .Empty => ()
-            .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
+            .Literal { start, len } => emit_compiled_text_into(pool_slice(msg, start, len), escape_html, mut out)
             .Arg(ai) => emit_arg_default_into(msg, locale, ai, args, pool_slice(msg, expr.fallback_start, expr.fallback_len), escape_html, mut out)
             .Decl(di) => {
                 let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
@@ -454,8 +343,8 @@ priv fn eval_compiled_expr_into(
         let fn_name = pool_slice(msg, spec.str_opt_start, spec.str_opt_len.to_u32()).to_owned()
         let ctx = build_compiled_custom_ctx(msg, locale, fn_name, raw_src, spec, args)
         match Mf2Functions.format_value(ctx) {
-            .Ok(s) => emit_text(s, escape_html, mut out)
-            .Err(_) => emit_text(fb, escape_html, mut out)
+            .Ok(s) => emit_compiled_text_into(s, escape_html, mut out)
+            .Err(_) => emit_compiled_text_into(fb, escape_html, mut out)
         }
         return
     }
@@ -464,22 +353,70 @@ priv fn eval_compiled_expr_into(
         return
     }
 
-    let dec_opt = operand_to_decimal(msg, raw_src, args)
+    let dec_opt = operand_to_decimal_resolved(msg, locale, expr.operand, args, 0u64)
     let .Some(dec) = dec_opt else {
-        match raw_src {
-            .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
-            .Arg(ai) => {
+        if !msg.is_mf2 {
+            if raw_src is .Arg(ai) {
                 if find_arg_idx(msg, ai, args) is .Some(idx) {
-                    if args[idx].value is .Text(s) { emit_text(s, escape_html, mut out); return }
+                    if args[idx].value is .Text(s) { emit_compiled_text_into(s, escape_html, mut out); return }
                 }
-                emit_text(fb, escape_html, mut out)
             }
-            _ => emit_text(fb, escape_html, mut out)
         }
+        emit_compiled_text_into(fb, escape_html, mut out)
         return
     }
 
     let start = out.len()
-    format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out)
-    if escape_html && locale_has_apos_group(locale) { escape_apos_in_place_into(mut out, start) }
+    if !format_compiled_numeric_into(msg, locale, spec, raw_src, dec, args, mut out) {
+        out.truncate(start)
+        emit_compiled_text_into(fb, escape_html, mut out)
+        return
+    }
+    if escape_html { escape_html_span_in_place_into(mut out, start) }
+}
+
+priv fn resolve_compiled_tag_attrs(
+    msg: CompiledMessage,
+    locale: Locale,
+    tag: CompiledTag,
+    args: [ArgEntry],
+) -> Vec<TagAttr> needs { DataProvider, Mf2Functions } {
+    let attrs: Vec<TagAttr> = []
+    let start = tag.attr_start.to_u64()
+    let end = start + tag.attr_len.to_u64()
+    let i = start
+    while i < end {
+        let a = msg.tag_attrs[i]
+        attrs.push(TagAttr {
+            name: pool_slice(msg, a.name_start, a.name_len).to_owned()
+            value: resolve_operand_str_val(msg, locale, a.val_operand, args)
+        })
+        i = i + 1u64
+    }
+    attrs
+}
+
+priv fn emit_compiled_open_tag_html(
+    msg: CompiledMessage,
+    locale: Locale,
+    tag: CompiledTag,
+    args: [ArgEntry],
+    mut out: std.bytes.Bytes,
+) needs { DataProvider, Mf2Functions } {
+    if tag.html_tag == .None { return }
+    let nm = html_tag_name(tag.html_tag)
+    if tag.attr_len == 0u16 {
+        out.push_byte(60u8); out.push_str(nm); out.push_byte(62u8)
+        return
+    }
+    let attrs = resolve_compiled_tag_attrs(msg, locale, tag, args)
+    emit_safe_open_tag(nm, attrs.view_of(), mut out)
+}
+
+priv fn html_tag_name(t: HtmlTagKind) -> str {
+    match t {
+        .B => "b", .Strong => "strong", .I => "i", .Em => "em", .U => "u", .Del => "del"
+        .Code => "code", .Kbd => "kbd", .Mark => "mark", .Small => "small", .Sub => "sub"
+        .Sup => "sup", .Span => "span", .Bdi => "bdi", .A => "a", .Br => "br", .Wbr => "wbr", .None => ""
+    }
 }

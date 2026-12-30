@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Offline SHA-256-pinned generator for Unicode MF2 WG (LDML48.2) and CLDR v48 conformance suites.
 
-Generates pure-Blood zero-FFI binary vector tables (`tests/conformance_mf2_data.blood` and
-`tests/conformance_cldr_data.blood`) from the committed gzip snapshots in
-`tools/conformancegen/data/` with zero network access.
+Generates pure-Blood zero-FFI binary vector tables (`pkg/i18n/tests/conformance_mf2_data.blood`,
+`pkg/i18n/tests/conformance_cldr_data.blood`, and `pkg/i18n/tests/conformance_text_data.blood`)
+from the committed gzip snapshots in `tools/conformancegen/data/` with zero network access.
 
 Usage:
   python3 -B tools/conformancegen/conformancegen.py --generate
@@ -15,12 +15,12 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-import os
 import re
 import struct
 import sys
-import unicodedata
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 TOOL_DIR = Path(__file__).resolve().parent
@@ -35,23 +35,8 @@ OUT_CLDR = ROOT / "pkg" / "i18n" / "tests" / "conformance_cldr_data.blood"
 
 if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
+from mf2_vectors import blood_bytes_literal, encode_mf2_suite, render_mf2_blood  # noqa: E402
 from phase7_vectors import OUT_TEXT, TEXT_VECTORS_GZ, build_phase7_conformance  # noqa: E402
-
-ERR_CODE_MAP = {
-    "syntax-error": 0,
-    "duplicate-declaration": 1,
-    "duplicate-option-name": 2,
-    "duplicate-variant": 3,
-    "missing-fallback-variant": 4,
-    "missing-selector-annotation": 5,
-    "variant-key-mismatch": 6,
-    "unknown-function": 7,
-    "unresolved-variable": 8,
-    "bad-operand": 9,
-    "bad-option": 10,
-    "bad-selector": 11,
-    "not-formattable": 12,
-}
 
 PLURAL_CAT_MAP = {
     "zero": 0,
@@ -69,117 +54,6 @@ def sha256_bytes(data: bytes) -> str:
 
 def sha256_file(path: Path) -> str:
     return sha256_bytes(path.read_bytes())
-
-
-def blood_bytes_literal(data: bytes) -> str:
-    return 'b"' + "".join(f"\\x{b:02x}" for b in data) + '"'
-
-
-def is_nfc_test(rel: str, idx: int, test: dict) -> bool:
-    if rel == "syntax.json" and idx == 107:
-        return False
-    if not unicodedata.is_normalized("NFC", test.get("src", "")):
-        return True
-    for pv in test.get("params", []):
-        if not unicodedata.is_normalized("NFC", str(pv.get("value", ""))):
-            return True
-    return False
-
-
-def encode_mf2_suite(mf2_pkg: dict) -> tuple[bytes, list[str], dict]:
-    suites = mf2_pkg["suites"]
-    suite_names = sorted(suites.keys())
-    buf = bytearray()
-    total_tests = 0
-    nfc_excluded = 0
-    per_suite: dict[str, int] = {}
-
-    for sid, rel in enumerate(suite_names):
-        suite_obj = suites[rel]
-        defaults = suite_obj.get("defaultTestProperties", {})
-        tests = suite_obj.get("tests", [])
-        per_suite[rel] = len(tests)
-        for idx, t in enumerate(tests):
-            total_tests += 1
-            bidi_mode = t.get("bidiIsolation", defaults.get("bidiIsolation", "none"))
-            has_exp = "exp" in t and t["exp"] is not None
-            nfc = is_nfc_test(rel, idx, t)
-            if nfc:
-                nfc_excluded += 1
-            has_err_field = ("expErrors" in t) or ("expErrors" in defaults)
-            flags = (
-                (1 if bidi_mode == "default" else 0)
-                | (2 if has_exp else 0)
-                | (4 if nfc else 0)
-                | (8 if has_err_field else 0)
-            )
-            loc = t.get("locale", defaults.get("locale", "en-US")).encode("utf-8")
-            src = t["src"].encode("utf-8")
-            exp = (t["exp"] if has_exp else "").encode("utf-8")
-
-            buf.append(sid)
-            buf.extend(struct.pack("<H", idx))
-            buf.append(flags)
-            buf.append(len(loc))
-            buf.extend(loc)
-            buf.extend(struct.pack("<H", len(src)))
-            buf.extend(src)
-            buf.extend(struct.pack("<H", len(exp)))
-            buf.extend(exp)
-
-            params = t.get("params", defaults.get("params", []))
-            buf.append(len(params))
-            for pv in params:
-                pname = pv["name"].encode("utf-8")
-                raw_v = pv["value"]
-                if isinstance(raw_v, bool):
-                    kind = 3
-                    vbytes = (b"true" if raw_v else b"false")
-                elif isinstance(raw_v, int):
-                    kind = 1
-                    vbytes = str(raw_v).encode("utf-8")
-                elif isinstance(raw_v, float):
-                    kind = 2
-                    vbytes = repr(raw_v).encode("utf-8")
-                else:
-                    kind = 0
-                    vbytes = str(raw_v).encode("utf-8")
-                buf.append(len(pname))
-                buf.extend(pname)
-                buf.append(kind)
-                buf.extend(struct.pack("<H", len(vbytes)))
-                buf.extend(vbytes)
-
-            errs = t.get("expErrors", defaults.get("expErrors", []))
-            buf.append(len(errs))
-            for e in errs:
-                buf.append(ERR_CODE_MAP[e["type"]])
-
-    stats = {
-        "suites": len(suite_names),
-        "total_tests": total_tests,
-        "nfc_excluded": nfc_excluded,
-        "evaluated_tests": total_tests - nfc_excluded,
-        "per_suite": per_suite,
-    }
-    return bytes(buf), suite_names, stats
-
-
-def render_mf2_blood(blob: bytes, suite_names: list[str], stats: dict) -> str:
-    names_lit = ", ".join(f'"{s}"' for s in suite_names)
-    lines = [
-        "/// @generated by tools/conformancegen from Unicode MF2 WG LDML48.2. DO NOT EDIT.",
-        f"/// Contains all {stats['total_tests']} official MF2 WG conformance tests across {stats['suites']} suites",
-        f"/// ({stats['evaluated_tests']} evaluated, {stats['nfc_excluded']} explicit Unicode NFC exclusions).",
-        "namespace i18n",
-        "",
-        f"priv const MF2_WG_TEST_COUNT: u64 = {stats['total_tests']}u64",
-        f"priv const MF2_WG_NFC_EXCLUDED: u64 = {stats['nfc_excluded']}u64",
-        f"priv const MF2_WG_SUITE_NAMES: [str; {len(suite_names)}] = [{names_lit}]",
-        f"priv const MF2_WG_BLOB: [u8; {len(blob)}] = {blood_bytes_literal(blob)}",
-        "",
-    ]
-    return "\n".join(lines)
 
 
 def encode_plural_samples(plural_json: dict, root_key: str) -> tuple[bytes, int, int]:

@@ -90,10 +90,11 @@ pub fn Catalog.merge_arb(mut c: Catalog, locale: Locale, arb_str: str) -> () fai
     }
 
     let budget = prepare_merge_budget(c, locale)?
-    let staged = std.SecureMap.with_key<str, str>(c.sip_key)
+    let staged = staged_bundle_new(c.sip_key)
     let staged_meta: Vec<(str, KeyMetadata)> = []
+    let meta_keys: Vec<str> = []
     let state = FlattenState { parsed_count: 0u64, new_distinct: 0u64, key_bytes: 0u64 }
-    let existing = c.bundles.get_view(locale)
+    let existing = catalog_bundle_id(c, locale)
 
     loop {
         let next = match (try cur.next_field()) {
@@ -135,6 +136,7 @@ pub fn Catalog.merge_arb(mut c: Catalog, locale: Locale, arb_str: str) -> () fai
                 fail Error.InvalidJson { at: vc.offset(), detail: "ARB metadata entry limit exceeded" }
             }
             let meta = parse_arb_key_metadata(mut vc)?
+            meta_keys.push(target_key.clone())
             staged_meta.push((move target_key, move meta))
             continue
         }
@@ -146,13 +148,13 @@ pub fn Catalog.merge_arb(mut c: Catalog, locale: Locale, arb_str: str) -> () fai
         if state.parsed_count >= MAX_JSON_CATALOG_KEYS {
             fail Error.InvalidJson { at: vc.offset(), detail: "ARB catalog key limit exceeded" }
         }
-        check_staged_key_budget(budget, existing, staged, k, mut state)?
+        check_staged_key_budget(budget, c, existing, staged, k, mut state)?
         let val_str = match (try vc.as_str()) {
             .Ok(s) => s
             .Err(b) => fail Error.InvalidJson { at: b.offset(), detail: b.format() }
         }
         state.parsed_count = state.parsed_count + 1u64
-        staged.insert(move k, move val_str)
+        staged_bundle_insert(mut staged, move k, move val_str)
     }
 
     if !cur.at_end() {
@@ -163,16 +165,16 @@ pub fn Catalog.merge_arb(mut c: Catalog, locale: Locale, arb_str: str) -> () fai
     let mi = 0u64
     while mi < staged_meta.len() {
         let mk = staged_meta[mi].0
-        let in_staged = staged.contains_str(mk)
-        let in_existing = match existing {
-            .Some(eb) => eb.contains_str(mk)
-            .None => false
-        }
+        let in_staged = staged.entries.contains_str(mk)
+        let in_existing = catalog_bundle_contains(c, existing, mk)
         if !in_staged && !in_existing {
             fail Error.InvalidJson { at: 0u64, detail: "orphan ARB metadata '@$mk' has no matching resource key" }
         }
         mi = mi + 1u64
     }
+
+    let proj_bundle_entries = if budget.existing_len == 0u64 { staged.entries.len() } else { budget.existing_len + state.new_distinct }
+    check_staged_metadata_budget(c, budget, proj_bundle_entries, locale, meta_keys.view_of())?
 
     merge_staged_bundle(mut c, locale, move staged)
     let ci = 0u64
@@ -220,7 +222,7 @@ pub fn Catalog.to_arb_into(c: Catalog, locale: Locale, mut out: std.bytes.Bytes)
                             let ph = meta.placeholders[pi]
                             w.key(ph.name)
                             w.begin_object()
-                            w.field_str("type", ph.value_type.as_str())
+                            if ph.type_declared { w.field_str("type", ph.value_type.as_str()) }
                             if ph.format is .Some(fmt) { w.field_str("format", fmt) }
                             if ph.example is .Some(ex) { w.field_str("example", ex) }
                             if ph.description is .Some(pd) { w.field_str("description", pd) }
@@ -322,6 +324,7 @@ priv fn parse_arb_placeholders_object(
             fail Error.InvalidJson { at: vc.offset(), detail: "ARB placeholder specification must be a JSON object" }
         }
         let vtype: PlaceholderType = .Text
+        let type_declared = false
         let fmt: Option<str> = .None
         let ex: Option<str> = .None
         let desc: Option<str> = .None
@@ -345,6 +348,7 @@ priv fn parse_arb_placeholders_object(
                     fail Error.InvalidJson { at: pvc.offset(), detail: "unsupported ARB placeholder type '$ts'" }
                 }
                 vtype = parsed
+                type_declared = true
             } else if pk == "format" {
                 let fs = match (try pvc.as_str()) {
                     .Ok(s) => s
@@ -376,6 +380,7 @@ priv fn parse_arb_placeholders_object(
             format: fmt
             example: ex
             description: desc
+            type_declared
         })
     }
     ()

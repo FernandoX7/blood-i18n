@@ -27,17 +27,75 @@ priv fn new_po_entry(at: u64) -> PoEntry {
     }
 }
 
+priv fn push_po_entry_bounded(mut entries: Vec<PoEntry>, move entry: PoEntry, at: u64) -> () fails { Error } {
+    if entries.len() >= MAX_JSON_CATALOG_KEYS + 1u64 {
+        fail Error.InvalidPo { at, detail: "Gettext .po entry limit exceeded" }
+    }
+    entries.push(move entry)
+    ()
+}
+
+priv fn parse_po_comment_line(
+    po_str: str,
+    raw: [u8],
+    p: u64,
+    trim_end: u64,
+    line_start: u64,
+    mut cur: PoEntry,
+    mut active_field: u8,
+    active_idx: u64,
+    mut active_chunks: u64,
+    mut active_buf: std.bytes.Bytes,
+    mut entries: Vec<PoEntry>,
+) -> () fails { Error } {
+    if cur.has_msgid && (cur.msgstr.is_some() || !cur.plurals.is_empty() || active_field == 4u8 || active_field == 5u8) {
+        flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
+        active_field = 0u8
+        active_chunks = 0u64
+        let prev = move cur
+        cur = new_po_entry(line_start)
+        push_po_entry_bounded(mut entries, move prev, line_start)?
+    }
+    if p + 1u64 < trim_end && raw[p + 1u64] == 46u8 {
+        let cs = skip_hws(raw, p + 2u64, trim_end)
+        let piece = po_str[cs..trim_end].clone()
+        if !piece.is_empty() {
+            cur.comment = match cur.comment {
+                .Some(prev) => .Some("$prev\n$piece")
+                .None => .Some(move piece)
+            }
+        }
+    } else if p + 1u64 < trim_end && raw[p + 1u64] == 44u8 {
+        let flags = po_str[(p + 2u64)..trim_end]
+        if po_has_flag(flags, "fuzzy") { cur.fuzzy = true }
+    }
+    ()
+}
+
+priv fn parse_po_directive_kind(po_str: str, raw: [u8], start: u64, trim_end: u64) -> (u8, u64, u64) fails { Error } {
+    let p = start
+    while p < trim_end && (is_ascii_alpha(raw[p]) || raw[p] == 95u8) { p = p + 1u64 }
+    let kw = po_str[start..p]
+    if kw == "msgctxt" { return (1u8, 0u64, p) }
+    if kw == "msgid" { return (2u8, 0u64, p) }
+    if kw == "msgid_plural" { return (3u8, 0u64, p) }
+    if kw == "msgstr" {
+        if p < trim_end && raw[p] == 91u8 {
+            let (idx, after_br) = parse_po_plural_index(raw, p, trim_end)?
+            return (5u8, idx, after_br)
+        }
+        return (4u8, 0u64, p)
+    }
+    fail Error.InvalidPo { at: start, detail: "unknown Gettext .po directive '$kw'" }
+}
+
 priv fn parse_po_entries(po_str: str) -> Vec<PoEntry> fails { Error } {
     let raw: [u8] = po_str
     let n = raw.len()
-    let pos = 0u64
-    if n >= 3u64 && raw[0u64] == 0xEFu8 && raw[1u64] == 0xBBu8 && raw[2u64] == 0xBFu8 {
-        pos = 3u64
-    }
-
+    let pos = if n >= 3u64 && raw[0u64] == 0xEFu8 && raw[1u64] == 0xBBu8 && raw[2u64] == 0xBFu8 { 3u64 } else { 0u64 }
     let entries: Vec<PoEntry> = []
     let cur = new_po_entry(pos)
-    let active_field: u8 = 0u8 // 0=none, 1=msgctxt, 2=msgid, 3=msgid_plural, 4=msgstr, 5=msgstr[idx]
+    let active_field: u8 = 0u8
     let active_idx = 0u64
     let active_chunks = 0u64
     let active_buf = std.bytes.Bytes.new()
@@ -47,124 +105,43 @@ priv fn parse_po_entries(po_str: str) -> Vec<PoEntry> fails { Error } {
         let line_end = pos
         while line_end < n && raw[line_end] != 10u8 { line_end = line_end + 1u64 }
         let next_pos = if line_end < n { line_end + 1u64 } else { n }
-        let trim_end = line_end
-        if trim_end > line_start && raw[trim_end - 1u64] == 13u8 { trim_end = trim_end - 1u64 }
-
+        let trim_end = if line_end > line_start && raw[line_end - 1u64] == 13u8 { line_end - 1u64 } else { line_end }
         let p = skip_hws(raw, line_start, trim_end)
+
         if p >= trim_end {
-            // Blank line closes current entry if started.
             flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
-            active_field = 0u8
-            active_chunks = 0u64
-            if cur.has_msgid {
-                if entries.len() >= MAX_JSON_CATALOG_KEYS + 1u64 {
-                    fail Error.InvalidPo { at: line_start, detail: "Gettext .po entry limit exceeded" }
-                }
-                entries.push(move cur)
-                cur = new_po_entry(next_pos)
-            } else {
-                cur = new_po_entry(next_pos)
-            }
-            pos = next_pos
-            continue
-        }
-
-        // Comment line (`#...`)
-        if raw[p] == 35u8 {
-            if cur.has_msgid && (cur.msgstr.is_some() || !cur.plurals.is_empty() || active_field == 4u8 || active_field == 5u8) {
-                flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
-                active_field = 0u8
-                active_chunks = 0u64
-                entries.push(move cur)
-                cur = new_po_entry(line_start)
-            }
-            if p + 1u64 < trim_end && raw[p + 1u64] == 46u8 { // '#.' extracted comment
-                let cs = skip_hws(raw, p + 2u64, trim_end)
-                let piece = po_str[cs..trim_end].clone()
-                if !piece.is_empty() {
-                    cur.comment = match cur.comment {
-                        .Some(prev) => .Some("$prev\n$piece")
-                        .None => .Some(move piece)
-                    }
-                }
-            } else if p + 1u64 < trim_end && raw[p + 1u64] == 44u8 { // '#,' flags
-                let flags = po_str[(p + 2u64)..trim_end]
-                if po_has_flag(flags, "fuzzy") { cur.fuzzy = true }
-            }
-            pos = next_pos
-            continue
-        }
-
-        // Quoted continuation line `"..."`
-        if raw[p] == 34u8 {
-            if active_field == 0u8 {
-                fail Error.InvalidPo { at: p, detail: "unexpected quoted string without preceding .po keyword" }
-            }
-            if active_chunks >= MAX_PO_LINE_CONTINUATIONS {
-                fail Error.InvalidPo { at: p, detail: "Gettext .po string continuation limit exceeded" }
-            }
+            active_field = 0u8; active_chunks = 0u64
+            if cur.has_msgid { push_po_entry_bounded(mut entries, move cur, line_start)? }
+            cur = new_po_entry(next_pos)
+        } else if raw[p] == 35u8 {
+            parse_po_comment_line(po_str, raw, p, trim_end, line_start, mut cur, mut active_field, active_idx, mut active_chunks, mut active_buf, mut entries)?
+        } else if raw[p] == 34u8 {
+            if active_field == 0u8 { fail Error.InvalidPo { at: p, detail: "unexpected quoted string without preceding .po keyword" } }
+            if active_chunks >= MAX_PO_LINE_CONTINUATIONS { fail Error.InvalidPo { at: p, detail: "Gettext .po string continuation limit exceeded" } }
             decode_po_quoted_into(raw, p, trim_end, mut active_buf)?
             active_chunks = active_chunks + 1u64
-            pos = next_pos
-            continue
-        }
-
-        // Keyword directive: `msgctxt`, `msgid`, `msgid_plural`, `msgstr`, `msgstr[N]`
-        let ks = p
-        while p < trim_end && (is_ascii_alpha(raw[p]) || raw[p] == 95u8) { p = p + 1u64 }
-        let kw = po_str[ks..p]
-        let new_field: u8 = 0u8
-        let new_idx = 0u64
-
-        if kw == "msgctxt" {
-            new_field = 1u8
-        } else if kw == "msgid" {
-            new_field = 2u8
-        } else if kw == "msgid_plural" {
-            new_field = 3u8
-        } else if kw == "msgstr" {
-            if p < trim_end && raw[p] == 91u8 { // '['
-                let (idx, after_br) = parse_po_plural_index(raw, p, trim_end)?
-                p = after_br
-                new_field = 5u8
-                new_idx = idx
-            } else {
-                new_field = 4u8
-            }
         } else {
-            fail Error.InvalidPo { at: ks, detail: "unknown Gettext .po directive '$kw'" }
-        }
-
-        flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
-        active_field = 0u8
-        active_chunks = 0u64
-
-        // Starting a new entry without blank line separator (valid in some .po files).
-        if (new_field == 1u8 || new_field == 2u8) && cur.has_msgid && (cur.msgstr.is_some() || !cur.plurals.is_empty()) {
-            if entries.len() >= MAX_JSON_CATALOG_KEYS + 1u64 {
-                fail Error.InvalidPo { at: ks, detail: "Gettext .po entry limit exceeded" }
+            let (new_field, new_idx, after_kw) = parse_po_directive_kind(po_str, raw, p, trim_end)?
+            flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
+            active_field = 0u8; active_chunks = 0u64
+            if (new_field == 1u8 || new_field == 2u8) && cur.has_msgid && (cur.msgstr.is_some() || !cur.plurals.is_empty()) {
+                push_po_entry_bounded(mut entries, move cur, p)?
+                cur = new_po_entry(p)
             }
-            entries.push(move cur)
-            cur = new_po_entry(ks)
+            let qp = skip_hws(raw, after_kw, trim_end)
+            if qp >= trim_end || raw[qp] != 34u8 {
+                fail Error.InvalidPo { at: qp, detail: "expected quoted string after Gettext directive" }
+            }
+            decode_po_quoted_into(raw, qp, trim_end, mut active_buf)?
+            active_field = new_field; active_idx = new_idx; active_chunks = 1u64
         }
-
-        p = skip_hws(raw, p, trim_end)
-        if p >= trim_end || raw[p] != 34u8 {
-            fail Error.InvalidPo { at: p, detail: "expected quoted string after Gettext directive '$kw'" }
-        }
-        decode_po_quoted_into(raw, p, trim_end, mut active_buf)?
-        active_field = new_field
-        active_idx = new_idx
-        active_chunks = 1u64
         pos = next_pos
     }
 
     flush_po_active_field(mut cur, active_field, active_idx, mut active_buf)?
     if cur.has_msgid {
-        if entries.len() >= MAX_JSON_CATALOG_KEYS + 1u64 {
-            fail Error.InvalidPo { at: cur.at, detail: "Gettext .po entry limit exceeded" }
-        }
-        entries.push(move cur)
+        let cur_at = cur.at
+        push_po_entry_bounded(mut entries, move cur, cur_at)?
     }
     entries
 }

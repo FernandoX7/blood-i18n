@@ -1,7 +1,7 @@
 /// MF2 expression, format-spec, pattern, and inline-markup IR compilation helpers.
 namespace i18n
 
-priv fn compile_mf2_expr_ir(mut b: IrBuilder, expr: Mf2Expr) -> u32 {
+priv fn compile_mf2_expr_with_opts_ir(mut b: IrBuilder, decl_options: [Vec<Mf2Option>], expr: Mf2Expr) -> (u32, Vec<Mf2Option>) {
     let operand: CompiledOperand = match expr.operand {
         .Empty => .Empty
         .Var(vn) => ir_resolve_var(mut b, vn)
@@ -11,17 +11,31 @@ priv fn compile_mf2_expr_ir(mut b: IrBuilder, expr: Mf2Expr) -> u32 {
         }
     }
     let (fb_s, fb_l) = match expr.operand {
-        .Var(vn) => ir_intern_str(mut b, "{$$$vn}")
-        .Literal(lit) => ir_intern_str(mut b, lit)
+        .Var(vn) => ir_intern_wrapped(mut b, "{$", vn, "}")
+        .Literal(lit) => ir_intern_str(mut b, escape_mf2_fallback_literal(lit))
         .Empty => match expr.func {
-            .Some(f) => ir_intern_str(mut b, "{:$f}")
+            .Some(f) => ir_intern_wrapped(mut b, "{:", f, "}")
             .None => (0u32, 0u32)
         }
     }
-    let spec = compile_mf2_spec(mut b, expr.func, expr.options.view_of(), expr.attrs.view_of())
+    let eff_opts: Vec<Mf2Option> = match operand {
+        .Decl(prev_id) => {
+            if expr.func.is_some() {
+                merge_mf2_options(decl_options[prev_id.to_u64()].view_of(), expr.options.view_of())
+            } else {
+                decl_options[prev_id.to_u64()].clone()
+            }
+        }
+        _ => expr.options.clone()
+    }
+    let spec = compile_mf2_spec(mut b, expr.func, eff_opts.view_of(), expr.attrs.view_of())
     let idx = b.exprs.len().to_u32()
     b.exprs.push(CompiledExpr { operand, spec, fallback_start: fb_s, fallback_len: fb_l })
-    idx
+    (idx, eff_opts)
+}
+
+priv fn compile_mf2_expr_ir(mut b: IrBuilder, decl_options: [Vec<Mf2Option>], expr: Mf2Expr) -> u32 {
+    compile_mf2_expr_with_opts_ir(mut b, decl_options, expr).0
 }
 
 priv fn compile_mf2_spec(
@@ -49,18 +63,10 @@ priv fn compile_mf2_spec(
         .Some(_) => .Custom
     }
     let orig_kind = kind
-    let has_min_primary = find_option(options, "minFractionDigits").is_some()
-    let has_max_primary = find_option(options, "maxFractionDigits").is_some()
-    let has_code_primary = find_option(options, "code").is_some()
-    let has_decimals_primary = find_option(options, "decimals").is_some()
-
     let spec = CompiledFormatSpec { kind }
-    // Check expression `@u:dir` attribute before options so explicit `u:dir` option wins.
     for attr in attrs {
         if attr.name == "u:dir" && !attr.value.is_empty() {
-            if parse_bidi_dir_str(attr.value) is .Some(dcode) {
-                spec.bidi_dir = dcode
-            }
+            if parse_bidi_dir_str(attr.value) is .Some(dcode) { spec.bidi_dir = dcode }
         }
     }
 
@@ -71,6 +77,7 @@ priv fn compile_mf2_spec(
             spec.str_opt_len = fl.to_u16()
         }
         let co_start = b.tag_attrs.len().to_u16()
+        let dyn_start = b.dyn_opts.len().to_u16()
         for opt in options {
             let (ns, nl) = ir_intern_str(mut b, opt.name)
             let val_op: CompiledOperand = if opt.is_var {
@@ -79,8 +86,10 @@ priv fn compile_mf2_spec(
                 let (vs, vl) = ir_intern_str(mut b, opt.value)
                 .Literal { start: vs, len: vl }
             }
-            if !opt.is_var && opt.name == "u:dir" {
-                if parse_bidi_dir_str(opt.value) is .Some(dcode) {
+            if opt.name == "u:dir" {
+                if opt.is_var {
+                    b.dyn_opts.push(CompiledDynOpt { key: .BidiDir, target: val_op })
+                } else if parse_bidi_dir_str(opt.value) is .Some(dcode) {
                     spec.bidi_dir = dcode
                 }
             }
@@ -88,6 +97,8 @@ priv fn compile_mf2_spec(
         }
         spec.custom_opt_start = co_start
         spec.custom_opt_len = b.tag_attrs.len().to_u16() - co_start
+        spec.dyn_opt_start = dyn_start
+        spec.dyn_opt_len = b.dyn_opts.len().to_u16() - dyn_start
 
         let ca_start = b.tag_attrs.len().to_u16()
         for attr in attrs {
@@ -100,19 +111,34 @@ priv fn compile_mf2_spec(
         return spec
     }
 
+    // 1-pass presence bitmask: 1=minFrac, 2=maxFrac, 4=code, 8=decimals, 16=curFrac, 32=unitWidth, 64=unitDisplay
+    let mask = 0u8
+    for opt in options {
+        match opt.name {
+            "minFractionDigits" => mask = mask | 1u8
+            "maxFractionDigits" => mask = mask | 2u8
+            "code" => mask = mask | 4u8
+            "decimals" => mask = mask | 8u8
+            "fractionDigits" => if orig_kind == .Currency { mask = mask | 16u8 }
+            "width" => if orig_kind == .Unit { mask = mask | 32u8 }
+            "unitDisplay" => if orig_kind == .Unit { mask = mask | 64u8 }
+            _ => ()
+        }
+    }
+    let has_cur_frac = (mask & 16u8) != 0u8
+
     let dyn_start = b.dyn_opts.len().to_u16()
     let i = 0u64
     while i < options.len() {
         let opt = options[i]
-        let dyn_target: Option<CompiledOperand> = if opt.is_var {
-            .Some(ir_resolve_var(mut b, opt.value))
-        } else {
-            .None
-        }
-        let shadowed = (opt.name == "minimumFractionDigits" && (has_min_primary || orig_kind == .Bytes))
-            || (opt.name == "maximumFractionDigits" && has_max_primary)
-            || (opt.name == "currency" && has_code_primary)
-            || (opt.name == "minFractionDigits" && orig_kind == .Bytes && has_decimals_primary)
+        let dyn_target: Option<CompiledOperand> = if opt.is_var { .Some(ir_resolve_var(mut b, opt.value)) } else { .None }
+        let shadowed = (opt.name == "minimumFractionDigits" && ((mask & 1u8) != 0u8 || orig_kind == .Bytes || has_cur_frac))
+            || (opt.name == "maximumFractionDigits" && ((mask & 2u8) != 0u8 || has_cur_frac))
+            || ((opt.name == "minFractionDigits" || opt.name == "maxFractionDigits") && has_cur_frac)
+            || (opt.name == "currency" && (mask & 4u8) != 0u8)
+            || (opt.name == "minFractionDigits" && orig_kind == .Bytes && (mask & 8u8) != 0u8)
+            || (opt.name == "unitDisplay" && (mask & 32u8) != 0u8)
+            || (opt.name == "style" && (mask & 96u8) != 0u8)
         if !shadowed {
             match dyn_target {
                 .Some(target) => {
@@ -140,8 +166,13 @@ priv fn classify_dyn_opt_key(name: str, orig_kind: BuiltinKind) -> Option<DynOpt
             if orig_kind == .Date { .Some(.DateStyle) }
             else if orig_kind == .Time { .Some(.TimeStyle) }
             else if orig_kind == .List { .Some(.ListType) }
+            else if orig_kind == .Unit { .Some(.UnitWidth) }
             else { .Some(.Style) }
         }
+        "width" | "unitDisplay" => if orig_kind == .Unit { .Some(.UnitWidth) } else { .None }
+        "fractionDigits" => if orig_kind == .Currency { .Some(.CurrencyFractionDigits) } else { .None }
+        "add" => if orig_kind == .Offset { .Some(.OffsetAdd) } else { .None }
+        "subtract" => if orig_kind == .Offset { .Some(.OffsetSubtract) } else { .None }
         "select" => .Some(.Select)
         "input" => .Some(.Input)
         "code" | "currency" => .Some(.CurrencyCode)
@@ -171,6 +202,18 @@ priv fn apply_compiled_opt_by_key(mut spec: CompiledFormatSpec, key: DynOptKey, 
             let p: Option<u64> = try std.text.parse_u64(val)
             if p is .Some(v) && v <= 28u64 { spec.decimals = v.to_u8() }
         }
+        .CurrencyFractionDigits => {
+            if val == "auto" {
+                spec.min_dp = 255u8
+                spec.max_dp = 255u8
+            } else {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= 28u64 {
+                    spec.min_dp = v.to_u8()
+                    spec.max_dp = v.to_u8()
+                }
+            }
+        }
         .UseGrouping => { spec.use_grouping = val != "false" && val != "never" }
         .Style => {
             if val == "compact" && spec.kind != .String && spec.kind != .None { spec.kind = .Compact }
@@ -187,6 +230,35 @@ priv fn apply_compiled_opt_by_key(mut spec: CompiledFormatSpec, key: DynOptKey, 
             spec.hour_cycle_code = match val { "h11" => 0u8, "h12" => 1u8, "h23" => 2u8, "h24" => 3u8, _ => spec.hour_cycle_code }
         }
         .ListType => { spec.list_type = match val { "disjunction" => .Disjunction, "unit" => .Unit, _ => .Conjunction } }
+        .UnitWidth => {
+            spec.unit_width_code = match val { "short" => 0u8, "narrow" => 1u8, "long" => 2u8, _ => 255u8 }
+        }
+        .OffsetAdd => {
+            if spec.offset_mode == 2u8 {
+                spec.offset_bad = true
+            } else {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= std.u32.MAX.to_u64() {
+                    spec.offset_mode = 1u8
+                    spec.offset_delta = v.to_u32()
+                } else {
+                    spec.offset_bad = true
+                }
+            }
+        }
+        .OffsetSubtract => {
+            if spec.offset_mode == 1u8 {
+                spec.offset_bad = true
+            } else {
+                let p: Option<u64> = try std.text.parse_u64(val)
+                if p is .Some(v) && v <= std.u32.MAX.to_u64() {
+                    spec.offset_mode = 2u8
+                    spec.offset_delta = v.to_u32()
+                } else {
+                    spec.offset_bad = true
+                }
+            }
+        }
         .SignDisplay => { spec.sign_display = match val { "always" => 1u8, "exceptZero" => 2u8, "never" => 3u8, _ => 0u8 } }
         .BidiDir => { if parse_bidi_dir_str(val) is .Some(dc) { spec.bidi_dir = dc } }
     }
@@ -201,22 +273,17 @@ priv fn apply_static_mf2_opt(mut b: IrBuilder, mut spec: CompiledFormatSpec, nam
         let (ss, sl) = ir_intern_str(mut b, val)
         spec.str_opt_start = ss
         spec.str_opt_len = sl.to_u16()
-    } else if name == "add" || name == "subtract" {
-        let p: Option<u64> = try std.text.parse_u64(val)
-        if p is .Some(v) && v <= std.u32.MAX.to_u64() {
-            spec.offset_mode = if name == "add" { 1u8 } else { 2u8 }
-            spec.offset_delta = v.to_u32()
-        }
     }
 }
 
 priv fn compile_mf2_pattern_ir(
     mut b: IrBuilder,
+    decl_options: [Vec<Mf2Option>],
     src: str,
     raw: [u8],
     start: u64,
     end: u64,
-) -> () fails { Error } {
+) -> Result<(), Mf2ParseErr> {
     let i = start
     let lit_start = start
     let tag_stack: Vec<(str, u32)> = []
@@ -224,10 +291,10 @@ priv fn compile_mf2_pattern_ir(
     while i < end {
         let ch = raw[i]
         if ch == 92u8 {
-            if i + 1u64 >= end { fail Error.InvalidTemplate { at: i, detail: "dangling backslash escape in MF2 pattern" } }
+            if i + 1u64 >= end { return .Err(mf2_err(.SyntaxError, i, 7u8)) }
             let next = raw[i + 1u64]
             if next != 92u8 && next != 123u8 && next != 125u8 && next != 124u8 {
-                fail Error.InvalidTemplate { at: i, detail: "invalid MF2 escape sequence" }
+                return .Err(mf2_err(.SyntaxError, i, 8u8))
             }
             if i > lit_start { ir_push_literal_op(mut b, src[lit_start..i].clone()) }
             let (bs, bl) = ir_intern_byte(mut b, next)
@@ -236,50 +303,41 @@ priv fn compile_mf2_pattern_ir(
             lit_start = i
             continue
         }
-        if ch == 125u8 { fail Error.InvalidTemplate { at: i, detail: "unmatched '}' in MF2 pattern" } }
+        if ch == 125u8 { return .Err(mf2_err(.SyntaxError, i, 38u8)) }
         if ch == 123u8 {
             if i > lit_start { ir_push_literal_op(mut b, src[lit_start..i].clone()) }
             let after_ws = mf2_skip_o(raw, i + 1u64, end)
-            if after_ws >= end { fail Error.InvalidTemplate { at: i, detail: "unclosed '{' in MF2 pattern" } }
+            if after_ws >= end { return .Err(mf2_err(.SyntaxError, i, 16u8)) }
             if raw[after_ws] == 35u8 {
                 let (tag_name, tag_idx, standalone, after_tag) = compile_mf2_open_markup_ir(mut b, src, raw, after_ws, end)?
                 if standalone {
                     b.ops.push(.StandaloneTag { tag_idx })
                 } else {
-                    if tag_stack.len() >= MAX_TEMPLATE_DEPTH {
-                        fail Error.TemplateDepthExceeded { max_depth: MAX_TEMPLATE_DEPTH }
-                    }
+                    if tag_stack.len() >= MAX_TEMPLATE_DEPTH { return .Err(mf2_err(.SyntaxError, i, 42u8)) }
                     tag_stack.push((move tag_name, tag_idx))
                     b.ops.push(.OpenTag { tag_idx })
                 }
-                i = after_tag
-                lit_start = i
-                continue
+                i = after_tag; lit_start = i; continue
             }
             if raw[after_ws] == 47u8 {
-                let (cname, after_tag) = parse_mf2_close_markup(src, raw, after_ws, end)?
+                let (cname, _co, _ca, _, after_tag) = parse_mf2_markup_inner(src, raw, after_ws, end, false)?
                 if tag_stack.is_empty() || tag_stack[tag_stack.len() - 1u64].0 != cname {
-                    fail Error.InvalidTemplate { at: i, detail: "mismatched closing markup tag '{/$cname}'" }
+                    return .Err(mf2_err(.SyntaxError, i, 43u8))
                 }
-                let popped = (try tag_stack.pop()).ok()
-                if popped is .Some((_, open_idx)) { b.ops.push(.CloseTag { tag_idx: open_idx }) }
-                i = after_tag
-                lit_start = i
-                continue
+                if (try tag_stack.pop()).ok() is .Some((_, open_idx)) { b.ops.push(.CloseTag { tag_idx: open_idx }) }
+                i = after_tag; lit_start = i; continue
             }
-            let (expr, after_expr) = parse_mf2_expr(src, raw, i, end)?
-            let expr_idx = compile_mf2_expr_ir(mut b, expr)
+            let (expr, after_expr) = parse_mf2_expr_inner(src, raw, i, end, true)?
+            let expr_idx = compile_mf2_expr_ir(mut b, decl_options, expr)
             b.ops.push(.Expr { expr_idx })
-            i = after_expr
-            lit_start = i
-            continue
+            i = after_expr; lit_start = i; continue
         }
         i = i + 1u64
     }
 
-    if !tag_stack.is_empty() { fail Error.InvalidTemplate { at: end, detail: "unclosed inline markup tag" } }
+    if !tag_stack.is_empty() { return .Err(mf2_err(.SyntaxError, end, 44u8)) }
     if end > lit_start { ir_push_literal_op(mut b, src[lit_start..end].clone()) }
-    ()
+    .Ok(())
 }
 
 priv fn compile_mf2_open_markup_ir(
@@ -288,11 +346,8 @@ priv fn compile_mf2_open_markup_ir(
     raw: [u8],
     hash_pos: u64,
     limit: u64,
-) -> (str, u32, bool, u64) fails { Error } {
-    let (name, mopts, _mattrs, standalone, after_tag) = match parse_mf2_open_markup_checked(src, raw, hash_pos, limit) {
-        .Ok(v) => v
-        .Err(fe) => fail Error.InvalidTemplate { at: fe.at, detail: move fe.detail }
-    }
+) -> Result<(str, u32, bool, u64), Mf2ParseErr> {
+    let (name, mopts, _mattrs, standalone, after_tag) = parse_mf2_markup_inner(src, raw, hash_pos, limit, true)?
     let attr_start = b.tag_attrs.len().to_u32()
     for opt in mopts {
         let (an_s, an_l) = ir_intern_str(mut b, opt.name)
@@ -310,7 +365,7 @@ priv fn compile_mf2_open_markup_ir(
     let html_tag = classify_html_tag(name, standalone)
     let tag_idx = b.tags.len().to_u32()
     b.tags.push(CompiledTag { name_start: tn_s, name_len: tn_l, html_tag, attr_start, attr_len })
-    (move name, tag_idx, standalone, after_tag)
+    .Ok((move name, tag_idx, standalone, after_tag))
 }
 
 priv fn classify_html_tag(name: str, standalone: bool) -> HtmlTagKind {
@@ -318,7 +373,7 @@ priv fn classify_html_tag(name: str, standalone: bool) -> HtmlTagKind {
     if standalone { return match low { "br" => .Br, "wbr" => .Wbr, _ => .None } }
     match low {
         "b" => .B, "bold" | "strong" => .Strong, "i" => .I, "italic" | "em" => .Em
-        "u" => .U, "s" | "del" => .Del, "code" => .Code, "kbd" => .Kbd
+        "u" | "underline" => .U, "s" | "del" | "strike" => .Del, "code" => .Code, "kbd" => .Kbd
         "mark" => .Mark, "small" => .Small, "sub" => .Sub, "sup" => .Sup
         "span" => .Span, "bdi" => .Bdi, "a" | "link" => .A, _ => .None
     }

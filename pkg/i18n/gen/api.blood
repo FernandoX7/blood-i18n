@@ -9,7 +9,9 @@ namespace i18n.gen
 pub fn generate_from_catalog(
     catalog: i18n.Catalog,
     options: CodegenOptions,
-) -> GenerateResult {
+) -> GenerateResult
+    ensures { r => r.file.is_none() || r.diagnostics.is_empty() }
+{
     let sha = hash_catalog_canonical(catalog)
     run_audit_and_emit(catalog, options, sha)
 }
@@ -26,7 +28,9 @@ pub fn generate_from_catalog(
 pub fn generate_from_sources(
     sources: [SourceFile],
     options: CodegenOptions,
-) -> GenerateResult {
+) -> GenerateResult
+    ensures { r => r.file.is_none() || r.diagnostics.is_empty() }
+{
     let diags: Vec<Diagnostic> = []
     if sources.is_empty() {
         diags.push(Diagnostic {

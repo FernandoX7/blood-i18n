@@ -94,6 +94,15 @@ priv fn duration_sign_profile(vals: [i64; 10], from: u64, to: u64) -> (bool, boo
     (has_pos, has_neg)
 }
 
+priv fn duration_first_nonzero_neg(vals: [i64; 10], from: u64, to: u64) -> bool {
+    let i = from
+    while i < to {
+        if vals[i] != 0i64 { return vals[i] < 0i64 }
+        i = i + 1u64
+    }
+    false
+}
+
 priv fn duration_emit_field_neg(val: i64, uniform_neg: bool, emitted: u64) -> bool {
     if uniform_neg { emitted == 0u64 } else { val < 0i64 }
 }
@@ -228,8 +237,7 @@ pub fn format_duration_into(
             i = i + 1u64
         }
         push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-        let (tail_pos, tail_neg) = duration_sign_profile(vals, 4u64, 10u64)
-        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { tail_neg && !tail_pos }
+        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { duration_first_nonzero_neg(vals, 4u64, 10u64) }
         format_duration_digital_tail_into(vals, tail_emit_neg, syms, tsep, mut out)
         return
     }
@@ -301,8 +309,7 @@ pub fn format_duration_with_provider_into(
             i = i + 1u64
         }
         push_duration_list_sep_into(locale, false, emitted, total_parts, mut out)
-        let (tail_pos, tail_neg) = duration_sign_profile(vals, 4u64, 10u64)
-        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { tail_neg && !tail_pos }
+        let tail_emit_neg = if uniform_neg { emitted == 0u64 } else { duration_first_nonzero_neg(vals, 4u64, 10u64) }
         format_duration_digital_tail_into(vals, tail_emit_neg, syms, tsep, mut out)
         return
     }

@@ -1,5 +1,5 @@
 /// Selector matching, operand extraction, ICU1 branching, and allowlisted XSS-safe
-/// HTML tag emission for pre-compiled `CompiledMessage` IR.
+/// HTML tag emission (shared with `message_parts.blood`) for pre-compiled `CompiledMessage` IR.
 namespace i18n
 
 priv fn operand_to_decimal(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> Option<decimal.Decimal> {
@@ -22,6 +22,27 @@ priv fn operand_to_decimal(msg: CompiledMessage, op: CompiledOperand, args: [Arg
         }
         .Decl(di) => operand_to_decimal(msg, msg.decls[di.to_u64()].eff_raw_source, args)
     }
+}
+
+/// Evaluates `op` into a `Decimal`, propagating chained `.local` `:offset` shifts.
+priv fn operand_to_decimal_resolved(
+    msg: CompiledMessage,
+    locale: Locale,
+    op: CompiledOperand,
+    args: [ArgEntry],
+    depth: u64,
+) -> Option<decimal.Decimal> needs { DataProvider, Mf2Functions } {
+    if depth > MAX_MF2_DECLS { return .None }
+    if op is .Decl(di) {
+        let d_expr = msg.exprs[msg.decls[di.to_u64()].expr_idx.to_u64()]
+        let .Some(base) = operand_to_decimal_resolved(msg, locale, d_expr.operand, args, depth + 1u64) else { return .None }
+        if d_expr.spec.kind == .Offset {
+            let d_spec = resolve_dynamic_spec(msg, locale, d_expr.spec, args)
+            return apply_compiled_offset(base, d_spec)
+        }
+        return .Some(base)
+    }
+    operand_to_decimal(msg, op, args)
 }
 
 priv fn operand_to_operands(msg: CompiledMessage, op: CompiledOperand, args: [ArgEntry]) -> Option<PluralOperands> {
@@ -117,15 +138,15 @@ priv fn emit_operand_raw_str_into(
     mut out: std.bytes.Bytes,
 ) {
     match op {
-        .Empty => emit_text(fallback, escape_html, mut out)
-        .Literal { start, len } => emit_text(pool_slice(msg, start, len), escape_html, mut out)
+        .Empty => emit_compiled_text_into(fallback, escape_html, mut out)
+        .Literal { start, len } => emit_compiled_text_into(pool_slice(msg, start, len), escape_html, mut out)
         .Arg(ai) => {
             let .Some(idx) = find_arg_idx(msg, ai, args) else {
-                emit_text(fallback, escape_html, mut out)
+                emit_compiled_text_into(fallback, escape_html, mut out)
                 return
             }
             match args[idx].value {
-                .Text(s) => emit_text(s, escape_html, mut out)
+                .Text(s) => emit_compiled_text_into(s, escape_html, mut out)
                 .Int(v) => {
                     if v < 0i64 { out.push_byte(45u8) }
                     out.push_u64(v.unsigned_abs())
@@ -136,7 +157,7 @@ priv fn emit_operand_raw_str_into(
                     let n = (try d.format_into(mut buf)).ok() ?? 0u64
                     out.push_bytes(buf[0u64..n])
                 }
-                other => emit_text(arg_to_raw_str(.Some(other.clone())), escape_html, mut out)
+                other => emit_compiled_text_into(arg_to_raw_str(.Some(other.clone())), escape_html, mut out)
             }
         }
         .Decl(di) => emit_operand_raw_str_into(msg, msg.decls[di.to_u64()].eff_raw_source, args, fallback, escape_html, mut out)
@@ -242,7 +263,7 @@ priv fn score_compiled_key(
     }
 
     if is_num {
-        let .Some((dec, op)) = compiled_selector_dec_op(msg, locale, raw_src, spec, args) else { return 0u8 }
+        let .Some((dec, op)) = compiled_selector_dec_op(msg, locale, sel, raw_src, spec, args) else { return 0u8 }
         if key.has_exact && key.exact_dec == dec { return 3u8 }
         if spec.select_mode != 2u8 && key.has_plural {
             let got = if is_ord { DataProvider.plural_ordinal(locale, op) } else { DataProvider.plural_cardinal(locale, op) }
@@ -269,8 +290,8 @@ priv fn operand_raw_eq_str(msg: CompiledMessage, op: CompiledOperand, args: [Arg
             let .Some(idx) = find_arg_idx(msg, ai, args) else { return want.is_empty() }
             match args[idx].value {
                 .Text(s) => s == want
-                .Int(v) => "$v" == want
-                .UInt(v) => "$v" == want
+                .Int(v) => u64_eq_str(v.unsigned_abs(), v < 0i64, want)
+                .UInt(v) => u64_eq_str(v, false, want)
                 .Decimal(d) => d.to_str() == want
                 other => arg_to_raw_str(.Some(other.clone())) == want
             }
@@ -282,11 +303,16 @@ priv fn operand_raw_eq_str(msg: CompiledMessage, op: CompiledOperand, args: [Arg
 priv fn compiled_selector_dec_op(
     msg: CompiledMessage,
     locale: Locale,
+    sel: CompiledOperand,
     raw_src: CompiledOperand,
     spec: CompiledFormatSpec,
     args: [ArgEntry],
-) -> Option<(decimal.Decimal, PluralOperands)> needs { DataProvider } {
-    let .Some(dec) = operand_to_decimal(msg, raw_src, args) else { return .None }
+) -> Option<(decimal.Decimal, PluralOperands)> needs { DataProvider, Mf2Functions } {
+    if spec.kind == .Offset {
+        let .Some(shifted) = operand_to_decimal_resolved(msg, locale, sel, args, 0u64) else { return .None }
+        return .Some((shifted, PluralOperands.from_decimal(shifted)))
+    }
+    let .Some(dec) = operand_to_decimal_resolved(msg, locale, sel, args, 0u64) else { return .None }
     match spec.kind {
         .Compact => {
             let c = resolve_compact_decimal(locale, dec)
@@ -318,11 +344,6 @@ priv fn compiled_selector_dec_op(
             let raw_max = if spec.decimals != 255u8 { spec.decimals } else if spec.max_dp != 255u8 { spec.max_dp } else { std.num.max<u8>(min_dp, 3u8) }
             let max_dp = std.num.max<u8>(raw_max, min_dp)
             if format_selector_range_operands(dec, min_dp, max_dp) is .Some(res) { return .Some(res) }
-        }
-        .Offset => {
-            let delta = decimal.Decimal.from_u64(spec.offset_delta.to_u64())
-            let shifted = if spec.offset_mode == 1u8 { (try dec.checked_add(delta)).ok() ?? dec } else if spec.offset_mode == 2u8 { (try dec.checked_sub(delta)).ok() ?? dec } else { dec }
-            return .Some((shifted, PluralOperands.from_decimal(shifted)))
         }
         _ => ()
     }
@@ -365,122 +386,4 @@ priv fn select_compiled_icu_branch(
         i = i + 1u64
     }
     node.other_branch_idx.to_u64()
-}
-
-priv fn resolve_compiled_tag_attrs(
-    msg: CompiledMessage,
-    locale: Locale,
-    tag: CompiledTag,
-    args: [ArgEntry],
-) -> Vec<TagAttr> needs { DataProvider, Mf2Functions } {
-    let attrs: Vec<TagAttr> = []
-    let start = tag.attr_start.to_u64()
-    let end = start + tag.attr_len.to_u64()
-    let i = start
-    while i < end {
-        let a = msg.tag_attrs[i]
-        attrs.push(TagAttr {
-            name: pool_slice(msg, a.name_start, a.name_len).to_owned()
-            value: resolve_operand_str_val(msg, locale, a.val_operand, args)
-        })
-        i = i + 1u64
-    }
-    attrs
-}
-
-priv fn emit_compiled_open_tag_html(
-    msg: CompiledMessage,
-    locale: Locale,
-    tag: CompiledTag,
-    args: [ArgEntry],
-    mut out: std.bytes.Bytes,
-) needs { DataProvider, Mf2Functions } {
-    if tag.html_tag == .None { return }
-    if tag.attr_len == 0u16 {
-        out.push_str(html_open_tag_literal(tag.html_tag))
-        return
-    }
-    let html_name = html_tag_name(tag.html_tag)
-    let is_anchor = tag.html_tag == .A
-    out.push_byte(60u8)
-    out.push_str(html_name)
-
-    let href_val: Option<str> = .None
-    let target_val: Option<str> = .None
-    let rel_val: Option<str> = .None
-    let class_val: Option<str> = .None
-    let title_val: Option<str> = .None
-    let lang_val: Option<str> = .None
-    let dir_val: Option<str> = .None
-
-    let start = tag.attr_start.to_u64()
-    let end = start + tag.attr_len.to_u64()
-    let i = start
-    while i < end {
-        let a = msg.tag_attrs[i]
-        if a.kind != .Other {
-            let aval = resolve_operand_str_val(msg, locale, a.val_operand, args)
-            match a.kind {
-                .Href => if is_anchor && href_val.is_none() {
-                    if (try html.Url.parse(aval)).ok() is .Some(u) {
-                        let u_str = u.as_str()
-                        if !u_str.is_empty() { href_val = .Some(u_str.to_owned()) }
-                    }
-                }
-                .Target => if is_anchor && target_val.is_none() && (aval == "_blank" || aval == "_self" || aval == "_parent" || aval == "_top") {
-                    target_val = .Some(move aval)
-                }
-                .Rel => if is_anchor && rel_val.is_none() { rel_val = .Some(move aval) }
-                .Class => if class_val.is_none() { class_val = .Some(move aval) }
-                .Title => if title_val.is_none() { title_val = .Some(move aval) }
-                .Lang => if lang_val.is_none() { lang_val = .Some(move aval) }
-                .Dir => if dir_val.is_none() && (aval == "ltr" || aval == "rtl" || aval == "auto") { dir_val = .Some(move aval) }
-                .Other => ()
-            }
-        }
-        i = i + 1u64
-    }
-
-    if href_val is .Some(v) { emit_escaped_attr("href", v, mut out) }
-    if target_val is .Some(v) { emit_escaped_attr("target", v, mut out) }
-    if is_anchor {
-        if target_val == .Some("_blank") {
-            emit_escaped_attr("rel", harden_blank_rel(rel_val ?? ""), mut out)
-        } else if rel_val is .Some(v) {
-            emit_escaped_attr("rel", v, mut out)
-        }
-    }
-    if class_val is .Some(v) { emit_escaped_attr("class", v, mut out) }
-    if title_val is .Some(v) { emit_escaped_attr("title", v, mut out) }
-    if lang_val is .Some(v) { emit_escaped_attr("lang", v, mut out) }
-    if dir_val is .Some(v) { emit_escaped_attr("dir", v, mut out) }
-    out.push_byte(62u8)
-}
-
-priv fn html_tag_name(t: HtmlTagKind) -> str {
-    match t {
-        .B => "b", .Strong => "strong", .I => "i", .Em => "em", .U => "u", .Del => "del"
-        .Code => "code", .Kbd => "kbd", .Mark => "mark", .Small => "small", .Sub => "sub"
-        .Sup => "sup", .Span => "span", .Bdi => "bdi", .A => "a", .Br => "br", .Wbr => "wbr", .None => ""
-    }
-}
-
-priv fn html_open_tag_literal(t: HtmlTagKind) -> str {
-    match t {
-        .B => "<b>", .Strong => "<strong>", .I => "<i>", .Em => "<em>", .U => "<u>", .Del => "<del>"
-        .Code => "<code>", .Kbd => "<kbd>", .Mark => "<mark>", .Small => "<small>", .Sub => "<sub>"
-        .Sup => "<sup>", .Span => "<span>", .Bdi => "<bdi>", .A => "<a>", _ => ""
-    }
-}
-
-priv fn html_close_tag_literal(t: HtmlTagKind) -> str {
-    match t {
-        .B => "</b>", .Strong => "</strong>", .I => "</i>", .Em => "</em>", .U => "</u>", .Del => "</del>"
-        .Code => "</code>", .Kbd => "</kbd>", .Mark => "</mark>", .Small => "</small>", .Sub => "</sub>"
-        .Sup => "</sup>", .Span => "</span>", .Bdi => "</bdi>", .A => "</a>", _ => ""
-    }
-}
-
-priv fn html_standalone_tag_literal(t: HtmlTagKind) -> str {
-    match t { .Br => "<br>", .Wbr => "<wbr>", _ => "" }
 }

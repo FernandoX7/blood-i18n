@@ -66,6 +66,15 @@ pub enum EmitMode {
     TextOnly
 }
 
+/// Controls how generated message functions obtain the active `i18n.Locale`.
+@derive(Copy, Eq, Show)
+pub enum DispatchMode {
+    /// Explicit `translator: i18n.Translator` first parameter (default; `v1.0.0` compatible).
+    Translator
+    /// Ambient `needs { i18n.Localizer }` service dispatch (no `translator` parameter).
+    Localizer
+}
+
 /// Returns strict default `AuditOptions` enforced by `i18n.gen` at generation time
 /// (missing keys, extra keys, CLDR plural branches, placeholder parity & ARB types,
 /// markup parity, disallowed HTML tags, and terminal hazards).
@@ -95,6 +104,8 @@ pub struct CodegenOptions {
     pub emit_mode: EmitMode = .Smart
     /// When `true`, also emits zero-allocation `*_into(..., mut out: std.bytes.Bytes)` writers.
     pub emit_into: bool = false
+    /// Controls whether generated functions take `translator: i18n.Translator` or `needs { i18n.Localizer }`.
+    pub dispatch_mode: DispatchMode = .Translator
     /// Audit rules enforced fail-fast before emitting Blood code.
     pub audit_options: i18n.AuditOptions = strict_audit_options()
     /// Gettext `.po` loader options applied when parsing `.po` sources.

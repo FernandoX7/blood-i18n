@@ -72,3 +72,51 @@ jobs:
 
       - name: Run statistical microbenchmarks
         run: blood bench --samples 3
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Blood cache directory
+        run: echo "BLOOD_CACHE_DIR=${RUNNER_TEMP}/blood-cache" >> "$GITHUB_ENV"
+
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang
+          echo "CC=$(command -v clang)" >> "$GITHUB_ENV"
+
+      - name: Install verified Blood ${{ env.BLOOD_VERSION }} toolchain
+        run: |
+          curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 180 "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          echo "${BLOOD_LINUX_X86_64_SHA256}  /tmp/blood.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/blood-unpack "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood-unpack
+          blood_bin="$(find /tmp/blood-unpack -maxdepth 3 -type f -name blood | head -n 1)"
+          test -n "$blood_bin"
+          cp -a "$(dirname "$blood_bin")/." "$HOME/.local/blood/"
+          rm -rf /tmp/blood.tar.gz /tmp/blood-unpack
+          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          "$HOME/.local/blood/blood" --version
+
+      - name: Cache Blood workspace and package store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/blood-cache
+          key: blood-cache-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('package.lock') }}
+
+      - name: Fetch locked Blood packages
+        run: |
+          blood pkg fetch
+          blood pkg fetch --frozen
+
+      - name: Run native AddressSanitizer suite
+        run: blood test --asan --skip-tag fuzz
+
+      - name: Run native UndefinedBehaviorSanitizer suite
+        run: blood test --ubsan --skip-tag fuzz
