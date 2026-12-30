@@ -133,7 +133,7 @@ priv fn make_paris_tz() -> time.TimeZone {
 }
 
 test "version, constants, utc, fixed, and timestamp out-of-range bounds" {
-    assert VERSION == "1.3.0"
+    assert VERSION == "1.3.1"
     assert MAX_ZONE_ID_LEN == 128u64
     assert MIN_TIMESTAMP_SECS == -9_223_372_036i64
     assert MAX_TIMESTAMP_SECS == 9_223_372_036i64

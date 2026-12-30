@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 Optional first-party companion packages live in `pkg/i18n_*` in the same workspace. Downstream `.Git` consumers importing `i18n.time`, `i18n.http`, `i18n.ui`, or `i18n.tui` authorize companion and transitive capability &amp; FFI edges in their root `grants:` using explicit `source: .Blood` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), whereas core `i18n` requires zero `caps` and zero `grants`:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compile a `Catalog` once and scope `service i18n.Localizer` with `Localizer.Catalog` (or borrow via `Translator.from_compiled`) to format MF2 rich HTML with automatic BiDi `<bdi>` isolation, exact currencies, byte units, and RTL checks with zero catalog cloning and Blood `0.0.28` trailing `service` defaults:
@@ -239,7 +239,7 @@ Measured on Apple Silicon (`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`,
 
 - **Toolchain &amp; Targets:** Built for Blood `0.0.28`; verified on native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), the Blood VM, and mechanically verified 0-import `wasm32-unknown-unknown` (`73,188` B macOS / `75,669` B Ubuntu CI minimal core vs `90,000` B budget; `333,313` B macOS / `342,277` B Ubuntu CI full probe vs `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standards Conformance:** Mechanically verified offline against official Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100.0%**, `0` exclusions), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** stratified in `blood test`, `20,171/20,171` full upstream), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** cardinal, **1,174/1,174** ordinal, **441/441** plural ranges, **166/166** ISO 4217 currencies, **37/37** core number symbols, **452/452** core `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), and CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted stratified in `blood test`, `434,107/434,107` full upstream); see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
-- **Security, Hardening &amp; DoS Bounds:** Enforces strict input byte, nesting depth, branch, declaration, catalog key, TMS/codegen, `MAX_DATA_BLOB_BYTES`, and `std.SecureMap` `capacity_bytes` caps using overflow-safe arithmetic (`a > limit || b > limit - a`), plus XXE-immune XLIFF 2.0 parsing and hardened companion security controls (including `ui.Window.show_alert`-safe `localized_alert`/`localizer_alert`); verified across **35/35** 10s/target coverage-guided VM fuzzers (`837,930` cases, `0` traps), `229/229` dev tests, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` guards, `752/752` `pub` items + `708/708` `pub` fields/variants/ops (`scripts/arch_docs.py`), and `34/34` sensor regression tests; see [SECURITY.md](SECURITY.md).
+- **Security, Hardening &amp; DoS Bounds:** Enforces strict input byte, nesting depth, branch, declaration, catalog key, TMS/codegen, `MAX_DATA_BLOB_BYTES`, and `std.SecureMap` `capacity_bytes` caps using overflow-safe arithmetic (`a > limit || b > limit - a`), plus XXE-immune XLIFF 2.0 parsing and hardened companion security controls (including `ui.Window.show_alert`-safe `localized_alert`/`localizer_alert`); verified across **35/35** 10s/target coverage-guided VM fuzzers (`837,930` cases, `0` traps), `229/229` dev tests, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` guards, `752/752` `pub` items + `708/708` `pub` fields/variants/ops (`scripts/arch_docs.py`), and `35/35` sensor regression tests; see [SECURITY.md](SECURITY.md).
 - **Documentation &amp; Verification Suite:** Read [docs/GUIDE.md](docs/GUIDE.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), or reproduce locally:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Statistical microbenchmarks (-O3, 31 be
 ---
 
 <a id="roadmap"></a>
-## Stability &amp; Roadmap (`v1.3.0`)
+## Stability &amp; Roadmap (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` brings full **Blood `0.0.28`** support (100% SemVer backward-compatible with `v1.0.0`--`v1.2.1`): `service` operation trailing defaults across `Localizer`, `localizer_*`, `Translator`, and `DataProvider`, pure `caps: []` hardened localized `ui.Alert` builders in `i18n.ui`, and full `std.text` Unicode 18.0.0 UAX #15 consolidation eliminating `30,069` B of duplicated tables while speeding up `normalize_nfc_into` **3.34x** (`900.3 ns`) and shrinking 0-import WASM to **`73,188` B** macOS / **`75,669` B** Linux minimal core and **`333,313` B** macOS / **`342,277` B** Linux full (`17,723` B Linux headroom), paired with **461/461 (100.0%, `0` exclusions)** MF2 WG conformance, automated deterministic `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub` items + `708/708` fields/variants/ops (`scripts/arch_docs.py`), `0` `lexicon: true` &amp; `--dead` findings, `35/35` fuzz targets, and 4 hardened companion bridges (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) while keeping core `pkg/i18n` strictly `caps: []`.
+`blood-i18n` `v1.3.1` delivers hardened URL-host validation in `scripts/markdown_links.py` (`35/35` sensor regression tests, resolving CodeQL CWE-20) atop full **Blood `0.0.28`** support (100% SemVer backward-compatible with `v1.0.0`--`v1.3.0`): `service` operation trailing defaults across `Localizer`, `localizer_*`, `Translator`, and `DataProvider`, pure `caps: []` hardened localized `ui.Alert` builders in `i18n.ui`, and full `std.text` Unicode 18.0.0 UAX #15 consolidation eliminating `30,069` B of duplicated tables while speeding up `normalize_nfc_into` **3.34x** (`900.3 ns`) and shrinking 0-import WASM to **`73,188` B** macOS / **`75,669` B** Linux minimal core and **`333,313` B** macOS / **`342,277` B** Linux full (`17,723` B Linux headroom), paired with **461/461 (100.0%, `0` exclusions)** MF2 WG conformance, automated deterministic `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub` items + `708/708` fields/variants/ops (`scripts/arch_docs.py`), `0` `lexicon: true` &amp; `--dead` findings, `35/35` fuzz targets, and 4 hardened companion bridges (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) while keeping core `pkg/i18n` strictly `caps: []`.
 
 > [!NOTE]
 > **SemVer `1.0.0` Stability Commitment:** Public APIs across `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui`, and `i18n.tui` follow [Semantic Versioning](https://semver.org/) for all `1.x` releases, while toolchain pins track upstream Blood `0.0.x` releases. See [docs/ROADMAP.md](docs/ROADMAP.md) for post-`1.0` direction.

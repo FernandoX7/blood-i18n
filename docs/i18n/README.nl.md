@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 Optionele officiële uitbreidingspakketten staan in `pkg/i18n_*` binnen dezelfde workspace. `.Git`-gebruikers die `i18n.time`, `i18n.http`, `i18n.ui` of `i18n.tui` gebruiken autoriseren transitieve capabilities en FFI in hun root `grants:` met expliciete `source: .Blood` (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), terwijl de kern `i18n` nul `caps` en nul `grants` vraagt:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Compileer een `Catalog` eenmalig en lever `service i18n.Localizer` via `Localizer.Catalog` (of leen via `Translator.from_compiled`) om MF2 rich HTML met automatische `<bdi>`-isolatie, exacte valuta, byte-eenheden en RTL-controles zonder klonen en met Blood `0.0.28` `service`-standaardparameters te renderen:
@@ -239,7 +239,7 @@ Gemeten op Apple Silicon (`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`, 
 
 - **Toolchain &amp; doelen:** Gebouwd voor Blood `0.0.28`; geverifieerd op native macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), de Blood VM en mechanisch geverifieerde 0-import `wasm32-unknown-unknown` (`73,188` B macOS / `75,669` B Ubuntu CI minimale kern vs `90,000` B budget; `333,313` B macOS / `342,277` B Ubuntu CI volledige probe vs `360,000` B budget via `./scripts/verify-wasm.sh`).
 - **Standaardconformiteit:** Offline mechanisch geverifieerd tegen officiële Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100,0%**, `0` uitzonderingen), Unicode 18.0.0 `NormalizationTest.txt` NFC (**1,452/1,452** in `blood test`, `20,171/20,171` volledig), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinaal, **1,174/1,174** ordinaal, **441/441** meervoudsbereiken, **166/166** ISO 4217-valuta, **37/37** kern-getalsymbolen, **452/452** kern-`likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) en CLDR 48.2 / UCA 17.0.0 `CollationTest` (`3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted in `blood test`, `434,107/434,107` volledig); zie [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Beveiliging &amp; DoS-grenzen:** Handhaaft strikte invoer-, diepte-, tak-, declaratie-, sleutel-, TMS/codegen-, `MAX_DATA_BLOB_BYTES`- en `std.SecureMap` `capacity_bytes`-limieten met overflow-veilige rekenkunde (`a > limit || b > limit - a`), XXE-immune XLIFF 2.0-parsing en geharde uitbreidingspakketten (inclusief `ui.Window.show_alert`-veilige `localized_alert`/`localizer_alert`); geverifieerd over **35/35** 10s VM-fuzzers (`837,930` cases, `0` traps), `229/229` dev-tests, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)`-guards, `752/752` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`) en `34/34` sensortests; zie [SECURITY.md](../../SECURITY.md).
+- **Beveiliging &amp; DoS-grenzen:** Handhaaft strikte invoer-, diepte-, tak-, declaratie-, sleutel-, TMS/codegen-, `MAX_DATA_BLOB_BYTES`- en `std.SecureMap` `capacity_bytes`-limieten met overflow-veilige rekenkunde (`a > limit || b > limit - a`), XXE-immune XLIFF 2.0-parsing en geharde uitbreidingspakketten (inclusief `ui.Window.show_alert`-veilige `localized_alert`/`localizer_alert`); geverifieerd over **35/35** 10s VM-fuzzers (`837,930` cases, `0` traps), `229/229` dev-tests, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)`-guards, `752/752` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`) en `35/35` sensortests; zie [SECURITY.md](../../SECURITY.md).
 - **Documentatie &amp; verificatiesuite:** Lees [docs/GUIDE.md](../GUIDE.md) en [docs/ARCHITECTURE.md](../ARCHITECTURE.md), of reproduceer lokaal:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # Statistische microbenchmarks (-O3, 31 b
 ---
 
 <a id="roadmap"></a>
-## Stabiliteit &amp; roadmap (`v1.3.0`)
+## Stabiliteit &amp; roadmap (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` biedt volledige **Blood `0.0.28`**-ondersteuning (100% SemVer achterwaarts compatibel met `v1.0.0`--`v1.2.1`): `service`-standaardparameters op `Localizer`, `localizer_*`, `Translator` en `DataProvider`, pure `caps: []` geharde gelokaliseerde `ui.Alert`-builders in `i18n.ui`, en volledige `std.text`-consolidatie voor Unicode 18.0.0 UAX #15 (`-30,069` B dubbele tabellen, `normalize_nfc_into` **3,34x** sneller op `900.3 ns`, 0-import WASM verkleind naar **`73,188` B** macOS / **`75,669` B** Linux minimale kern &amp; **`333,313` B** macOS / **`342,277` B** Linux volledig [`17,723` B Linux-ruimte]), met **461/461 (100,0%, `0` uitzonderingen)** MF2 WG, automatische deterministische `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`), `0` `lexicon: true`- &amp; `--dead`-bevindingen, `35/35` fuzz-doelen en 4 geharde uitbreidingspakketten (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) met een strikt pure `pkg/i18n` `caps: []`.
+`blood-i18n` `v1.3.1` voegt geharde URL-hostvalidatie in `scripts/markdown_links.py` toe (`35/35` sensortests, lost CodeQL CWE-20 op) bovenop volledige **Blood `0.0.28`**-ondersteuning (100% SemVer achterwaarts compatibel met `v1.0.0`--`v1.3.0`): `service`-standaardparameters op `Localizer`, `localizer_*`, `Translator` en `DataProvider`, pure `caps: []` geharde gelokaliseerde `ui.Alert`-builders in `i18n.ui`, en volledige `std.text`-consolidatie voor Unicode 18.0.0 UAX #15 (`-30,069` B dubbele tabellen, `normalize_nfc_into` **3,34x** sneller op `900.3 ns`, 0-import WASM verkleind naar **`73,188` B** macOS / **`75,669` B** Linux minimale kern &amp; **`333,313` B** macOS / **`342,277` B** Linux volledig [`17,723` B Linux-ruimte]), met **461/461 (100,0%, `0` uitzonderingen)** MF2 WG, automatische deterministische `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub`-items + `708/708` velden/varianten/ops (`scripts/arch_docs.py`), `0` `lexicon: true`- &amp; `--dead`-bevindingen, `35/35` fuzz-doelen en 4 geharde uitbreidingspakketten (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) met een strikt pure `pkg/i18n` `caps: []`.
 
 > [!NOTE]
 > **SemVer `1.0.0`-stabiliteitsbelofte:** Publieke API's in `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` en `i18n.tui` volgen [Semantic Versioning](https://semver.org/) voor alle `1.x`-releases, terwijl toolchain-pins upstream Blood `0.0.x`-releases volgen. Zie [docs/ROADMAP.md](../ROADMAP.md) voor de koers na `1.0`.

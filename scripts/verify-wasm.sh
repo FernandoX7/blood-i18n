@@ -79,7 +79,7 @@ EOF
 cat > "$TMP_DIR/probe/package.blood" <<'EOF'
 Package {
     name: "i18n_wasm_probe"
-    version: "1.3.0"
+    version: "1.3.1"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }
@@ -95,7 +95,7 @@ EOF
 cat > "$TMP_DIR/core_probe/package.blood" <<'EOF'
 Package {
     name: "i18n_core_wasm_probe"
-    version: "1.3.0"
+    version: "1.3.1"
     caps: []
     deps: [
         Dep { name: "i18n", source: .Path { path: "../i18n" } }

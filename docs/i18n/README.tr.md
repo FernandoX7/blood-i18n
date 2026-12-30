@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 İsteğe bağlı resmi yardımcı paketler aynı çalışma alanında `pkg/i18n_*` altında yer alır. `.Git` ile `i18n.time`, `i18n.http`, `i18n.ui` veya `i18n.tui` kullanan projeler geçişli yetki ve FFI izinlerini kök `grants:` içinde açık `source: .Blood` ile belirtir (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`); çekirdek `i18n` ise sıfır `caps` ve sıfır `grants` gerektirir:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 Bir `Catalog` nesnesini tek seferde derleyip `Localizer.Catalog` ile `service i18n.Localizer` sağlayın (veya `Translator.from_compiled` ile ödünç alın) ve katalog klonlamadan, Blood `0.0.28` `service` varsayılan parametreleriyle otomatik `<bdi>` yalıtımlı MF2 zengin HTML, tam para birimleri, bayt boyutları ve RTL denetimleri üretin:
@@ -239,7 +239,7 @@ Apple Silicon üzerinde ölçüldü (`blood bench --samples 10`, `v1.3.0`, Blood
 
 - **Araç Zinciri ve Hedefler:** Blood `0.0.28` için geliştirildi; yerel macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM ve mekanik olarak doğrulanmış 0-içe-aktarmalı `wasm32-unknown-unknown` (`73,188` B macOS / `75,669` B Ubuntu CI minimal çekirdek vs `90,000` B bütçe; `333,313` B macOS / `342,277` B Ubuntu CI tam sonda vs `360,000` B bütçe, `./scripts/verify-wasm.sh`) üzerinde doğrulandı.
 - **Standart Uyumluluğu:** Resmi Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **%100,0**, `0` dışlama), Unicode 18.0.0 `NormalizationTest.txt` NFC (`blood test` **1,452/1,452**, tam üst akış `20,171/20,171`), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** kardinal, **1,174/1,174** sıralı, **441/441** çoğul aralıkları, **166/166** ISO 4217 para birimi, **37/37** temel sayı sembolü, **452/452** temel `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) ve CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, tam `434,107/434,107`) çevrimdışı mekanik olarak doğrulandı; bkz. [docs/CONFORMANCE.md](../CONFORMANCE.md).
-- **Güvenlik ve DoS Sınırları:** Taşma-güvenli aritmetik (`a > limit || b > limit - a`) ile girdi uzunluğu, iç içe geçme derinliği, dal, bildirim, anahtar, TMS/codegen, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını uygular; XXE-korumalı XLIFF 2.0 ayrıştırma ve güçlendirilmiş yardımcı paket kontrolleri (`ui.Window.show_alert` değişmezlerini sağlayan `localized_alert`/`localizer_alert` dahil) içerir. **35/35** 10 sn VM fuzzer (`837,930` vaka, `0` tuzak), `229/229` dev testi, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` koruması, `752/752` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`) ve `34/34` sensör testi ile doğrulandı; bkz. [SECURITY.md](../../SECURITY.md).
+- **Güvenlik ve DoS Sınırları:** Taşma-güvenli aritmetik (`a > limit || b > limit - a`) ile girdi uzunluğu, iç içe geçme derinliği, dal, bildirim, anahtar, TMS/codegen, `MAX_DATA_BLOB_BYTES` ve `std.SecureMap` `capacity_bytes` sınırlarını uygular; XXE-korumalı XLIFF 2.0 ayrıştırma ve güçlendirilmiş yardımcı paket kontrolleri (`ui.Window.show_alert` değişmezlerini sağlayan `localized_alert`/`localizer_alert` dahil) içerir. **35/35** 10 sn VM fuzzer (`837,930` vaka, `0` tuzak), `229/229` dev testi, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` koruması, `752/752` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`) ve `35/35` sensör testi ile doğrulandı; bkz. [SECURITY.md](../../SECURITY.md).
 - **Belgeler ve Doğrulama Paketi:** [docs/GUIDE.md](../GUIDE.md) ve [docs/ARCHITECTURE.md](../ARCHITECTURE.md) belgelerini okuyun veya yerelde çalıştırın:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # İstatistiksel mikro kıyaslamalar (-O3
 ---
 
 <a id="roadmap"></a>
-## Kararlılık ve Yol Haritası (`v1.3.0`)
+## Kararlılık ve Yol Haritası (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` tam **Blood `0.0.28`** desteği sunar (`v1.0.0`--`v1.2.1` ile %100 SemVer geriye dönük uyumlu): `Localizer`, `localizer_*`, `Translator` ve `DataProvider` genelinde `service` varsayılan parametreleri, `i18n.ui` içinde saf `caps: []` güçlendirilmiş yerelleştirilmiş `ui.Alert` oluşturucuları, ve `std.text` üzerine tam Unicode 18.0.0 UAX #15 birleştirmesi (`-30,069` B yinelenen tablo, **3,34x** daha hızlı `normalize_nfc_into` `900.3 ns`, 0-içe-aktarmalı WASM **`73,188` B** macOS / **`75,669` B** Linux minimal çekirdek ve **`333,313` B** macOS / **`342,277` B** Linux tam [`17,723` B Linux payı]); **461/461 (%100,0, `0` dışlama)** MF2 WG, GitHub Releases'ta otomatik `.bdat` + `SHA256SUMS.txt` dağıtımı, `752/752` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`), `0` `lexicon: true` ve `--dead` bulgusu, `35/35` fuzz hedefi ve 4 güçlendirilmiş yardımcı paketle (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) `pkg/i18n` `caps: []` saflığını korur.
+`blood-i18n` `v1.3.1`, tam **Blood `0.0.28`** desteği (`v1.0.0`--`v1.3.0` ile %100 SemVer geriye dönük uyumlu) üzerine `scripts/markdown_links.py` içinde güçlendirilmiş URL ana bilgisayar doğrulaması (`35/35` sensör testi, CodeQL CWE-20 çözümü) ekler: `Localizer`, `localizer_*`, `Translator` ve `DataProvider` genelinde `service` varsayılan parametreleri, `i18n.ui` içinde saf `caps: []` güçlendirilmiş yerelleştirilmiş `ui.Alert` oluşturucuları, ve `std.text` üzerine tam Unicode 18.0.0 UAX #15 birleştirmesi (`-30,069` B yinelenen tablo, **3,34x** daha hızlı `normalize_nfc_into` `900.3 ns`, 0-içe-aktarmalı WASM **`73,188` B** macOS / **`75,669` B** Linux minimal çekirdek ve **`333,313` B** macOS / **`342,277` B** Linux tam [`17,723` B Linux payı]); **461/461 (%100,0, `0` dışlama)** MF2 WG, GitHub Releases'ta otomatik `.bdat` + `SHA256SUMS.txt` dağıtımı, `752/752` `pub` öğesi + `708/708` alan/varyant/işlem (`scripts/arch_docs.py`), `0` `lexicon: true` ve `--dead` bulgusu, `35/35` fuzz hedefi ve 4 güçlendirilmiş yardımcı paketle (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) `pkg/i18n` `caps: []` saflığını korur.
 
 > [!NOTE]
 > **SemVer `1.0.0` Kararlılık Taahhüdü:** `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` ve `i18n.tui` genel API'leri tüm `1.x` sürümleri boyunca [Semantic Versioning](https://semver.org/) ilkelerini izler; araç zinciri sabitleri ise üst akış Blood `0.0.x` sürümlerini takip eder. `1.0` sonrası yön için [docs/ROADMAP.md](../ROADMAP.md) belgesine bakın.

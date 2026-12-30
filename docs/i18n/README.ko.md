@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 선택형 공식 확장 패키지는 같은 워크스페이스의 `pkg/i18n_*`에 있습니다. `.Git`을 통해 `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`를 가져오는 경우 루트 `grants:`에 명시적 `source: .Blood`와 함께 전이적 권한과 FFI 엣지를 승인해야 합니다(`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`). 반면 코어 `i18n`은 `caps`와 `grants`가 전혀 필요 없습니다:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 `Catalog`를 한 번 컴파일하고 `Localizer.Catalog`로 `service i18n.Localizer`를 제공(또는 `Translator.from_compiled`로 대여)하면 카탈로그 복제 없이 Blood `0.0.28` `service` 기본 매개변수와 함께 자동 `<bdi>` 격리 MF2 HTML, 정확한 통화, 바이트 단위, RTL 검사를 수행할 수 있습니다:
@@ -239,7 +239,7 @@ Apple Silicon에서 측정(`blood bench --samples 10`, `v1.3.0`, Blood `0.0.28`,
 
 - **툴체인 및 타깃:** Blood `0.0.28`용으로 빌드; 네이티브 macOS(Apple Silicon), Linux(`x86_64` / `aarch64`), Blood VM 및 기계 검증된 0-임포트 `wasm32-unknown-unknown`(최소 코어 `73,188` B macOS / `75,669` B Ubuntu CI vs `90,000` B 예산, 전체 프로브 `333,313` B macOS / `342,277` B Ubuntu CI vs `360,000` B 예산, `./scripts/verify-wasm.sh`)에서 검증 완료.
 - **표준 준수:** 공식 Unicode MessageFormat 2.0 WG(`LDML48.2`, **461/461** = **100.0%**, 제외 `0`), Unicode 18.0.0 `NormalizationTest.txt` NFC(`blood test` **1,452/1,452**, 전체 `20,171/20,171`), Unicode CLDR v48(`48.2.3` / `release-48-2`: **6,153/6,153** 기수, **1,174/1,174** 서수, **441/441** 복수형 범위, **166/166** ISO 4217 통화, **37/37** 핵심 숫자 기호, **452/452** 핵심 `likelySubtags`), Unicode 18.0.0(`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`), CLDR 48.2 / UCA 17.0.0 `CollationTest`(`blood test` `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, 전체 `434,107/434,107`) 오프라인 기계 검증 완료. [docs/CONFORMANCE.md](../CONFORMANCE.md) 참조.
-- **보안 및 DoS 상한:** 오버플로 안전 산술(`a > limit || b > limit - a`)로 입력 바이트, 중첩 깊이, 분기, 선언, 키, TMS/codegen, `MAX_DATA_BLOB_BYTES`, `std.SecureMap` `capacity_bytes` 상한을 적용하며 XXE 방어 XLIFF 2.0 파서와 강화된 확장 패키지(`ui.Window.show_alert` 불변식을 만족하는 `localized_alert`/`localizer_alert` 포함)를 제공. **35/35** 10초 VM 퍼저(`837,930` 케이스, `0` 트랩), `229/229` dev 테스트, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29`개 `@budget(max_heap_allocs: 0)` 가드, `752/752` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `34/34` 센서 테스트 통과. [SECURITY.md](../../SECURITY.md) 참조.
+- **보안 및 DoS 상한:** 오버플로 안전 산술(`a > limit || b > limit - a`)로 입력 바이트, 중첩 깊이, 분기, 선언, 키, TMS/codegen, `MAX_DATA_BLOB_BYTES`, `std.SecureMap` `capacity_bytes` 상한을 적용하며 XXE 방어 XLIFF 2.0 파서와 강화된 확장 패키지(`ui.Window.show_alert` 불변식을 만족하는 `localized_alert`/`localizer_alert` 포함)를 제공. **35/35** 10초 VM 퍼저(`837,930` 케이스, `0` 트랩), `229/229` dev 테스트, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29`개 `@budget(max_heap_allocs: 0)` 가드, `752/752` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `35/35` 센서 테스트 통과. [SECURITY.md](../../SECURITY.md) 참조.
 - **문서 및 검증 스위트:** [docs/GUIDE.md](../GUIDE.md)와 [docs/ARCHITECTURE.md](../ARCHITECTURE.md)를 읽거나 로컬에서 재현하세요:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # 통계 마이크로벤치마크 (-O3, 3
 ---
 
 <a id="roadmap"></a>
-## 안정성 및 로드맵 (`v1.3.0`)
+## 안정성 및 로드맵 (`v1.3.1`)
 
-`blood-i18n` `v1.3.0`은 완전한 **Blood `0.0.28`** 지원을 제공합니다(`v1.0.0`--`v1.2.1`과 100% SemVer 하위 호환): `Localizer`·`localizer_*`·`Translator`·`DataProvider`의 `service` 기본 매개변수, `i18n.ui`의 순수 `caps: []` 강화 현지화 `ui.Alert` 빌더, `std.text` 기반 Unicode 18.0.0 UAX #15 완전 통합으로 중복 테이블 `30,069` B 제거 및 `normalize_nfc_into` **3.34배 가속**(`900.3 ns`), 0-임포트 WASM 축소(**`73,188` B** macOS / **`75,669` B** Linux 최소 코어, **`333,313` B** macOS / **`342,277` B** Linux 풀 [`17,723` B Linux 여유]), 공식 MF2 WG **461/461 (100.0%, 제외 `0`)**, GitHub Releases 자동 `.bdat` + `SHA256SUMS.txt` 배포, `752/752` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `0` `lexicon: true` &amp; `--dead` 경고, `35/35` 퍼저 및 4개 확장 패키지(`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`)를 순수 `pkg/i18n` `caps: []`로 유지합니다.
+`blood-i18n` `v1.3.1`은 완전한 **Blood `0.0.28`** 지원(`v1.0.0`--`v1.3.0`과 100% SemVer 하위 호환) 위에 `scripts/markdown_links.py`의 강화된 URL 호스트 검증(`35/35` 센서 테스트, CodeQL CWE-20 해결)을 더했습니다: `Localizer`·`localizer_*`·`Translator`·`DataProvider`의 `service` 기본 매개변수, `i18n.ui`의 순수 `caps: []` 강화 현지화 `ui.Alert` 빌더, `std.text` 기반 Unicode 18.0.0 UAX #15 완전 통합으로 중복 테이블 `30,069` B 제거 및 `normalize_nfc_into` **3.34배 가속**(`900.3 ns`), 0-임포트 WASM 축소(**`73,188` B** macOS / **`75,669` B** Linux 최소 코어, **`333,313` B** macOS / **`342,277` B** Linux 풀 [`17,723` B Linux 여유]), 공식 MF2 WG **461/461 (100.0%, 제외 `0`)**, GitHub Releases 자동 `.bdat` + `SHA256SUMS.txt` 배포, `752/752` `pub` 항목 + `708/708` 필드/변형/연산(`scripts/arch_docs.py`), `0` `lexicon: true` &amp; `--dead` 경고, `35/35` 퍼저 및 4개 확장 패키지(`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`)를 순수 `pkg/i18n` `caps: []`로 유지합니다.
 
 > [!NOTE]
 > **SemVer `1.0.0` 안정성 약속:** `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`의 공개 API는 모든 `1.x` 릴리스에서 [Semantic Versioning](https://semver.org/)을 따르며, 툴체인 핀은 업스트림 Blood `0.0.x` 릴리스를 추적합니다. `1.0` 이후 방향은 [docs/ROADMAP.md](../ROADMAP.md)를 참조하세요.

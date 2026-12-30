@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 वैकल्पिक आधिकारिक सहयोगी पैकेज उसी वर्कस्पेस में `pkg/i18n_*` के अंतर्गत उपलब्ध हैं। `.Git` के माध्यम से `i18n.time`, `i18n.http`, `i18n.ui` या `i18n.tui` आयात करने वाले उपभोक्ता अपने रूट `grants:` में स्पष्ट `source: .Blood` के साथ संबंधित क्षमता और FFI अनुदान घोषित करते हैं (`i18n.time` -> `time`, `i18n.http` -> `http`/`schedule`/`tls`/`tls.io`, `i18n.ui` -> `ui`, `i18n.tui` -> `tui`/`terminal`), जबकि कोर `i18n` को शून्य `caps` और शून्य `grants` चाहिए:
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 एक बार `Catalog` संकलित करें और `Localizer.Catalog` के माध्यम से `service i18n.Localizer` प्रदान करें (या `Translator.from_compiled` से उधार लें) ताकि बिना क्लोनिंग और Blood `0.0.28` डिफ़ॉल्ट `service` पैरामीटर के साथ स्वचालित `<bdi>` अलगाव वाला MF2 रिच HTML, सटीक मुद्राएँ, बाइट इकाइयाँ और RTL जाँच प्राप्त हो:
@@ -239,7 +239,7 @@ Apple Silicon पर मापा गया (`blood bench --samples 10`, `v1.3.0
 
 - **टूलचेन और लक्ष्य:** Blood `0.0.28` के लिए निर्मित; नेटिव macOS (Apple Silicon), Linux (`x86_64` / `aarch64`), Blood VM और यांत्रिक रूप से सत्यापित 0-इम्पोर्ट `wasm32-unknown-unknown` पर परीक्षित (न्यूनतम कोर `73,188` B macOS / `75,669` B Ubuntu CI बनाम `90,000` B बजट; पूर्ण प्रोब `333,313` B macOS / `342,277` B Ubuntu CI बनाम `360,000` B बजट `./scripts/verify-wasm.sh` द्वारा)।
 - **मानक अनुपालन:** आधिकारिक Unicode MessageFormat 2.0 WG (`LDML48.2`, **461/461** = **100.0%**, `0` अपवाद), Unicode 18.0.0 `NormalizationTest.txt` NFC (`blood test` में **1,452/1,452**, पूर्ण अपस्ट्रीम `20,171/20,171`), Unicode CLDR v48 (`48.2.3` / `release-48-2`: **6,153/6,153** कार्डिनल, **1,174/1,174** ऑर्डिनल, **441/441** बहुवचन सीमाएँ, **166/166** ISO 4217 मुद्राएँ, **37/37** कोर संख्या प्रतीक, **452/452** कोर `likelySubtags`), Unicode 18.0.0 (`120/120` `SpecialCasing.txt`, `1,944/1,944` `WordBreakTest.txt`, `512/512` `SentenceBreakTest.txt`) और CLDR 48.2 / UCA 17.0.0 `CollationTest` (`blood test` में `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted, पूर्ण अपस्ट्रीम `434,107/434,107`) पर ऑफ़लाइन सत्यापित; [docs/CONFORMANCE.md](../CONFORMANCE.md) देखें।
-- **सुरक्षा और DoS सीमाएँ:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) के साथ इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, TMS/codegen, `MAX_DATA_BLOB_BYTES` और `std.SecureMap` `capacity_bytes` सीमाएँ लागू करता है, साथ ही XXE-सुरक्षित XLIFF 2.0 पार्सिंग और कठोर सहयोगी सुरक्षा नियंत्रण (`ui.Window.show_alert`-सुरक्षित `localized_alert`/`localizer_alert` सहित) प्रदान करता है; **35/35** 10s VM फ़ज़रों (`837,930` केस, `0` ट्रैप), `229/229` dev परीक्षणों, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` गार्ड, `752/752` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`) और `34/34` सेंसर परीक्षणों पर सत्यापित; [SECURITY.md](../../SECURITY.md) देखें।
+- **सुरक्षा और DoS सीमाएँ:** ओवरफ़्लो-सुरक्षित अंकगणित (`a > limit || b > limit - a`) के साथ इनपुट बाइट, नेस्टिंग गहराई, शाखाओं, घोषणाओं, कैटलॉग कुंजियों, TMS/codegen, `MAX_DATA_BLOB_BYTES` और `std.SecureMap` `capacity_bytes` सीमाएँ लागू करता है, साथ ही XXE-सुरक्षित XLIFF 2.0 पार्सिंग और कठोर सहयोगी सुरक्षा नियंत्रण (`ui.Window.show_alert`-सुरक्षित `localized_alert`/`localizer_alert` सहित) प्रदान करता है; **35/35** 10s VM फ़ज़रों (`837,930` केस, `0` ट्रैप), `229/229` dev परीक्षणों, `194/194` `--release --guard` / `--asan` / `--ubsan`, `29` `@budget(max_heap_allocs: 0)` गार्ड, `752/752` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`) और `35/35` सेंसर परीक्षणों पर सत्यापित; [SECURITY.md](../../SECURITY.md) देखें।
 - **दस्तावेज़ीकरण और सत्यापन सूट:** [docs/GUIDE.md](../GUIDE.md) और [docs/ARCHITECTURE.md](../ARCHITECTURE.md) पढ़ें, या स्थानीय रूप से चलाएँ:
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # सांख्यिकीय मा�
 ---
 
 <a id="roadmap"></a>
-## स्थिरता और रोडमैप (`v1.3.0`)
+## स्थिरता और रोडमैप (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` पूर्ण **Blood `0.0.28`** समर्थन लाता है (`v1.0.0`--`v1.2.1` के साथ 100% SemVer पश्च-संगत): `Localizer`, `localizer_*`, `Translator` व `DataProvider` पर `service` डिफ़ॉल्ट पैरामीटर, `i18n.ui` में शुद्ध `caps: []` सुरक्षित स्थानीयकृत `ui.Alert` बिल्डर, और `std.text` पर पूर्ण Unicode 18.0.0 UAX #15 एकीकरण (`30,069` B डुप्लिकेट टेबल समाप्त, `normalize_nfc_into` **3.34x** तेज़ `900.3 ns`, 0-इम्पोर्ट WASM **`73,188` B** macOS / **`75,669` B** Linux न्यूनतम कोर व **`333,313` B** macOS / **`342,277` B** Linux पूर्ण [`17,723` B Linux हेडरूम]), साथ ही **461/461 (100.0%, `0` अपवाद)** MF2 WG, स्वचालित निर्धारक `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`), `0` `lexicon: true` व `--dead` चेतावनियाँ, `35/35` फ़ज़र और 4 सुरक्षित सहयोगी पैकेज (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) `pkg/i18n` को `caps: []` रखते हुए।
+`blood-i18n` `v1.3.1` पूर्ण **Blood `0.0.28`** समर्थन (`v1.0.0`--`v1.3.0` के साथ 100% SemVer पश्च-संगत) के ऊपर `scripts/markdown_links.py` में कठोर URL-होस्ट सत्यापन (`35/35` सेंसर परीक्षण, CodeQL CWE-20 का समाधान) जोड़ता है: `Localizer`, `localizer_*`, `Translator` व `DataProvider` पर `service` डिफ़ॉल्ट पैरामीटर, `i18n.ui` में शुद्ध `caps: []` सुरक्षित स्थानीयकृत `ui.Alert` बिल्डर, और `std.text` पर पूर्ण Unicode 18.0.0 UAX #15 एकीकरण (`30,069` B डुप्लिकेट टेबल समाप्त, `normalize_nfc_into` **3.34x** तेज़ `900.3 ns`, 0-इम्पोर्ट WASM **`73,188` B** macOS / **`75,669` B** Linux न्यूनतम कोर व **`333,313` B** macOS / **`342,277` B** Linux पूर्ण [`17,723` B Linux हेडरूम]), साथ ही **461/461 (100.0%, `0` अपवाद)** MF2 WG, स्वचालित निर्धारक `.bdat` + `SHA256SUMS.txt` GitHub Releases, `752/752` `pub` आइटम + `708/708` फ़ील्ड/वेरिएंट/ऑप्स (`scripts/arch_docs.py`), `0` `lexicon: true` व `--dead` चेतावनियाँ, `35/35` फ़ज़र और 4 सुरक्षित सहयोगी पैकेज (`i18n.time`, `i18n.http`, `i18n.ui`, `i18n.tui`) `pkg/i18n` को `caps: []` रखते हुए।
 
 > [!NOTE]
 > **SemVer `1.0.0` स्थिरता प्रतिबद्धता:** `i18n`, `i18n.gen`, `i18n.time`, `i18n.http`, `i18n.ui` और `i18n.tui` की सार्वजनिक API सभी `1.x` रिलीज़ में [Semantic Versioning](https://semver.org/) का पालन करती हैं, जबकि टूलचेन पिन अपस्ट्रीम Blood `0.0.x` रिलीज़ को ट्रैक करते हैं। `1.0` के बाद की दिशा के लिए [docs/ROADMAP.md](../ROADMAP.md) देखें।

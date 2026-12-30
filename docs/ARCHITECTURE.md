@@ -1,4 +1,4 @@
-# `blood-i18n` Architecture Reference (`v1.3.0`)
+# `blood-i18n` Architecture Reference (`v1.3.1`)
 
 This document describes the internal design, capability/security boundaries, data representation, CLDR v48 data pipeline, pluggable `DataProvider`, and multi-package workspace architecture of `blood-i18n` on Blood `0.0.28`.
 

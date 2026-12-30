@@ -97,7 +97,7 @@ Package {
     deps: [
         Dep {
             name: "i18n"
-            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n" }
+            source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n" }
         }
     ]
 }
@@ -106,10 +106,10 @@ Package {
 可选的官方配套包位于同一工作区的 `pkg/i18n_*`。通过 `.Git` 引入 `i18n.time`、`i18n.http`、`i18n.ui` 或 `i18n.tui` 的下游项目需在根 `grants:` 中显式声明 `source: .Blood` 授权相应的传递能力与 FFI 边（`i18n.time` -> `time`、`i18n.http` -> `http`/`schedule`/`tls`/`tls.io`、`i18n.ui` -> `ui`、`i18n.tui` -> `tui`/`terminal`），而核心 `i18n` 无需任何 `caps` 或 `grants`：
 
 ```blood
-Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_time" }, caps: [.Fs] }
-Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_ui" } }
-Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.0", path: "pkg/i18n_tui" }, caps: [.Env] }
+Dep { name: "i18n.time", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_time" }, caps: [.Fs] }
+Dep { name: "i18n.http", source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+Dep { name: "i18n.ui",   source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_ui" } }
+Dep { name: "i18n.tui",  source: .Git { url: "https://github.com/FernandoX7/blood-i18n.git", tag: "v1.3.1", path: "pkg/i18n_tui" }, caps: [.Env] }
 ```
 
 一次性编译 `Catalog`，并通过 `Localizer.Catalog` 提供 `service i18n.Localizer`（或通过 `Translator.from_compiled` 借用），零克隆地结合 Blood `0.0.28` `service` 默认参数格式化带自动 `<bdi>` 隔离的 MF2 富文本 HTML、精确货币、字节单位和 RTL 检测：
@@ -239,7 +239,7 @@ provide { i18n.Localizer.Catalog(de, compiled) } {
 
 - **工具链与目标平台：** 面向 Blood `0.0.28` 构建；已在原生 macOS（Apple Silicon）、Linux（`x86_64` / `aarch64`）、Blood 虚拟机以及经机械验证的 0 导入 `wasm32-unknown-unknown` 上全面验证（最小核心 `73,188` B macOS / `75,669` B Ubuntu CI，预算 `90,000` B；完整探针 `333,313` B macOS / `342,277` B Ubuntu CI，预算 `360,000` B，通过 `./scripts/verify-wasm.sh`）。
 - **标准一致性：** 离线机械验证官方 Unicode MessageFormat 2.0 WG（`LDML48.2`，**461/461** = **100.0%**，`0` 排除）、Unicode 18.0.0 `NormalizationTest.txt` NFC（`blood test` 分层 **1,452/1,452**，上游全量 `20,171/20,171`）、Unicode CLDR v48（`48.2.3` / `release-48-2`：**6,153/6,153** 基数、**1,174/1,174** 序数、**441/441** 复数范围、**166/166** ISO 4217 货币、**37/37** 核心数字符号、**452/452** 核心 `likelySubtags`）、Unicode 18.0.0（`120/120` `SpecialCasing.txt`、`1,944/1,944` `WordBreakTest.txt`、`512/512` `SentenceBreakTest.txt`）及 CLDR 48.2 / UCA 17.0.0 `CollationTest`（`blood test` 中 `3,000/3,000` Non-Ignorable + `3,000/3,000` Shifted，上游全量 `434,107/434,107`）；详见 [docs/CONFORMANCE.md](../CONFORMANCE.md)。
-- **安全加固与 DoS 上界：** 使用防溢出算术（`a > limit || b > limit - a`）强制执行输入字节、嵌套深度、分支数、声明数、目录键、TMS/codegen、`MAX_DATA_BLOB_BYTES` 及 `std.SecureMap` `capacity_bytes` 上限，并内置防 XXE 的 XLIFF 2.0 解析器与配套包安全防护（含满足 `ui.Window.show_alert` 不变式的 `localized_alert`/`localizer_alert`）；已通过 **35/35** 10s 覆盖率引导 VM 模糊测试（`837,930` 用例，`0` 陷阱）、`229/229` dev 测试、`194/194` `--release --guard` / `--asan` / `--ubsan`、`29` 项 `@budget(max_heap_allocs: 0)` 守卫、`752/752` `pub` 项 + `708/708` 字段/变体/操作文档覆盖（`scripts/arch_docs.py`）与 `34/34` 传感器测试；详见 [SECURITY.md](../../SECURITY.md)。
+- **安全加固与 DoS 上界：** 使用防溢出算术（`a > limit || b > limit - a`）强制执行输入字节、嵌套深度、分支数、声明数、目录键、TMS/codegen、`MAX_DATA_BLOB_BYTES` 及 `std.SecureMap` `capacity_bytes` 上限，并内置防 XXE 的 XLIFF 2.0 解析器与配套包安全防护（含满足 `ui.Window.show_alert` 不变式的 `localized_alert`/`localizer_alert`）；已通过 **35/35** 10s 覆盖率引导 VM 模糊测试（`837,930` 用例，`0` 陷阱）、`229/229` dev 测试、`194/194` `--release --guard` / `--asan` / `--ubsan`、`29` 项 `@budget(max_heap_allocs: 0)` 守卫、`752/752` `pub` 项 + `708/708` 字段/变体/操作文档覆盖（`scripts/arch_docs.py`）与 `35/35` 传感器测试；详见 [SECURITY.md](../../SECURITY.md)。
 - **文档与本地复现验证：** 阅读 [docs/GUIDE.md](../GUIDE.md) 与 [docs/ARCHITECTURE.md](../ARCHITECTURE.md)，或在本地复现：
 
 ```sh
@@ -253,9 +253,9 @@ blood bench --samples 10               # 统计微基准测试 (-O3，31 项基�
 ---
 
 <a id="roadmap"></a>
-## 稳定性与路线图 (`v1.3.0`)
+## 稳定性与路线图 (`v1.3.1`)
 
-`blood-i18n` `v1.3.0` 带来完整的 **Blood `0.0.28`** 支持（与 `v1.0.0`--`v1.2.1` 100% SemVer 向后兼容）：覆盖 `Localizer`、`localizer_*`、`Translator` 与 `DataProvider` 的 `service` 默认参数、`i18n.ui` 中纯 `caps: []` 加固本地化 `ui.Alert` 构建器，以及全面整合至 `std.text` 的 Unicode 18.0.0 UAX #15（消除 `30,069` B 重复数据表，使 `normalize_nfc_into` 提速 **3.34x** 至 `900.3 ns`，并将 0 导入 WASM 缩小至 **`73,188` B** macOS / **`75,669` B** Linux 最小核心与 **`333,313` B** macOS / **`342,277` B** Linux 完整探针 [`17,723` B Linux 余量]），配合 **461/461 (100.0%，`0` 排除)** MF2 WG 一致性、GitHub Releases 自动化 `.bdat` + `SHA256SUMS.txt` 发布、`752/752` 项 + `708/708` 字段/变体/操作文档覆盖（`scripts/arch_docs.py`）、`0` `lexicon: true` 与 `--dead` 警告、`35/35` 模糊测试目标以及 4 个加固配套包（`i18n.time`、`i18n.http`、`i18n.ui`、`i18n.tui`），同时保持核心 `pkg/i18n` 严格 `caps: []`。
+`blood-i18n` `v1.3.1` 在完整的 **Blood `0.0.28`** 支持（与 `v1.0.0`--`v1.3.0` 100% SemVer 向后兼容）之上新增 `scripts/markdown_links.py` 严格 URL 主机校验（`35/35` 传感器测试，解决 CodeQL CWE-20）：覆盖 `Localizer`、`localizer_*`、`Translator` 与 `DataProvider` 的 `service` 默认参数、`i18n.ui` 中纯 `caps: []` 加固本地化 `ui.Alert` 构建器，以及全面整合至 `std.text` 的 Unicode 18.0.0 UAX #15（消除 `30,069` B 重复数据表，使 `normalize_nfc_into` 提速 **3.34x** 至 `900.3 ns`，并将 0 导入 WASM 缩小至 **`73,188` B** macOS / **`75,669` B** Linux 最小核心与 **`333,313` B** macOS / **`342,277` B** Linux 完整探针 [`17,723` B Linux 余量]），配合 **461/461 (100.0%，`0` 排除)** MF2 WG 一致性、GitHub Releases 自动化 `.bdat` + `SHA256SUMS.txt` 发布、`752/752` 项 + `708/708` 字段/变体/操作文档覆盖（`scripts/arch_docs.py`）、`0` `lexicon: true` 与 `--dead` 警告、`35/35` 模糊测试目标以及 4 个加固配套包（`i18n.time`、`i18n.http`、`i18n.ui`、`i18n.tui`），同时保持核心 `pkg/i18n` 严格 `caps: []`。
 
 > [!NOTE]
 > **SemVer `1.0.0` 稳定性承诺：** `i18n`、`i18n.gen`、`i18n.time`、`i18n.http`、`i18n.ui` 和 `i18n.tui` 的公共 API 在整个 `1.x` 系列中严格遵循 [语义化版本](https://semver.org/)，工具链固定版本同步跟踪上游 Blood `0.0.x` 发布。查看 `1.0` 之后的方向请见 [docs/ROADMAP.md](../ROADMAP.md)。

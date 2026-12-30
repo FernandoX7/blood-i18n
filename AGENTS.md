@@ -1,6 +1,6 @@
 # blood-i18n Agent Map
 
-Pure-Blood (`0.0.28`) workspace (`v1.3.0`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
+Pure-Blood (`0.0.28`) workspace (`v1.3.1`, `workspace.blood` `members: ["pkg/*"]`, `blood-lint.json` `{"lexicon": true}`): core `i18n` (`pkg/i18n/`, `caps: []`, 0-import `wasm32-unknown-unknown <= 360,000` B) plus companions `i18n.time` (`[.Fs]`), `i18n.http` (`[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), `i18n.ui` (`[]`), and `i18n.tui` (`[.Env]`).
 
 **Live-Blood Ground Truth & Freshness:** Never guess Blood syntax, stdlib APIs, or flags. Run `blood --version` and `blood update --check` at session start, then query `blood guide <topic>`, `blood map --sig 'i18n.*'`, and `blood show <symbol>` before editing `.blood` code. See [docs/ROADMAP.md](docs/ROADMAP.md) for the `v1.0.0` SemVer stability policy.
 
