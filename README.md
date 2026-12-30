@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/fernandox7/blood-i18n.svg)](https://bloodpkg.org/pkg/fernandox7/blood-i18n/)
+
 <p align="center">
   <img src="assets/blood-i18n-mark.svg" alt="blood-i18n emblem" width="112" height="112">
 </p>
