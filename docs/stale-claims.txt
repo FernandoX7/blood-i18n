@@ -44,3 +44,7 @@ re:cldrgen\.py[^\n]*\s--bdat\b
 
 # Retired pre-lexicon error enum name (renamed to `i18n.time.Error`)
 re:\bTimeError\b
+
+# Retired duplicated Unicode 18.0.0 NFC table module & emitter (consolidated onto std.text UAX #15 in Blood 0.0.28)
+unicode_nfc.blood
+emit_blood_nfc.py

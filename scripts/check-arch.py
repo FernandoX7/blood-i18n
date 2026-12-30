@@ -27,7 +27,7 @@ SKIP_LIB_DIRS = {"tests", "examples", "tools", ".git", ".blood", "dist"}
 CORE_MODULES = {
     "i18n.blood", "plural.blood", "plural_operands.blood", "units.blood", "measure.blood", "measure_types.blood", "display_names.blood", "list.blood",
     "data/cldr_plurals.blood", "data/cldr_locale.blood", "data/cldr_currencies.blood", "data/cldr_numbers.blood", "data/cldr_dates.blood",
-    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_nfc.blood", "data/unicode_break.blood",
+    "data/cldr_display.blood", "data/cldr_units.blood", "data/cldr_ranges_skeletons.blood", "data/unicode_casing.blood", "data/unicode_break.blood",
     "data/cldr_collation.blood", "data/cldr_collation_han.blood", "data/blob.blood", "data/blob_lookup.blood", "data/blob_ext.blood", "data/provider.blood",
     "locale/subtag.blood", "locale/extensions.blood", "locale/locale.blood", "locale/locale_tables.blood", "locale/locale_data.blood",
     "locale/negotiate.blood", "locale/bidi.blood", "number/number.blood", "number/compact.blood", "number/number_parse.blood", "number/currency.blood",

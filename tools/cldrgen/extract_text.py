@@ -23,7 +23,6 @@ if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
 from cldr_common import DATA_DIR, sha256_bytes, sha256_file  # noqa: E402
-from emit_blood_nfc import extract_nfc_from_ucd  # noqa: E402
 
 TEXT_IR_PATH = DATA_DIR / "unicode18-cldr48-text-ir.json.gz"
 
@@ -430,7 +429,7 @@ def _extract_collation(cldr: Path) -> dict:
 def extract_text_ir(ucd_dir: Path, cldr_dir: Path) -> dict:
     ucd_files = (
         "SpecialCasing.txt", "UnicodeData.txt", "DerivedCoreProperties.txt",
-        "DerivedNormalizationProps.txt", "PropList.txt", "WordBreakProperty.txt",
+        "PropList.txt", "WordBreakProperty.txt",
         "SentenceBreakProperty.txt", "emoji-data.txt",
     )
     cldr_files = (
@@ -445,7 +444,6 @@ def extract_text_ir(ucd_dir: Path, cldr_dir: Path) -> dict:
         upstream_sha[f"cldr48/{rel}"] = sha256_file(cldr_dir / rel)
 
     casing, nfd = _extract_casing_and_nfd(ucd_dir)
-    nfc = extract_nfc_from_ucd(ucd_dir)
     breaks = _extract_breaks(ucd_dir, cldr_dir)
     collation = _extract_collation(cldr_dir)
     return {
@@ -457,7 +455,6 @@ def extract_text_ir(ucd_dir: Path, cldr_dir: Path) -> dict:
         "upstream_sha256": upstream_sha,
         "casing": casing,
         "nfd": nfd,
-        "nfc": nfc,
         "breaks": breaks,
         "collation": collation,
     }

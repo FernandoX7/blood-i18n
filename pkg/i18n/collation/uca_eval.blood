@@ -163,7 +163,7 @@ priv fn uca_try_contraction(
     let extended = false
     while k < n && seq_len < 3u64 {
         let ck = nfd[k]
-        let cck = unicode_ccc(ck)
+        let cck = scalar_ccc(ck)
         if cck == 0u8 { break }
         if cck > last_ccc {
             let cand: Option<(u64, u64)> = if seq_len == 1u64 {

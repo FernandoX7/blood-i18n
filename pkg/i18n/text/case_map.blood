@@ -112,7 +112,7 @@ pub fn to_title_into(locale: Locale, input: str, mut out: std.bytes.Bytes) {
                 if cp == 0x0307u32 {
                     titled_soft_dotted = false
                 } else {
-                    let cc = unicode_ccc(cp)
+                    let cc = std.text.combining_class(d.c)
                     if cc == 0u8 || cc == 230u8 { titled_soft_dotted = false }
                     push_lower_scalar(input, i, next_i, cp, is_tr, is_lt, mut out)
                 }
@@ -178,7 +178,7 @@ priv fn push_uncond_or_simple(cp: u32, mode: u8, mut out: std.bytes.Bytes) {
         1u8 => simple_title_scalar(cp)
         _ => std.text.upper_char(std.text.Char(cp))
     }
-    push_utf8_scalar_bytes(mapped, mut out)
+    let _ = out.push_scalar(mapped)
 }
 
 /// Simple Unicode 18.0.0 titlecase mapping (matching `UnicodeData.txt` field 14, falling back to `upper_char`).
@@ -189,24 +189,6 @@ priv fn simple_title_scalar(cp: u32) -> u32 {
     if cp >= 0x01F1u32 && cp <= 0x01F3u32 { return 0x01F2u32 }
     if (cp >= 0x10D0u32 && cp <= 0x10FAu32) || (cp >= 0x10FDu32 && cp <= 0x10FFu32) { return cp }
     std.text.upper_char(std.text.Char(cp))
-}
-
-priv fn push_utf8_scalar_bytes(cp: u32, mut out: std.bytes.Bytes) {
-    if cp < 0x80u32 {
-        out.push_byte(cp.to_u8())
-    } else if cp < 0x800u32 {
-        out.push_byte((0xC0u32 | (cp >> 6u32)).to_u8())
-        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    } else if cp < 0x10000u32 {
-        out.push_byte((0xE0u32 | (cp >> 12u32)).to_u8())
-        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
-        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    } else {
-        out.push_byte((0xF0u32 | (cp >> 18u32)).to_u8())
-        out.push_byte((0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8())
-        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
-        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    }
 }
 
 /// Unicode Table 3-17 `Final_Sigma`: preceded by `Cased` (skipping `Case_Ignorable`)
@@ -247,7 +229,7 @@ priv fn case_after_capital_i(input: str, at: u64) -> bool {
         let d = std.text.decode_char(input, p)
         let cp: u32 = d.c
         if cp == 0x0049u32 { return true }
-        let cc = unicode_ccc(cp)
+        let cc = std.text.combining_class(d.c)
         if cc == 0u8 || cc == 230u8 { return false }
         scan = p
     }
@@ -262,7 +244,7 @@ priv fn case_before_dot_above(input: str, from: u64) -> bool {
         let d = std.text.decode_char(input, fwd)
         let cp: u32 = d.c
         if cp == 0x0307u32 { return true }
-        let cc = unicode_ccc(cp)
+        let cc = std.text.combining_class(d.c)
         if cc == 0u8 || cc == 230u8 { return false }
         fwd = fwd + d.len
     }
@@ -275,7 +257,7 @@ priv fn case_more_above(input: str, from: u64) -> bool {
     let fwd = from
     while fwd < n {
         let d = std.text.decode_char(input, fwd)
-        let cc = unicode_ccc(d.c)
+        let cc = std.text.combining_class(d.c)
         if cc == 230u8 { return true }
         if cc == 0u8 { return false }
         fwd = fwd + d.len
@@ -290,7 +272,7 @@ priv fn case_after_soft_dotted(input: str, at: u64) -> bool {
         let p = std.text.char_start_before(input, scan)
         let d = std.text.decode_char(input, p)
         if unicode_is_soft_dotted(d.c) { return true }
-        let cc = unicode_ccc(d.c)
+        let cc = std.text.combining_class(d.c)
         if cc == 0u8 || cc == 230u8 { return false }
         scan = p
     }

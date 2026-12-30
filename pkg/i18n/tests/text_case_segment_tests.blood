@@ -201,9 +201,21 @@ test "NFC: ASCII, Latin, Hangul, CJK singletons, astral, blocked marks, flood sp
     assert normalize_nfc("\u{0958}") == "\u{0915}\u{093C}"
     assert is_nfc("\u{0915}\u{093C}")
 
-    // Astral primary composite (Musical Symbol U+1D15E = U+1D157 + U+1D165 -> excluded; Kaithi/Chakma/etc.)
+    // Astral primary composite (Kaithi) and multi-starter / non-starter decomposition edge cases
     assert normalize_nfc("\u{11099}\u{110BA}") == "\u{1109A}"
     assert is_nfc("\u{1109A}")
+    assert !is_nfc("a\u{0301}\u{0300}\u{0F73}")
+    assert normalize_nfc("a\u{0301}\u{0300}\u{0F73}") == "\u{00E1}\u{0F71}\u{0F72}\u{0300}"
+    assert !is_nfc("\u{00E9}\u{0327}")
+    assert normalize_nfc("\u{00E9}\u{0327}") == "\u{0229}\u{0301}"
+    assert !is_nfc("\u{1138B}\u{113C5}")
+    assert normalize_nfc("\u{1138B}\u{113C5}") == "\u{1138E}\u{113C2}"
+    assert !is_nfc("\u{1611E}\u{16126}")
+    assert normalize_nfc("\u{1611E}\u{16126}") == "\u{16121}\u{16123}"
+    assert !is_nfc("\u{16D63}\u{16D68}")
+    assert normalize_nfc("\u{16D63}\u{16D68}") == "\u{16D6A}"
+    assert !is_nfc("\u{16D67}\u{16D68}")
+    assert normalize_nfc("\u{16D67}\u{16D68}") == "\u{16D68}\u{16D67}"
 
     // Combining-mark flood (>64 scalars -> spill path + >32 combining marks -> counting sort)
     let flood = std.bytes.Bytes.with_capacity(256u64)
