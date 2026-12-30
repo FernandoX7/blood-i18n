@@ -115,8 +115,16 @@ for line in guide.splitlines():
 print("ok: docs/GUIDE.md CLI flags verified against cldrgen.py --help")
 PY
 
-BDAT_CORE="$TMP_DIR/cldr48-core.bdat"
-python3 -B "$ROOT/tools/cldrgen/cldrgen.py" --profile core --out-bdat "$BDAT_CORE" >/dev/null
+BDAT_CORE="${VERIFY_BDAT_CORE:-$TMP_DIR/cldr48-core.bdat}"
+BDAT_FULL="${VERIFY_BDAT_FULL:-$TMP_DIR/cldr48-full.bdat}"
+BDAT_SUBSET="$TMP_DIR/cldr48-subset.bdat"
+if [[ ! -f "$BDAT_CORE" ]]; then
+  python3 -B "$ROOT/tools/cldrgen/cldrgen.py" --profile core --out-bdat "$BDAT_CORE" >/dev/null
+fi
+if [[ ! -f "$BDAT_FULL" ]]; then
+  python3 -B "$ROOT/tools/cldrgen/cldrgen.py" --profile full --out-bdat "$BDAT_FULL" >/dev/null
+fi
+python3 -B "$ROOT/tools/cldrgen/cldrgen.py" --locales en,es,fr,de,ja,ar --out-bdat "$BDAT_SUBSET" >/dev/null
 cat > "$TMP_DIR/examples/99_guide_and_bdat_diff.blood" <<EOF
 namespace i18n_examples.guide_and_bdat_diff
 
@@ -194,11 +202,70 @@ pub fn main() fails { i18n.Error, std.Malformed, std.Overflow, std.os.Errno, std
         if b_cmp != p_cmp { std.sys.Stdio.eprintln("mismatch cmp tag=\$tag baked=\$b_cmp blob=\$p_cmp"); assert b_cmp == p_cmp }
         matched = matched + 1u64
     }
-    std.sys.Stdio.write_out("guide_bdat_diff: ok locales=\$matched\n")?
+
+    // 3. Live full-world cldr48-full.bdat verification across 12 non-core global locales:
+    let raw_full = std.bytes.Bytes.from_vec(std.sys.Fs.read("$BDAT_FULL")?)
+    let full_blob = i18n.BlobProvider.from_bytes(move raw_full)?
+    let global_checks = [
+        ("sw", "Januari", "Jumatatu"),
+        ("am", "ጃንዋሪ", "ሰኞ"),
+        ("is", "janúar", "mánudagur"),
+        ("eu", "urtarrila", "astelehena"),
+        ("ga", "Eanáir", "Dé Luain"),
+        ("af", "Januarie", "Maandag"),
+        ("ka", "იანვარი", "ორშაბათი"),
+        ("km", "មករា", "ច័ន្ទ"),
+        ("lo", "ມັງກອນ", "ວັນຈັນ"),
+        ("mn", "нэгдүгээр сар", "даваа"),
+        ("ne", "जनवरी", "सोमबार"),
+        ("si", "දුරුතු", "සඳුදා"),
+    ]
+    let full_ok = 0u64
+    provide { i18n.DataProvider.Blob(full_blob) } {
+        assert i18n.DataProvider.cldr_version() == i18n.CLDR_VERSION
+        for (gtag, want_jan, want_mon) in global_checks {
+            let gloc = i18n.Locale.parse(gtag)?
+            let jan = i18n.DataProvider.month_name(gloc, std.time.Month(1u8), false, .Format)
+            let mon = i18n.DataProvider.weekday_name(gloc, std.time.Weekday.Mon, false, .Format)
+            assert jan == want_jan
+            assert mon == want_mon
+            if gtag == "ne" {
+                let nsym = i18n.DataProvider.number_symbols(gloc)
+                assert nsym.numbering_system == .Deva
+            }
+            full_ok = full_ok + 1u64
+        }
+    }
+
+    // 4. Live custom --locales en,es,fr,de,ja,ar subset .bdat pack verification:
+    let raw_sub = std.bytes.Bytes.from_vec(std.sys.Fs.read("$BDAT_SUBSET")?)
+    let sub_blob = i18n.BlobProvider.from_bytes(move raw_sub)?
+    let sub_tags = ["en", "es", "fr", "de", "ja", "ar"]
+    let sub_ok = 0u64
+    for stag in sub_tags {
+        let sloc = i18n.Locale.parse(stag)?
+        let (bs, bm) = provide { i18n.DataProvider.Baked } {
+            (i18n.DataProvider.number_symbols(sloc), i18n.DataProvider.month_name(sloc, std.time.Month(1u8), false, .Format))
+        }
+        let (ps, pm) = provide { i18n.DataProvider.Blob(sub_blob) } {
+            (i18n.DataProvider.number_symbols(sloc), i18n.DataProvider.month_name(sloc, std.time.Month(1u8), false, .Format))
+        }
+        assert bs == ps && bm == pm
+        sub_ok = sub_ok + 1u64
+    }
+    provide { i18n.DataProvider.Blob(sub_blob) } {
+        // Core locale absent from subset falls back cleanly to baked core; non-core falls back to English root
+        let pl_loc = i18n.Locale.parse("pl")?
+        assert i18n.DataProvider.month_name(pl_loc, std.time.Month(1u8), false, .Format) == "stycznia"
+        let sw_loc = i18n.Locale.parse("sw")?
+        assert i18n.DataProvider.month_name(sw_loc, std.time.Month(1u8), false, .Format) == "January"
+    }
+
+    std.sys.Stdio.write_out("guide_bdat_diff: ok core=\$matched full=\$full_ok subset=\$sub_ok\n")?
     }
 }
 EOF
 (cd "$TMP_DIR" && blood check --frozen)
-run_and_assert "i18n_examples.guide_and_bdat_diff.main" "guide_bdat_diff: ok locales=37"
+run_and_assert "i18n_examples.guide_and_bdat_diff.main" "guide_bdat_diff: ok core=37 full=12 subset=6"
 
-echo "ok: all 12 blood-i18n examples, docs/GUIDE.md cookbook snippets, and 37-locale Baked-vs-Blob(core.bdat) verified cleanly"
+echo "ok: all 12 blood-i18n examples, docs/GUIDE.md snippets, 37-locale core.bdat, 12-locale global full.bdat, and 6-locale subset.bdat verified cleanly"

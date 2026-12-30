@@ -1,0 +1,98 @@
+name: Release BDAT Packs
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  BLOOD_VERSION: "0.0.26"
+  BLOOD_LINUX_X86_64_SHA256: "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6"
+  BLOOD_TOOLCHAIN_AUTO: "0"
+
+jobs:
+  publish-bdat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Blood cache directory
+        run: echo "BLOOD_CACHE_DIR=${RUNNER_TEMP}/blood-cache" >> "$GITHUB_ENV"
+
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang
+          echo "CC=$(command -v clang)" >> "$GITHUB_ENV"
+
+      - name: Install verified Blood ${{ env.BLOOD_VERSION }} toolchain
+        run: |
+          curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 180 "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          echo "${BLOOD_LINUX_X86_64_SHA256}  /tmp/blood.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/blood-unpack "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood-unpack
+          blood_bin="$(find /tmp/blood-unpack -maxdepth 3 -type f -name blood | head -n 1)"
+          test -n "$blood_bin"
+          cp -a "$(dirname "$blood_bin")/." "$HOME/.local/blood/"
+          rm -rf /tmp/blood.tar.gz /tmp/blood-unpack
+          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          "$HOME/.local/blood/blood" --version
+
+      - name: Cache Blood workspace and package store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/blood-cache
+          key: blood-cache-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('package.lock') }}
+
+      - name: Fetch locked Blood packages
+        run: |
+          blood pkg fetch
+          blood pkg fetch --frozen
+
+      - name: Verify CLDR SHA-256 lock and build deterministic BDAT packs
+        run: |
+          python3 -B tools/cldrgen/cldrgen.py --check
+          mkdir -p dist
+          python3 -B tools/cldrgen/cldrgen.py --profile core --out-bdat dist/cldr48-core.bdat
+          python3 -B tools/cldrgen/cldrgen.py --profile full --out-bdat dist/cldr48-full.bdat
+          python3 -B - <<'PY'
+          import hashlib, json, pathlib, sys
+          lock = json.loads(pathlib.Path("tools/cldrgen/cldr-lock.json").read_text(encoding="utf-8"))
+          for profile, fname in (("core", "cldr48-core.bdat"), ("full", "cldr48-full.bdat")):
+              p = pathlib.Path("dist") / fname
+              got_sha = hashlib.sha256(p.read_bytes()).hexdigest()
+              want_sha = lock["bdat_packs"][profile]["sha256"]
+              want_bytes = lock["bdat_packs"][profile]["bytes"]
+              if got_sha != want_sha or p.stat().st_size != want_bytes:
+                  sys.exit(f"error: {fname} drifted from cldr-lock.json ({got_sha} != {want_sha})")
+              print(f"ok: {fname} ({p.stat().st_size:,} B, sha256={got_sha})")
+          PY
+          (cd dist && sha256sum cldr48-core.bdat cldr48-full.bdat > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Smoke-test dist/cldr48-core.bdat and dist/cldr48-full.bdat via BlobProvider.from_bytes
+        env:
+          VERIFY_BDAT_CORE: ${{ github.workspace }}/dist/cldr48-core.bdat
+          VERIFY_BDAT_FULL: ${{ github.workspace }}/dist/cldr48-full.bdat
+        run: ./scripts/verify-examples.sh
+
+      - name: Publish BDAT packs and SHA256SUMS.txt to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --generate-notes
+          fi
+          gh release upload "$TAG_NAME" \
+            dist/cldr48-core.bdat \
+            dist/cldr48-full.bdat \
+            dist/SHA256SUMS.txt \
+            --clobber
